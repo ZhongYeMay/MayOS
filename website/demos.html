@@ -1,0 +1,93 @@
+<!doctype html><html lang="zh-CN" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050506"><meta name="description" content="观看并下载 MayOS 0.4.1-pre2 MayKernel64 与 Linux64 的真实 QEMU BIOS 启动及桌面操作视频。UEFI 另经启动矩阵验证。"><title>运行演示 · MayOS</title><link rel="stylesheet" href="style.css"><script src="site.js" defer></script></head><body><a href="#main" class="skip">跳到主要内容</a><header class="site-header"><div class="container nav-inner"><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a><nav id="nav" class="nav-links" aria-label="主导航"><a href="index.html" >概览</a><a href="index.html#project">项目</a><a href="demos.html" aria-current="page">运行演示</a><a href="changelog.html">更新日志</a><a href="download.html" >下载</a><a href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener">GitHub <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></nav><div class="nav-actions"><button type="button" id="theme" class="icon-btn" aria-label="切换深浅主题" title="切换主题"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><button type="button" id="menu" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div></header><main id="main">
+<section class="page-hero container"><p class="eyebrow">QEMU 运行实测</p><h1>从安装，<br><span class="gradient-text">到首次开机。</span></h1>
+<p class="lead">查看多语言预览、双内核任务管理器、图形安装实测及历史启动录像。</p></section>
+<section class="container" id="windows-pointers" aria-labelledby="windows-pointers-title">
+<h2 id="windows-pointers-title">CUR 和 ANI 指针 · QEMU 实测</h2>
+<div class="image-gallery">
+ <a href="media/MayOS-0.5.2-pre4-pointer-preview.png"><img src="media/MayOS-0.5.2-pre4-pointer-preview.png" alt="MayOS 鼠标指针设置与 ANI 动画预览" width="1280" height="720" loading="lazy"><span>指针预览与应用</span></a>
+ <a href="media/MayOS-0.5.2-pre4-pointer-desktop.png"><img src="media/MayOS-0.5.2-pre4-pointer-desktop.png" alt="MayKernel64 应用自定义指针后显示的设置窗口和桌面" width="1280" height="720" loading="lazy"><span>应用后的桌面指针</span></a>
+</div>
+<p><a class="link" href="changelog.html#windows-pointers">查看使用说明</a></p>
+</section>
+<section class="container" id="modern-hardware" aria-labelledby="modern-hardware-title">
+<h2 id="modern-hardware-title">现代硬件适配 · QEMU 实录</h2>
+<p>在关闭 PS/2 的 QEMU Q35/OVMF 中，用 USB 键鼠启动仅内存试用，查看 xHCI 与 NVMe，随后在文件管理器创建临时文件。实体机录像待实机验证。</p>
+<article class="video-card">
+ <div class="video-wrap">
+  <video controls playsinline preload="metadata" poster="media/MayOS-0.5.2-pre3-hardware.png" aria-label="MayOS 现代硬件适配 QEMU 实录">
+   <source src="media/MayOS-0.5.2-pre3-hardware-QEMU.mp4" type="video/mp4">
+  </video>
+ </div>
+</article>
+<p><a class="link" href="media/MayOS-0.5.2-pre3-hardware-QEMU.mp4" download>下载 MP4</a> · <a class="link" href="requirements.html#hardware-preview">查看试用方法</a></p>
+</section>
+<section class="container" id="cjk-input" aria-labelledby="cjk-input-title">
+<h2 id="cjk-input-title">0.5.2-pre2 输入法与安装器</h2>
+<div class="image-gallery">
+ <a href="media/MayOS-0.5.2-pre2-pinyin.png"><img src="media/MayOS-0.5.2-pre2-pinyin.png" alt="MayKernel64 编辑器中拼音 nihao 的候选字词" width="1280" height="720" loading="lazy"><span>拼音候选栏</span></a>
+ <a href="media/MayOS-0.5.2-pre2-hangul.png"><img src="media/MayOS-0.5.2-pre2-hangul.png" alt="两套式韩语输入及已提交的中文和日文" width="1280" height="720" loading="lazy"><span>韩语组合及中日文编辑</span></a>
+ <a href="media/MayOS-0.5.2-pre2-installer-review.png"><img src="media/MayOS-0.5.2-pre2-installer-review.png" alt="新版中文安装器目标磁盘核对页" width="1280" height="800" loading="lazy"><span>安装前目标盘核对</span></a>
+</div>
+<p><a class="link" href="download.html#cjk-installer">下载预览版</a></p>
+</section>
+<section class="container" id="multilingual" aria-labelledby="multilingual-title">
+<h2 id="multilingual-title">0.5.2-pre1 多语言实测</h2>
+<div class="image-gallery">
+ <a href="media/MayOS-0.5.2-pre1-language-picker.png"><img src="media/MayOS-0.5.2-pre1-language-picker.png" alt="MayKernel64 首次开机语言列表" width="1280" height="720" loading="lazy"><span>首批八种语言</span></a>
+ <a href="media/MayOS-0.5.2-pre1-oobe-japanese.png"><img src="media/MayOS-0.5.2-pre1-oobe-japanese.png" alt="首次开机切换日语后的许可页" width="1280" height="720" loading="lazy"><span>日语首次开机</span></a>
+ <a href="media/MayOS-0.5.2-pre1-settings-french.png"><img src="media/MayOS-0.5.2-pre1-settings-french.png" alt="法语桌面顶部菜单和语言设置" width="1280" height="720" loading="lazy"><span>法语桌面设置</span></a>
+</div>
+<p><a class="link" href="changelog.html#multilingual-preview">查看支持范围</a></p>
+</section>
+<section class="container" id="task-manager-preview" aria-labelledby="task-manager-preview-title">
+<h2 id="task-manager-preview-title">双内核任务管理器 · 开发预览</h2>
+<p>两套内核都显示 CPU、GPU、磁盘、内存与网络活动。测试虚拟机中的 GPU 面板显示帧缓冲提交频率。</p>
+<div class="image-gallery">
+ <a href="media/MayOS-dev-task-manager-maykernel.png"><img src="media/MayOS-dev-task-manager-maykernel.png" alt="QEMU 中 MayKernel64 的五项资源活动视图" width="1280" height="720" loading="lazy"><span>MayKernel64 性能视图</span></a>
+ <a href="media/MayOS-dev-task-manager-linux.png"><img src="media/MayOS-dev-task-manager-linux.png" alt="QEMU 中 Linux64 的五项资源活动视图" width="1280" height="720" loading="lazy"><span>Linux64 性能视图</span></a>
+ <a href="media/MayOS-dev-procfs.png"><img src="media/MayOS-dev-procfs.png" alt="MayKernel64 文件管理器中只读打开的 proc cpuinfo" width="1280" height="720" loading="lazy"><span>MayKernel64 /proc 只读文件</span></a>
+</div>
+<p><a class="link" href="changelog.html#procfs-development">查看功能与支持范围</a></p>
+</section>
+<section class="container" id="installer-preview" aria-labelledby="installer-preview-title">
+<h2 id="installer-preview-title">0.5.1-pre1 安装实测</h2>
+<div class="image-gallery">
+ <a href="media/MayOS-0.5.1-pre1-installer-review.png"><img src="media/MayOS-0.5.1-pre1-installer-review.png" alt="QEMU 中的硬盘安装确认页" width="1280" height="800" loading="lazy"><span>安装确认</span></a>
+ <a href="media/MayOS-0.5.1-pre1-oobe-profile.png"><img src="media/MayOS-0.5.1-pre1-oobe-profile.png" alt="QEMU 中的首次开机用户名设置页" width="1280" height="720" loading="lazy"><span>设置用户名</span></a>
+ <a href="media/MayOS-0.5.1-pre1-oobe-ready.png"><img src="media/MayOS-0.5.1-pre1-oobe-ready.png" alt="QEMU 中的首次开机完成页" width="1280" height="720" loading="lazy"><span>首次设置完成</span></a>
+</div>
+<p><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/44895359541">查看 QEMU 测试结果</a></p>
+</section>
+<section class="container">
+<h2>0.4.1-pre2 双内核启动录像</h2>
+<div class="videos">
+ <article class="video-card" id="maykernel"><div class="video-wrap">
+  <video controls playsinline preload="metadata" poster="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-desktop.png" aria-label="MayOS 0.4.1-pre2 实际 QEMU MayKernel64 桌面与设置录像">
+   <source src="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-MayKernel64-All-Functions.mp4" type="video/mp4">
+   你的浏览器暂时不支持内嵌 MP4，可以直接下载文件。
+  </video>
+ </div><div class="video-body"><span class="eyebrow">01 / Native MayKernel64 x86_64</span><h2>自研内核启动</h2>
+ <p>真实 BIOS 启动、桌面与设置、方块及图片指针、MayFS 冷启动恢复、文件管理和 MayShell 操作。</p><div class="specs"><span class="chip">以实际录制文件为准</span><span class="chip">8 FPS / H.264</span><span class="chip">1024 × 768</span></div>
+ <div class="video-foot"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-MayKernel64-All-Functions.mp4" download="MayOS-0.4.1-pre2-MayKernel64-All-Functions.mp4">下载 MP4 视频</a>
+ <a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-MayKernel64-All-Functions.mp4">GitHub 备用下载</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-MayKernel64-All-Functions.json" target="_blank" rel="noopener">校验信息</a></div></div></article>
+ <article class="video-card" id="linux"><div class="video-wrap">
+  <video controls playsinline preload="metadata" poster="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-desktop.png" aria-label="MayOS 0.4.1-pre2 实际 QEMU Linux64 桌面与设置录像">
+   <source src="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-Linux64-All-Functions.mp4" type="video/mp4">
+   你的浏览器暂时不支持内嵌 MP4，可以直接下载文件。
+  </video>
+ </div><div class="video-body"><span class="eyebrow">02 / Linux 7.3.1 x86_64</span><h2>Linux 内核启动</h2>
+ <p>从双内核 ISO 进入 Linux64，实际演示桌面设置、文件管理、终端、Explorer 及系统状态面板。</p><div class="specs"><span class="chip">以实际录制文件为准</span><span class="chip">8 FPS / H.264</span><span class="chip">1024 × 768</span></div>
+ <div class="video-foot"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-Linux64-All-Functions.mp4" download="MayOS-0.4.1-pre2-Linux64-All-Functions.mp4">下载 MP4 视频</a>
+ <a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-Linux64-All-Functions.mp4">GitHub 备用下载</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-Linux64-All-Functions.json" target="_blank" rel="noopener">校验信息</a></div></div></article>
+</div>
+<div class="info-strip"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+<p><strong>录像验证方式</strong><br>画面由 QMP 直接采集自实际运行的 QEMU framebuffer，FFmpeg 编码为 H.264 MP4；两条启动录像使用同一发行版双内核 ISO。旁边的 JSON 文件记录源码提交、ISO 和 MP4 的 SHA-256 哈希。<a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/SHA256SUMS.txt">ISO 校验清单</a></p></div>
+<div class="section-head reveal" id="desktop-screenshot"><div><p class="eyebrow">Desktop / actual capture</p><h2>0.4.1-pre2 实际桌面</h2></div><p>截图来自预览版自动化 QEMU GUI 测试，不是设计示意图。</p></div>
+<div class="image-gallery">
+ <a href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-desktop.png" target="_blank" rel="noopener"><img src="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-desktop.png" alt="MayOS pre2 真实桌面与 Windows 风格鼠标" loading="lazy"><span>桌面</span></a>
+ <a href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.0-pre2/MayOS-0.4.0-pre2-status-panel.png" target="_blank" rel="noopener"><img src="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.0-pre2/MayOS-0.4.0-pre2-status-panel.png" alt="MayOS pre2 顶部纯图标状态栏" loading="lazy"><span>状态栏</span></a>
+ <a href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-desktop.png" target="_blank" rel="noopener"><img src="https://github.com/ZhongYeMay/MayOS/releases/download/v0.4.1-pre2/MayOS-0.4.1-pre2-desktop.png" alt="MayOS pre2 原生窗口界面" loading="lazy"><span>多任务窗口</span></a>
+</div>
+<div class="history-download"><p class="eyebrow">Previous recordings</p><h2>历史录像</h2><p>较早版本的 UEFI 录像作为历史记录保留。</p>
+<div class="actions"><a class="link" href="media/MayOS-0.4.0-pre2-UEFI-MayKernel.mp4">MayKernel 0.4.0-pre2</a><a class="link" href="media/MayOS-0.4.0-pre2-UEFI-Linux.mp4">Linux 0.4.0-pre2</a><a class="link" href="media/MayOS-0.3.0-pre2-UEFI-MayKernel.mp4">MayKernel 0.3.0-pre2</a><a class="link" href="media/MayOS-0.3.0-pre2-UEFI-Linux.mp4">Linux 0.3.0-pre2</a></div></div>
+</section></main><footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><span class="brand-mark">M</span>MayOS</a><p>一个桌面，两种内核。开源、探索、持续构建。<br>实验性项目，尚不适合生产环境。</p></div><div><h4>探索</h4><a href="index.html#project">项目介绍</a><a href="demos.html">启动录像</a><a href="changelog.html">版本更新日志</a><a href="download.html">获取 MayOS</a></div><div><h4>社区</h4><a href="https://github.com/ZhongYeMay/MayOS">GitHub 仓库</a><a href="https://github.com/ZhongYeMay/MayOS/issues">问题与建议</a><a href="https://github.com/ZhongYeMay/MayOS/releases">版本历史</a><a href="https://github.com/ZhongYeMay/MayOS/tree/main/MayOS_0.3.0-pre1/docs/third-party">开源许可</a></div></div><div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><span>Built to explore. Made to learn.</span></div></div></footer></body></html>

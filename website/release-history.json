@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "repository": "ZhongYeMay/MayOS",
+  "source": "https://github.com/ZhongYeMay/MayOS/releases",
+  "snapshot_date": "2026-11-22",
+  "description": "Published GitHub Releases, including prereleases and source-only previews. Unreleased branches are not releases.",
+  "releases": [
+    {
+      "tag": "v0.5.2",
+      "name": "MayOS v0.5.2 Official — Live + DualKernel + Installer",
+      "published_at": "2026-11-22T02:16:04Z",
+      "prerelease": false,
+      "body": "MayOS v0.5.2 — official x86_64 BIOS/UEFI release.\n\nOne ISO includes:\n- MayKernel64 desktop: v0.5.2\n- MayOS Live: v0.5.2, RAM-only, disk writes disabled\n- Linux64 MayOS desktop/rescue: v0.5.2, Linux kernel 7.3.1\n- Offline graphical and serial installer: installs EXACTLY v0.5.2\n\nThe Live, normal desktop, and installed MayKernel have byte-identical\nELF SHA-256. No version-label-only substitution.\n\n8 real QEMU tests passed: BIOS MayKernel; BIOS Linux desktop; BIOS\nLive with byte-for-byte unchanged disk; UEFI Live unchanged disk;\nUEFI installer cancel unchanged disk; real blank disk installation;\ninstalled slot exact kernel SHA; ISO-free UEFI disk cold boot.\n\nPhysical computer/USB boot and real-device installation compatibility\nare NOT yet broadly verified. Disable Secure Boot; first test on\ndisposable QEMU disks. Mission Center re-development is separate.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2",
+      "assets_count": 4
+    },
+    {
+      "tag": "v0.5.2-pre4",
+      "name": "MayOS 0.5.2-pre4 — Windows 鼠标指针",
+      "published_at": "2026-11-21T18:19:13Z",
+      "prerelease": true,
+      "body": "## MayOS 0.5.2-pre4 · Windows 鼠标指针\n\n- 「设置 → 个性化 → 鼠标指针」支持大小、黑白样式、预览、应用和恢复默认。\n- 支持 Windows 静态 CUR 和动画 ANI，保留点击热点、透明度、动画帧顺序和停留时间。旧版 PPM 仍可使用。\n- 文档中的 Cursor.cur 和 Cursor.ani 可直接选择。更大的文件可用源码中的 scripts/import_cursor.py 导入新的 ISO。预装示例的演示 ISO 启动后，可直接选择「镜像导入」并应用。\n\nQEMU 已验证 BIOS 静态 CUR、UEFI 的 ANI 无移动播放、重启恢复、默认重置及 Linux64 会话播放。测试覆盖带透明度的 PNG、索引图像、旧位图掩码和截断文件。演示 ISO 使用超过 4095 字节的 ANI。\n\n镜像导入上限为 256 KiB，ANI 支持 24 帧和 96 个播放步骤。适用范围为桌面的普通指针。Windows 指针套装和各状态映射留待后续。\n\n### 下载\n\n- [MayKernel64 启动 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d249fca81125b17e90d789a8ff8d7b99567f6d85/MayOS-0.5.2-pre4-MayKernel-x86_64.iso)\n- [预装 ANI 的演示 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d249fca81125b17e90d789a8ff8d7b99567f6d85/MayOS-0.5.2-pre4-Pointer-Demo-x86_64.iso)\n- [静态 CUR 样例](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d249fca81125b17e90d789a8ff8d7b99567f6d85/MayOS-Mint.cur)\n- [动态 ANI 样例](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d249fca81125b17e90d789a8ff8d7b99567f6d85/MayOS-Pulse.ani)\n- [SHA-256 校验清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d249fca81125b17e90d789a8ff8d7b99567f6d85/SHA256SUMS.txt)\n- [源码 ZIP 和镜像导入工具](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d249fca81125b17e90d789a8ff8d7b99567f6d85/MayOS-0.5.2-pre4-source.zip)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2-pre4",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.2-pre3",
+      "name": "MayOS 0.5.2-pre3 — 现代硬件试用",
+      "published_at": "2026-11-21T17:44:36Z",
+      "prerelease": true,
+      "body": "## MayOS 0.5.2-pre3 · 现代 x86-64 硬件试用\n\n- MayKernel64 新增直连 xHCI 根端口的 USB Boot Protocol 键盘与相对移动鼠标输入，保留 PS/2 路径。\n- xHCI 与 NVMe 可访问 UEFI 分配在 64 GiB 以上的 PCI MMIO。MayShell 的 hardware 命令显示设备识别结果。\n- 启动菜单新增 Test hardware (RAM only)，桌面可用，文件只存在于内存会话。\n\nQEMU Q35/OVMF 禁用 PS/2 后通过双 xHCI 控制器测试、USB 键盘重连、NVMe 写入冷启动读回以及从 GPT NVMe 硬盘启动并用 USB 完成首次设置。RAM-only 试用前后的 SATA 和 NVMe 镜像 SHA-256 一致。传统 BIOS/PS/2 输入也通过回归。\n\n录屏为 QEMU 虚拟机实录。实体机型号、多品牌固件、Secure Boot、集线器、I²C 触摸板和 4Kn 存储仍待验证。\n\n### 下载\n\n- [MayKernel64 启动 ISO · 23.86 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/a180faedb32c040d3c5a27ac0c6b504b6bf2c877/MayOS-0.5.2-pre3-MayKernel-x86_64.iso)\n- [现代硬件适配 QEMU 实录](https://raw.githubusercontent.com/ZhongYeMay/MayOS/a180faedb32c040d3c5a27ac0c6b504b6bf2c877/MayOS-0.5.2-pre3-hardware-QEMU.mp4)\n- [SHA-256 校验清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/a180faedb32c040d3c5a27ac0c6b504b6bf2c877/SHA256SUMS.txt)\n- [源码 ZIP](https://raw.githubusercontent.com/ZhongYeMay/MayOS/a180faedb32c040d3c5a27ac0c6b504b6bf2c877/MayOS-0.5.2-pre3-source.zip)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2-pre3",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.2-pre2",
+      "name": "MayOS 0.5.2-pre2 — 中日韩输入与新版安装器",
+      "published_at": "2026-11-21T17:21:37Z",
+      "prerelease": true,
+      "body": "## MayOS 0.5.2-pre2 · 中日韩输入与新版安装器\n\n- 在文本编辑器、新建文件或重命名对话框按 F3 切换输入。首批输入法包含全拼、注音、日语罗马字转平假名或片假名、韩语两套式及 Unicode 码点输入。\n- 编辑器和 MayFS 文件名使用 UTF‑8。预览支持四字节字符、常见组合字符的整组退格、BOM 显示和 CRLF 换行。\n- 安装器沿用 MayOS 深色界面。按 F4 切换中英文。安装前核对目标磁盘、容量和操作，安装中显示实际扫描、写入与回读进度。\n\nQEMU 验证了双内核输入、MayKernel64 冷启动读回、完整的 UEFI 安装和非空盘拒绝写入。发布包包含 MayKernel64 启动 ISO 与离线安装 ISO。测试建议使用独立虚拟磁盘并关闭 Secure Boot。\n\n拼音和注音使用离线词表，注音按无调音节匹配。日语汉字转换覆盖常用词，字库之外的字符使用替代符显示。\n\n### 下载\n\n- [离线安装 ISO · 38.68 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b28838524fc843469600c605013a37aa1d21851/MayOS-0.5.2-pre2-Installer-x86_64.iso)\n- [MayKernel64 启动 ISO · 23.85 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b28838524fc843469600c605013a37aa1d21851/MayOS-0.5.2-pre2-MayKernel-x86_64.iso)\n- [SHA-256 校验清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b28838524fc843469600c605013a37aa1d21851/SHA256SUMS.txt)\n- [源码 ZIP](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b28838524fc843469600c605013a37aa1d21851/MayOS-0.5.2-pre2-source.zip)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2-pre2",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.2-pre1",
+      "name": "MayOS 0.5.2-pre1 — 八种界面语言",
+      "published_at": "2026-11-21T17:01:10Z",
+      "prerelease": true,
+      "body": "## MayOS 0.5.2-pre1 · 八种界面语言\n\n- MayKernel64 的首次开机支持简体中文、繁體中文、英语、日语、韩语、西班牙语、法语和德语。可用方向键或鼠标选择，确认后后续页面随即切换。\n- 桌面上的「设置 → 语言与地区」可应用或撤销语言选择。桌面菜单、设置导航和文件管理器的基本控件随显示语言切换。\n- 已安装的 MayKernel64 会将语言写入独立的 MayFS 记录。旧版文件和其他偏好可继续读取。\n\n附件提供 MayKernel64 启动 ISO。BIOS 启动、UEFI 硬盘首次开机、冷启动语言恢复和旧版 MayFS 兼容已在 QEMU 验证。语言选择也在 Linux64 开发构建中通过会话内测试。\n\n图形安装器翻译、地区格式、输入法、从右到左排版和完整语言目录仍在开发。运行要求为 x86_64，UEFI 测试时请关闭 Secure Boot。使用附件中的 SHA-256 校验清单核对下载文件。\n\n### 下载\n\n- [MayKernel64 启动 ISO · 22.06 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/1f3b33f915113dbab7190e793da21d98057f18d4/MayOS-0.5.2-pre1-MayKernel-x86_64.iso)\n- [SHA-256 校验清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/1f3b33f915113dbab7190e793da21d98057f18d4/SHA256SUMS.txt)\n- [源码 ZIP](https://raw.githubusercontent.com/ZhongYeMay/MayOS/1f3b33f915113dbab7190e793da21d98057f18d4/MayOS-0.5.2-pre1-source.zip)\n- [日语首次开机截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/1f3b33f915113dbab7190e793da21d98057f18d4/MayOS-0.5.2-pre1-OOBE-Japanese.png)\n- [法语设置截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/1f3b33f915113dbab7190e793da21d98057f18d4/MayOS-0.5.2-pre1-Settings-French.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2-pre1",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.1-pre1",
+      "name": "MayOS 0.5.1-pre1 — 图形安装与首次开机",
+      "published_at": "2026-11-21T10:48:55Z",
+      "prerelease": true,
+      "body": "## 0.5.1 开发预览\n\n- 图形安装器支持选盘、确认、写入和读回校验。可将 MayKernel64 离线安装到空白 GPT 硬盘。\n- 插入新版安装镜像后可试启动新内核，测试后确认升级或保留原版本。QEMU 测试验证了升级前后 MayFS 内容逐字节一致。\n- 首次开机参考 MayDOS 的分步流程，包含简体中文、MIT 许可、MayShell 用户名、手动更新说明与深浅外观。用户名和外观会保存到 MayFS。\n\nISO 在 QEMU 的 BIOS 与 x86-64 UEFI 模式下启动通过，安装后的硬盘启动在 UEFI 下验证。测试时请关闭 Secure Boot，并使用专用空白磁盘。物理机兼容性待验证。\n\n下载后可使用 `SHA256SUMS.txt` 校验 ISO。\n\n[QEMU 回归测试与截图](https://github.com/ZhongYeMay/MayOS/actions/runs/44895359541)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.1-pre1",
+      "assets_count": 3
+    },
+    {
+      "tag": "v0.5.0-pre2",
+      "name": "MayOS 0.5.0-pre2 — MayKernel 驱动预览",
+      "published_at": "2026-11-21T02:09:26Z",
+      "prerelease": true,
+      "body": "## MayOS 0.5.0-pre2 · MayKernel 驱动预览\n\n本次发布提供 MayKernel x86_64 独立 ISO。GRUB 启动镜像已通过 QEMU BIOS 和 OVMF UEFI 回归，建议在虚拟机中使用独立测试磁盘。\n\n- AHCI SATA 和 NVMe 接入 MayFS，已验证写入、缓存刷新和冷启动读回。旧 IDE/ATA 路径也通过回归。\n- RTL8139、E1000 和 E1000e 共用 MayKernel 的轮询网络栈。QEMU 验证了 ARP、DHCP、DNS、UDP 回显和 TCP 重传。\n- ACPI/PCIe 枚举、xHCI 端口检测和 HDA 编解码器探测已通过混合硬件拓扑测试。\n- 此版本包含签名更新开发线的代码。隔离 ATA 更新诊断覆盖 64 KiB 写盘、重启后复验与篡改拒绝。该诊断使用专用构建。\n\nUSB 键鼠输入、VirtIO-net、HDA 音频播放和在线更新安装仍在开发。实体机与 Secure Boot 兼容性有待验证。\n\n下载 ISO、源码或 QEMU 桌面截图后，可用 `SHA256SUMS.txt` 校验文件。Linux 双内核体验可使用现有的 [0.5.0-pre1 双内核镜像](https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.0-pre1)。\n\n- [MayKernel x86_64 ISO · 23.46 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d04be69555c794cbc9076f82db9fbb5a41b71469/MayOS-0.5.0-pre2-MayKernel-x86_64.iso)\n- [SHA-256 校验清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d04be69555c794cbc9076f82db9fbb5a41b71469/SHA256SUMS.txt)\n- [源码 ZIP](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d04be69555c794cbc9076f82db9fbb5a41b71469/MayOS-0.5.0-pre2-source.zip)\n- [QEMU 桌面截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d04be69555c794cbc9076f82db9fbb5a41b71469/MayOS-0.5.0-pre2-desktop-QEMU.png)\n\n- [本版 ISO 的 QEMU 测试](https://github.com/ZhongYeMay/MayOS/actions/runs/44853367083)\n- [驱动适配](https://github.com/ZhongYeMay/MayOS/pull/46)\n- [隔离 ATA 更新诊断](https://github.com/ZhongYeMay/MayOS/actions/runs/44852528736)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.0-pre2",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.0-pre1",
+      "name": "MayOS 0.5.0-pre1 — premium monochrome UI, MayKernel64 + Linux64",
+      "published_at": "2026-11-14T10:19:40Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.0-pre1 — verified premium monochrome UI\n\nExperimental QEMU-tested preview, not a stable daily-use OS.\n\n- New native black/charcoal desktop, thin-outline windows, floating\n  Dock, antialiased rounded cards and redesigned About MayOS.\n- Native 64-bit MayKernel and Linux 7.3.1 dual-boot via BIOS/UEFI GRUB.\n- MayFS dual snapshots, cold-boot recovery, simulated QEMU power-cut\n  durability tests and disk-capacity protection.\n- Two genuine QEMU walkthroughs with iPhone-compatible H.264 Baseline\n  MP4 copies for easier streaming. Original recordings and their\n  SHA256 metadata are also retained.\n- Exactly built and validated ISO files, genuine screenshot, source\n  archive and SHA256SUMS for independent verification.\n\nQEMU testing does not mean physical-PC support or complete USB, GPU,\nNVMe, Wi-Fi, networking, Secure Boot or production filesystem safety.\nOnly use isolated test disks. Historical releases are not replaced.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.0-pre1",
+      "assets_count": 11
+    },
+    {
+      "tag": "v0.4.1-pre2",
+      "name": "MayOS 0.4.1-pre2 — verified strict-reference UI, MayKernel64 / Linux64",
+      "published_at": "2026-11-12T17:44:38Z",
+      "prerelease": true,
+      "body": "# MayOS 0.4.1-pre2 — user's strict-reference desktop UI\n\nThe actual 1024×768 user-supplied screenshot, not a generic macOS\ntheme, is the visual specification. The previous native desktop layout\nwas restored and the original Google Material Symbols Rounded glyph\nrasterizer and layered MD3 window controls returned. Defaults are\nrestrained black/gray rather than purple. The 64-bit OS keeps its\nsettings, six optional accent choices, MayFS persistence, pointer\nsizes, square black/white and custom P3-image cursors.\n\nBoth ISOs are tested QEMU BIOS/UEFI builds of this exact commit:\n- MayKernel ELF64 x86_64 ISO.\n- MayKernel ELF64 + independent Linux 7.3.1 x86_64 dual ISO.\n\nRelease assets include exact QEMU framebuffer screenshots, two\nunedited real QEMU MP4 walkthroughs, machine-readable run metadata,\nsource code and SHA-256 checksums.\n\n**Limitations**: QEMU is verified, not arbitrary physical PCs.\nSecure Boot, IA32 UEFI, broad GPU/USB/NVMe drivers, modern HTTPS\nbrowser and general Wi-Fi hardware support are not guaranteed.\nDo not rely on this research OS for important data.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.1-pre2",
+      "assets_count": 12
+    },
+    {
+      "tag": "v0.4.1-pre1",
+      "name": "MayOS 0.4.1-pre1 — native MayKernel64 / Linux x86_64",
+      "published_at": "2026-11-11T04:37:11Z",
+      "prerelease": true,
+      "body": "# MayOS 0.4.1-pre1 — MayKernel64\n\nThis preview contains a **genuine native x86_64 MayKernel ELF64**\nbuilt using a 32-bit Multiboot entry trampoline that switches the CPU\nto x86_64 long mode before executing its C core and original GUI.\n\n- **Dual-boot ISO:** MayKernel64 and independent Linux 7.3.1 x86_64.\n- **MayKernel ISO:** dedicated x86_64 native kernel with GUI and MayFS.\n- Legacy BIOS x64 and x64 UEFI tested with actual QEMU/OVMF boots.\n- PS/2 input, MayFS cold-boot data recovery and Linux isolation tested.\n- Initial 64 GiB identity-mapped physical address window for firmware\n  framebuffers; early allocator still limited to the first 128 MiB.\n- 32-bit-only CPUs no longer supported by MayKernel.\n\nCheck SHA-256 hashes before using either ISO. The matching source ZIP,\nQEMU screenshot and machine-readable test reports are attached.\n\n**Limits:** Secure Boot disabled; IA32 UEFI, ARM, physical PCs, general\nGPU/USB/NVMe/Wi-Fi drivers and arbitrary firmware have NOT been verified.\nThis is a research preview, not a production OS.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.1-pre1",
+      "assets_count": 7
+    },
+    {
+      "tag": "v0.4.0-pre63",
+      "name": "MayOS 0.4.0-pre63 · source prerelease",
+      "published_at": "2026-11-11T02:55:37Z",
+      "prerelease": true,
+      "body": "## MayOS 0.4.0-pre63 · source prerelease\n\n**Source-only development snapshot. No newly verified bootable ISO is included.**\n\nx86/x64 boot compatibility update: 32-bit BIOS MayKernel, x64 BIOS/UEFI dual-kernel boot, CPU-aware Linux menu, firmware resolution fallback, shared RGB565/24/32 framebuffer scaling and conservative rescue entry. QEMU matrix and regular regressions passed. Device-driver expansion is deferred. Source-only prerelease; existing ISO files do not contain these changes.\n\nCommit: `b5c70adf1ad43fbbe025af1d75894680cadbf2bf`\n\nThe archive contains the source, scripts, website and notices. A formal release requires matching bootable artifacts, checksums and boot validation.\n\nMayOS Team 2023 - 2026.\nThis version of MayOS is for test use only.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.0-pre63",
+      "assets_count": 2
+    },
+    {
+      "tag": "summer-letters-mayos-native-r1",
+      "name": "MayOS × 夏日未寄：双内核原生移植预览 r1",
+      "published_at": "2026-11-09T17:19:40Z",
+      "prerelease": true,
+      "body": "# 夏日未寄 — MayOS 双内核原生移植预览 r1\n\nBased on the exact tested **MayOS 0.4.0-pre9 development snapshot**.\nThis game-specific preview is **not** a replacement for the latest\nnumbered MayOS release.\n\n**Original game:** https://github.com/ZhongYeMay/galgame\n**MayOS source:** https://github.com/ZhongYeMay/MayOS\n\n- Native 1024x768 QEMU visual novel app for MayKernel x86 and\n  MayOS Linux 7.3.1 x86_64.\n- All 97 original story nodes, 3 routes, 6 standard endings.\n- All 12 original generated AI WebP backgrounds and character\n  expression images reproduced as native indexed framebuffer art.\n- Keyboard/mouse story choices, dialogue advance, gallery, backlog,\n  autoplay, 3 save/load slots and desktop launcher.\n- MayKernel: MayFS saves survive cold reboots with writable virtual disk.\n- Linux: saves remain available only within the current RAM session.\n- Successful real QEMU custom-kernel ISO tests, dual-kernel BIOS and\n  UEFI boots, and actual GUI game input/save verification on each kernel.\n- Bundled images are built into both ISO files and game does not need\n  a network connection at runtime.\n\n**Not included:** HTML/CSS/JS browser runtime, audio/BGM, animated\nweb transitions, optional mature epilogues or physical PC support.\nPreviews and tests run in QEMU, not on a real physical computer.\n\nAttachments include native MayKernel ISO, dual-kernel BIOS/UEFI ISO,\nauthentic QEMU screenshots for both kernels, exact tested source\narchive, source provenance manifest, porting notes and SHA256SUMS.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/summer-letters-mayos-native-r1",
+      "assets_count": 8
+    },
+    {
+      "tag": "v0.4.0-pre7",
+      "name": "MayOS 0.4.0-pre7 · source prerelease",
+      "published_at": "2026-11-08T01:26:40Z",
+      "prerelease": true,
+      "body": "## MayOS 0.4.0-pre7 · source prerelease\n\n**Source-only development snapshot. No newly verified bootable ISO is included.**\n\nExplorer HTTP navigation: back/forward/reload, session bookmarks, bounded history and response scrolling. Includes query parameter handling, cancellation, monotonic timeout and repaired publication. Source only; pre3 ISO and videos retain their original verification scope.\n\nCommit: `85b8769a926657d90bd4e2467569f8479d3c1663`\n\nThe archive contains the source, scripts, website and notices. A formal release requires matching bootable artifacts, checksums and boot validation.\n\nMayOS Team 2023 - 2026.\nThis version of MayOS is for test use only.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.0-pre7",
+      "assets_count": 2
+    },
+    {
+      "tag": "v0.4.0-pre3",
+      "name": "MayOS 0.4.0-pre3",
+      "published_at": "2026-11-07T17:14:43Z",
+      "prerelease": true,
+      "body": "# MayOS 0.4.0-pre3\n\nExperimental QEMU-only MayKernel / Linux 7.3.1 desktop preview.\n\n## Browser\n- Redesigned Material 3 browser with four independent tabs, native\n  top tabstrip, address bar, back/forward, reload and home.\n- Session bookmarks, HTTP reading mode, clickable HTML anchors,\n  UTF-8 text, in-page search, page scrolling and error messages.\n- Keyboard shortcuts: Ctrl+L/T/W/F/R.\n- MayKernel: experimental RTL8139 DHCP/IPv4/TCP/HTTP.\n- Linux: e1000 DHCP/DNS and IPv4 HTTP.\n\nBrowser limitations: This is a native HTTP HTML-to-text reader, not\nChromium/Firefox/WebKit. HTTPS/TLS, CSS layout, JavaScript execution,\nmedia playback, arbitrary modern websites and browser extensions\nare not implemented. HTTPS is refused, not insecurely downgraded.\n\n## Test results\nNative MayKernel browser integration and UI/disk/network regression;\nLinux and MayKernel BIOS/UEFI boot; and real full-feature QEMU\nrecordings must all pass before this preview becomes available.\n\nTwo ISO images, two downloadable real QEMU walkthrough MP4s, their\nJSON/ISO SHA-256 checksums, a screenshot and matching MayOS source are\nattached. Earlier GitHub Releases are unchanged.\n\nThis is a 1024x768 CPU framebuffer experiment, not suitable for\nnormal physical hardware or production use. Linux upstream and\nBusyBox source/attribution instructions are in the source archive.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.0-pre3",
+      "assets_count": 9
+    },
+    {
+      "tag": "v0.4.0-pre2",
+      "name": "MayOS 0.4.0-pre2",
+      "published_at": "2026-11-07T15:48:57Z",
+      "prerelease": true,
+      "body": "# MayOS 0.4.0-pre2\n\nThis preview preserves the pre1 kernels and network features while\nrefining the native Material Design 3 desktop. Changes:\n- Windows-style white mouse pointer with dark outline and shadow.\n- Top-right system status is entirely icon-based; text navigation\n  remains on the left side of the menu bar.\n- Functional clock, network, brightness, notifications, power and\n  quick-settings entry points.\n- Refined grayscale window shadows/controls, Dock hover feedback,\n  application icons and desktop selection.\n- Twenty official Apache-licensed Material Symbols Rounded icons,\n  rasterized into the native kernel framebuffer at build time.\n\nGitHub Actions verified MayKernel GUI, cursor pixel output, disk\nisolation, DHCP/ARP/ICMP/DNS/TCP/HTTP, and both Linux 7.3.1 and\nMayKernel BIOS/UEFI QEMU boot modes. The ISO binaries and screenshot\nassets are copied from the exact successful validation run.\n\nExperimental QEMU x86/x86_64 operating system (1024x768 CPU framebuffer).\nNo audio mixer, Wi-Fi manager, HTTPS/TLS browser, GPU acceleration,\nSecure Boot or broad physical PC support. Linux session files are\ntemporary; MayKernel MayFS persists files.\n\nIncludes two ISO images, screenshots, source archive and SHA256SUMS.txt.\nThird-party source and license requirements are documented in\nMayOS_0.3.0-pre1/linux/README.md within the source archive.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.0-pre2",
+      "assets_count": 11
+    },
+    {
+      "tag": "v0.4.0-pre1",
+      "name": "MayOS 0.4.0-pre1",
+      "published_at": "2026-11-07T15:30:55Z",
+      "prerelease": true,
+      "body": "# MayOS 0.4.0-pre1\n\nFirst verified 0.4.0 preview. Native Material 3 desktop with macOS-like\ntop menu and Dock, native Material Symbols Rounded icons, application\ndrawer, window overview, file management, notifications and quick settings.\n\nNative MayKernel RTL8139: DHCP, ARP, ICMP, DNS and limited TCP/HTTP text\npreview. Linux 7.3.1: Ethernet DHCP/DNS and HTTP text preview.\n\nValidated native GUI/network tests and Linux/MayKernel BIOS/UEFI QEMU\nboot tests from the exact source revision for this preview.\n\nExperimental QEMU system: 1024x768 CPU framebuffer, no Secure Boot,\nHTTPS, Wi-Fi manager, arbitrary physical hardware or audio mixer.\nLinux desktop files are RAM-only. Do not use on production devices.\n\nNative and dual-kernel ISO SHA-256 checksums are in SHA256SUMS.txt.\nProject source is attached. Third-party upstream kernel sources and\ncorresponding licenses are described in linux/README.md in the\nproject source tree.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.4.0-pre1",
+      "assets_count": 5
+    },
+    {
+      "tag": "v0.3.0",
+      "name": "MayOS 0.3.0",
+      "published_at": "2026-11-07T12:24:09Z",
+      "prerelease": false,
+      "body": "# MayOS 0.3.0\nStable release candidate validated by GitHub Actions on Ubuntu 24.04.\n\n- Material Design 3-inspired shared desktop UI, tonal dark/light\n  themes, navigation, controls and locally drawn outline icons.\n- MayKernel x86 and Linux 7.3.1 x86_64 dual boot via GRUB.\n- Basic Linux Ethernet (QEMU e1000), DHCP, DNS, IP/route diagnostics\n  via MayShell `net` and limited `http://` text preview in Explorer.\n- BIOS and UEFI QEMU boot checks, GUI/input tests, and MayFS disk isolation.\n\n**Known limits:** No HTTPS/TLS browser, Wi-Fi manager or MayKernel\nTCP/IP stack. Secure Boot and physical hardware have not been validated.\nThis is still an experimental operating system; back up any important files.\n\nThe dual-boot ISO is the primary download. Check its SHA-256 against\n`SHA256SUMS.txt`. Historical Releases are preserved.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.3.0",
+      "assets_count": 4
+    },
+    {
+      "tag": "v0.3.0-pre1-source.1",
+      "name": "MayOS 0.3.0-pre1 · source update 1 (no ISO)",
+      "published_at": "2026-11-01T10:45:06Z",
+      "prerelease": true,
+      "body": "## MayOS 0.3.0-pre1 · Source update 1 (development prerelease)\n\n**Source-only development snapshot. No updated bootable ISO or new QEMU recordings are included.**\n\nChanges since the historical MayOS 0.3.0-pre1 binary:\n- Ubuntu-like aubergine windows, orange controls and a less cartoonish interface.\n- Real Fastfetch executable integration for the Linux x86_64 boot environment.\n- Optimized native XRGB8888 scanline copying in the Linux framebuffer backend.\n- Updated responsive MayOS website source and corrected release documentation.\n- Old MayOS 0.1 / 0.2 files removed from the current working tree; history remains.\n\nExisting tests: MayKernel QEMU regression suite, Linux desktop build and real Fastfetch execution passed in the source CI. **The new Linux dual-boot ISO itself has NOT been built or boot-tested in this release.**\n\nThe archive contains the source code, scripts, website and notices. Read the build instructions in `MayOS_0.3.0-pre1/README.md`. Original Linux/GRUB/BusyBox third-party sources must be obtained/provided as documented when distributing a rebuilt ISO.\n\nMayOS Team 2023 - 2026.\nThis version of MayOS is for test use only.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.3.0-pre1-source.1",
+      "assets_count": 2
+    }
+  ]
+}
