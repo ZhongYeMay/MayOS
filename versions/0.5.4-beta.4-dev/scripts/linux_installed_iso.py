@@ -157,7 +157,7 @@ def main():
         loader = stage / "EFI" / "BOOT" / "BOOTX64.EFI"
         grub_loader(work, "search --no-floppy --file --set=root /MAYOS_LINUX64_INSTALLER\n"
                     "configfile /boot/grub/grub.cfg\n", loader)
-        grub_loader(work, "regexp --set=1:root '^\\(([^)]+)\\)/' \"$cmdpath\"\n"
+        grub_loader(work, "search --no-floppy --file --set=root /mayos-linux/grub.cfg\n"
                     "configfile /mayos-linux/grub.cfg\n", stage / "disk-efi/BOOT/BOOTX64.EFI")
         fat = grub / "efi.img"
         run("mformat", "-C", "-T", "32768", "-i", fat, "::")
