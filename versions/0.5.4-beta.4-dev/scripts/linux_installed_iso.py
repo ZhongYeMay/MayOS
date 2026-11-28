@@ -71,7 +71,7 @@ def initramfs(image, modules, busybox, install, output, work):
             data = subprocess.check_output(["zstd", "-dc", temporary])
         streams.append((f"modules/{decompressed_name}", stat.S_IFREG | 0o644, data))
         order.append(decompressed_name)
-    streams.append(("modules/order", stat.S_IFREG | 0o644, ("\n".join(order) + "\n").encode()))
+    streams.append(("modules/order", stat.S_IFREG | 0o644, "".join(f"{name}\n" for name in order).encode()))
     archive = io.BytesIO()
     for inode, (name, mode, data) in enumerate(streams, 1):
         cpio_member(archive, inode, name, mode, data)
