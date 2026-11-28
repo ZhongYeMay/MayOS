@@ -5,33 +5,33 @@
     {
       "name": "MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.part01",
       "bytes": 62914560,
-      "sha256": "85d55e86e06049c3dd5f9f3d9e540fb091964b1e4b8614b543da5208730af503"
+      "sha256": "3c98949147ad9bca2b7783c69a37ce7a3fcb815ac8125be40f4fb8f8edf087e4"
     },
     {
       "name": "MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.part02",
       "bytes": 62914560,
-      "sha256": "76861f5fe8fc94dbc81be1e8234ee425cf520886853bd8f7cfc1710045bfbb82"
+      "sha256": "2e56a48a43dba299d78a709724177ec08540f63bd5e86369ca3b8cf38a5e83d5"
     },
     {
       "name": "MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.part03",
       "bytes": 62914560,
-      "sha256": "deda0d9a0cf3adc8c10afb520875642c865c7138e14d345c7ba6449631bca4c2"
+      "sha256": "56568c7aa9b601447091730a5fb4d29d182e6fc089f2fe08107a210bf8d7b1fb"
     },
     {
       "name": "MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.part04",
       "bytes": 62914560,
-      "sha256": "258331865b4a9237f5517f3e20b776e43e4949ccfd0d39fdb2e39c87e22bf59c"
+      "sha256": "0a9cd35b0b58beb92d1cadb6cfdd7bbcfdc8e918c58ad2bbbeeef37470b5f404"
     },
     {
       "name": "MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.part05",
       "bytes": 62914560,
-      "sha256": "0102ebd3827449d7e5f6ab2d34690a6be7ac369865c519f00a2a0937e2c2f87f"
+      "sha256": "b6b1240942dec92945945b08eff0557013cd5aeb10504a9278b57ce1566084a6"
     },
     {
       "name": "MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.part06",
       "bytes": 62586880,
-      "sha256": "96de60949f13f0ea76e015cedb191554a6991e4ab729b81a7f57afcc7c6b1dba"
+      "sha256": "a118027dabf7f89c4c2bf4d0aed02696ebab26cbac5a0711d85a86a07d50d89d"
     }
   ],
-  "sha256": "c71b0580272a22969b65076823af0b93c9f3584cccf9235947efb216805230e2"
+  "sha256": "b12a41a27aa852840323ca1c47fb8750427e9f41d66e23186204b2b2a32f755a"
 }
