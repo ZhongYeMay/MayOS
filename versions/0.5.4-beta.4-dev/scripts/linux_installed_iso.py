@@ -35,9 +35,11 @@ def dump(image, source, destination):
 
 
 def initramfs(image, modules, busybox, install, output, work):
-    dependency_file = work / "modules.dep"
-    dump(image, f"{modules}/modules.dep", dependency_file)
-    dependencies = dict(line.split(":", 1) for line in dependency_file.read_text().splitlines())
+    dependencies = {}
+    if modules is not None:
+        dependency_file = work / "modules.dep"
+        dump(image, f"{modules}/modules.dep", dependency_file)
+        dependencies = dict(line.split(":", 1) for line in dependency_file.read_text().splitlines())
     lookup = {Path(path).name.split(".ko", 1)[0].replace("-", "_"): path for path in dependencies}
     ordered = {}
 
@@ -118,15 +120,20 @@ def main():
                 ["debugfs", "-R", "stat /usr/lib/firefox-esr", source], text=True,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True).stdout:
             raise ValueError("root image contains Firefox")
-        module_list = subprocess.check_output(["debugfs", "-R", "ls -p /usr/lib/modules", source],
-                                              text=True, stderr=subprocess.DEVNULL)
-        kernels = [entry.split("/")[5] for entry in module_list.splitlines() if "amd64" in entry]
-        if len(kernels) != 1:
-            raise ValueError("system image must contain one x86-64 kernel module tree")
+        mode = subprocess.check_output(["debugfs", "-R", "cat /boot/mayos-kernel-mode", source],
+                                       text=True, stderr=subprocess.DEVNULL).strip()
+        modules = None
+        if mode != "builtin":
+            module_list = subprocess.check_output(["debugfs", "-R", "ls -p /usr/lib/modules", source],
+                                                  text=True, stderr=subprocess.DEVNULL)
+            kernels = [entry.split("/")[5] for entry in module_list.splitlines() if "amd64" in entry]
+            if len(kernels) != 1:
+                raise ValueError("system image must contain one x86-64 kernel module tree")
+            modules = f"/usr/lib/modules/{kernels[0]}"
         boot = stage / "boot"
         dump(source, "/boot/mayos-linux", boot / "mayos-linux")
-        initramfs(source, f"/usr/lib/modules/{kernels[0]}", args.busybox.resolve(),
-                  overlay / "iso-init", boot / "mayos-installer-initrd", work)
+        initramfs(source, modules, args.busybox.resolve(), overlay / "iso-init",
+                  boot / "mayos-installer-initrd", work)
         stage_menu(grub)
         (stage / "MAYOS_LINUX64_INSTALLER").write_text(release + "\n")
         (stage / "root.sha256").write_text(sha256(source) + "\n")

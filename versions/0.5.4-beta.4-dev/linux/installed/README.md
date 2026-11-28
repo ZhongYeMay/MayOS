@@ -41,6 +41,29 @@ sudo mayos-linux-update confirm
 
 在试启动的系统内确认才会切换默认槽。不确认时，下一次启动回到旧槽。若要清除未确认的试用状态，从旧槽启动并运行 `sudo mayos-linux-update discard`。升级写入并校验备用系统分区，用户数据位于独立的 `/home` 分区。暂存要求可信发布页提供的 SHA-256。
 
+## 使用原版 Live 体系的 Linux 7.3.1
+
+硬盘版可使用从旧 Live 配置扩展出的 Linux 7.3.1。该配置包含 systemd
+所需的 cgroup、Firefox 沙箱的用户命名空间和 seccomp，以及内建的 ext4、
+常见磁盘控制器和有线网卡驱动。当前网络配置由 systemd-networkd 自动获取
+DHCP 并接收 IPv6 路由公告，由 systemd-resolved 提供 DNS。
+
+在 Debian 构建机安装 `build-essential`、`bc`、`bison`、`flex`、
+`libelf-dev`、`libssl-dev`、`cpio`、`xz-utils` 和 Python 3.12 或更新版，
+再用以下步骤构建。使用新目录创建根文件系统，以免保留 Debian 内核包。
+
+```sh
+python3 scripts/linux_installed_kernel.py
+make linux-installed-desktop
+sudo env MAYOS_KERNEL=mayos linux/installed/bootstrap-root /path/to/new-root
+sudo linux/installed/package-root /path/to/new-root "$(cat VERSION)" \
+  build/linux/mayos-desktop-installed /path/to/root.img \
+  build/linux-installed/bzImage
+```
+
+`root.img` 可交给下文的离线安装 ISO 构建器。Firefox 仍通过
+`sudo mayos-install-firefox` 按需安装。
+
 ## 构建离线安装 ISO
 
 先用上面的打包步骤生成未压缩的 `root.img`。安装构建依赖

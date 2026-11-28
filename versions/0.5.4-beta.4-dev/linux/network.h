@@ -229,7 +229,8 @@ int platform_network_status(char *destination, int capacity) {
         }
         fclose(routes);
     }
-    FILE *resolv = fopen("/etc/resolv.conf", "r");
+    FILE *resolv = fopen("/run/systemd/resolve/resolv.conf", "r");
+    if (!resolv) resolv = fopen("/etc/resolv.conf", "r");
     if (resolv) {
         char row[128];
         while (fgets(row, sizeof(row), resolv))
