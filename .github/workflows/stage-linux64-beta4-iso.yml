@@ -16,8 +16,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: v0.5.4-beta.4
       ISO: MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso
-      ASSETS: 3d4a863fd712cb99c02db517a89295fb4c7df922
-      ISO_SHA: c71b0580272a22969b65076823af0b93c9f3584cccf9235947efb216805230e2
+      ASSETS: e66b1c25fdde90494e37e8760ff5be1d6b259c2c
+      ISO_SHA: b12a41a27aa852840323ca1c47fb8750427e9f41d66e23186204b2b2a32f755a
     steps:
       - name: Assemble the tested ISO and verify every download
         run: |
