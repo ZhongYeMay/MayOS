@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the supplied MayOS brand for the GRUB menu and kernel splash."""
+"""Prepare the MayOS wordmark for the GRUB menu and kernel splash."""
 import argparse
 import re
 from pathlib import Path
@@ -7,14 +7,16 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-BRAND = ROOT / "assets/limine-mayos-brand.png"
+WORDMARK = ROOT / "assets/mayos-wordmark.png"
 
 
-def logo(width, artwork=BRAND):
-    source = Image.open(artwork).convert("L")
-    bounds = source.point(lambda value: 255 if value > 24 else 0).getbbox()
+def logo(width):
+    source = Image.open(WORDMARK).convert("L").point(
+        lambda value: 0 if value <= 24 else min(255, round((value - 24) * 255 / 216))
+    )
+    bounds = source.getbbox()
     if bounds is None:
-        raise ValueError(f"Empty boot logo: {BRAND}")
+        raise ValueError(f"Empty boot logo: {WORDMARK}")
     source = source.crop(bounds)
     source.thumbnail((width, width), Image.Resampling.LANCZOS)
     return source
@@ -28,7 +30,7 @@ def make_theme_colors():
 
 def menu_background(destination, colors):
     canvas = Image.new("RGB", (1280, 720), colors["MAY_DARK_BACKGROUND"])
-    mark = logo(213)
+    mark = logo(288)
     canvas.paste(colors["MAY_DARK_INK"], ((canvas.width - mark.width) // 2, 37), mark)
     canvas.save(destination)
 
@@ -53,7 +55,7 @@ def write_mask(header, name, pixels):
 
 
 def splash_header(destination):
-    mark = logo(496, ROOT / "assets/mayos-wordmark.png")
+    mark = logo(496)
     with destination.open("w", encoding="ascii") as header:
         header.write(f"#define BOOT_LOGO_W {mark.width}\n#define BOOT_LOGO_H {mark.height}\n")
         write_mask(header, "boot_logo", mark.tobytes())

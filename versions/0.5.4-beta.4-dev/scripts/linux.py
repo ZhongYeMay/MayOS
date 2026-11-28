@@ -64,7 +64,6 @@ INPUT_FILES = {
     "task_manager_header_sha256": ROOT / "kernel/task_manager.h",
     "desktop_vfs_header_sha256": ROOT / "kernel/procfs.h",
     "boot_art_generator_sha256": ROOT / "scripts/boot_art.py",
-    "boot_brand_sha256": ROOT / "assets/limine-mayos-brand.png",
     "boot_wordmark_sha256": ROOT / "assets/mayos-wordmark.png",
     "explorer_history_sha256": ROOT / "kernel/explorer_history.h",
     "desktop_fs_sha256": ROOT / "kernel/fs.c",
