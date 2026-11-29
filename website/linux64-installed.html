@@ -30,14 +30,20 @@
 <main id="main">
 <section class="page-hero container">
 <h1>MayOS Linux64 硬盘版</h1>
-<p class="lead">0.5.4 Beta 4 预览版。可从 ISO 离线安装到硬盘，再从 ext4 系统分区启动。Firefox ESR 可按需安装。</p>
-<div class="specs"><span class="chip">x86_64 UEFI</span><span class="chip">Linux 6.12.118 LTS</span><span class="chip">Firefox ESR 按需安装</span><span class="chip">A/B 原地升级</span></div>
-<div class="actions"><a class="btn blue" href="#offline-iso">下载离线安装 ISO</a><a class="btn secondary" href="#desktop-preview">查看最新桌面实测</a><a class="btn secondary" href="#firefox">安装 Firefox ESR</a><a class="btn secondary" href="#recording">观看 QEMU 实录</a></div>
+<p class="lead">基于 0.5.4 Beta 4 的桌面预览。可从 ISO 离线安装到硬盘，再从 ext4 系统分区启动。Firefox ESR 可按需安装。</p>
+<div class="specs"><span class="chip">x86_64 UEFI</span><span class="chip">Linux 7.3.1</span><span class="chip">Firefox ESR 按需安装</span><span class="chip">A/B 原地升级</span></div>
+<div class="actions"><a class="btn blue" href="#desktop-preview-iso">下载最新预览 ISO</a><a class="btn secondary" href="#desktop-preview">查看最新桌面实测</a><a class="btn secondary" href="#firefox">安装 Firefox ESR</a><a class="btn secondary" href="#recording">观看 QEMU 实录</a></div>
 </section>
 <section class="container">
+<article class="download-panel release-download" id="desktop-preview-iso">
+<h2>最新 Linux64 桌面预览 ISO</h2>
+<p>约 219 MiB，基于 0.5.4 Beta 4 和 Linux 7.3.1，包含新版桌面图标及必应每日壁纸修复。使用 x86_64 UEFI 安装到空白硬盘，Firefox ESR 可在安装后按需下载。</p>
+<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso">下载最新预览 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso.sha256">下载 SHA-256 校验文件</a><a class="link" href="#offline-iso">安装步骤</a></div>
+<p><strong>SHA-256</strong> <code>cc37a297b098433c28205ccf2ce60ce6555555a4f7f0cbe87f756a03f0159b04</code></p>
+</article>
 <article class="download-panel release-download" id="offline-iso">
-<h2>Linux64 离线安装 ISO</h2>
-<p>约 360 MiB，包含离线安装器和 MayOS Linux64 Beta 4。Firefox ESR 可以在系统安装完成后按需下载。</p>
+<h2>原版 Beta 4 Linux64 离线安装 ISO</h2>
+<p>约 360 MiB，包含离线安装器和基于 Linux 6.12.118 LTS 的 Beta 4 原版。Firefox ESR 可以在系统安装完成后按需下载。</p>
 <div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso">下载 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-No-Firefox.iso.sha256">下载 SHA-256 校验文件</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.4">GitHub 预览版</a></div>
 <p><strong>SHA-256</strong> <code>b12a41a27aa852840323ca1c47fb8750427e9f41d66e23186204b2b2a32f755a</code></p>
 <ol>
@@ -51,7 +57,7 @@
 <article class="download-panel release-download">
 <h2 id="desktop-preview-title">Linux64 开发预览 · 必应每日壁纸与新版图标</h2>
 <p>硬盘版修复了壁纸下载和缓存写入。联网后会自动获取必应每日图片，同一发布日期的图片会沿用缓存。在「设置 → 个性化 → Bing 每日」可以切换背景。</p>
-<p>Dock、应用启动台和设置已使用新版图标。以下截图来自 Linux 7.3.1 的 QEMU 实测。这些改动目前提供开发分支源码，官网提供的 Beta 4 ISO 仍是此前的构建。</p>
+<p>Dock、应用启动台和设置已使用新版图标。以下截图来自 Linux 7.3.1 的 QEMU 实测。可在本页下载包含这些改动的桌面预览 ISO。</p>
 <div class="actions"><a class="link" href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-approved-icons">查看开发分支</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/commit/8b5ae1132a2b4cda10406304a43ea86af4362696">壁纸修复提交</a></div>
 </article>
 <div class="image-gallery" aria-label="Linux64 开发版 QEMU 实测截图">
