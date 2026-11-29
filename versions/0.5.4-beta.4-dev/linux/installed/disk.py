@@ -203,13 +203,17 @@ def build_esp(work, ids):
     return image
 
 
-def admin_hash():
-    first = getpass.getpass("Set the local MayOS administrator password: ")
-    second = getpass.getpass("Confirm the administrator password: ")
-    if len(first) < 10 or first != second or "\n" in first:
-        raise ValueError("use at least ten characters and enter the same password twice")
-    return run("openssl", "passwd", "-6", "-stdin", text=True, input=first + "\n",
-               stdout=subprocess.PIPE).stdout.strip()
+def admin_hash(*, retry=False):
+    while True:
+        first = getpass.getpass("Set the local MayOS administrator password: ")
+        second = getpass.getpass("Confirm the administrator password: ")
+        if first == second and len(first) >= 10 and len(first.encode("utf-8")) <= 255 and not any(char in first for char in "\x00\r\n"):
+            return run("openssl", "passwd", "-6", "-stdin", text=True, input=first + "\n",
+                       stdout=subprocess.PIPE).stdout.strip()
+        message = "use at least ten characters, at most 255 UTF-8 bytes, and enter the same password twice"
+        if not retry:
+            raise ValueError(message)
+        print(f"Password rejected: {message}. Try again.", flush=True)
 
 
 def data_image(work, password):
@@ -289,6 +293,8 @@ def empty_target(name, confirmed):
         raise ValueError("confirm the exact resolved whole-disk device path")
     if output("lsblk", "-nr", "-o", "TYPE", target) != "disk":
         raise ValueError("destination must be a whole disk with no partitions")
+    if output("blockdev", "--getro", target) != "0":
+        raise ValueError("destination is read-only")
     if output("blockdev", "--getss", target) != str(SECTOR):
         raise ValueError("the preview requires 512-byte logical sectors")
     capacity = int(output("blockdev", "--getsize64", target))
@@ -297,14 +303,24 @@ def empty_target(name, confirmed):
     return target, capacity
 
 
-def ensure_empty(disk, target):
+def ensure_empty(disk, target, capacity):
     if not stat.S_ISBLK(os.fstat(disk.fileno()).st_mode):
         raise ValueError("destination is not a block device")
     print(f"Scanning {target} for existing data before installation", flush=True)
     zero = bytes(4 * MIB)
-    for block in iter(lambda: disk.read(len(zero)), b""):
-        if block != zero[:len(block)]:
-            raise ValueError("destination has existing data; left untouched")
+    checked = 0
+    next_progress = 25
+    while checked < capacity:
+        count = min(len(zero), capacity - checked)
+        block = disk.read(count)
+        if len(block) != count:
+            raise OSError("could not read the entire destination; installation stopped before writing")
+        if block != zero[:count]:
+            raise ValueError("destination has existing data; left untouched. For VMware or QEMU, attach a newly created blank virtual disk.")
+        checked += count
+        if checked * 100 >= capacity * next_progress:
+            print(f"Disk check: {next_progress}%", flush=True)
+            next_progress += 25
 
 
 def verify_partition(source, disk, offset):
@@ -317,13 +333,15 @@ def verify_partition(source, disk, offset):
 
 def install_media(args):
     target, capacity = empty_target(args.target, args.confirm)
+    if os.stat(target).st_rdev == args.media.stat().st_dev:
+        raise ValueError("destination is the booted installer media")
     payload = verified(args.bundle, args.sha256, compressed=False)
     ids = [uuid.uuid4() for _ in range(5)]
     try:
         fd = os.open(target, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
         with os.fdopen(fd, "r+b") as disk, tempfile.TemporaryDirectory() as scratch:
-            ensure_empty(disk, target)
-            password = admin_hash()
+            ensure_empty(disk, target, capacity)
+            password = admin_hash(retry=True)
             work = Path(scratch)
             table = work / "gpt.img"
             table.touch()
@@ -406,7 +424,7 @@ def deploy(args):
             raise ValueError("installer disk SHA-256 mismatch")
         fd = os.open(target, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
         with os.fdopen(fd, "r+b") as disk:
-            ensure_empty(disk, target)
+            ensure_empty(disk, target, capacity)
             disk.seek(0)
             image.seek(0)
             actual = hashlib.sha256()
@@ -590,6 +608,8 @@ def main():
     args = parser.parse_args()
     try:
         {"create": provision, "deploy": deploy, "install-media": install_media}.get(args.action, upgrade)(args)
+    except (EOFError, KeyboardInterrupt):
+        parser.exit(1, "\nMayOS Linux: installation interrupted\n")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"MayOS Linux: {error}\n")
 
