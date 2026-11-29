@@ -63,6 +63,9 @@ INPUT_FILES = {
     "task_manager_crate_sha256": ROOT / "rust/task_manager/lib.rs",
     "task_manager_header_sha256": ROOT / "kernel/task_manager.h",
     "desktop_vfs_header_sha256": ROOT / "kernel/procfs.h",
+    "linux_icons_sha256": ROOT / "assets/linux-icons.png",
+    "linux_icon_generator_sha256": ROOT / "assets/linux_icons.py",
+    "linux_icon_mask_sha256": ROOT / "kernel/icon_mask.h",
     "boot_art_generator_sha256": ROOT / "scripts/boot_art.py",
     "boot_wordmark_sha256": ROOT / "assets/mayos-wordmark.png",
     "explorer_history_sha256": ROOT / "kernel/explorer_history.h",
@@ -521,6 +524,7 @@ def build(args: argparse.Namespace) -> dict:
         run([sys.executable, str(ROOT / "scripts/ime_assets.py")])
         run([sys.executable, str(ROOT / "scripts/photo.py")])
         run([sys.executable, str(ROOT / "scripts/boot_art.py"), str(ROOT / "build/boot_logo.h")])
+        run([sys.executable, str(ROOT / "assets/linux_icons.py")])
         task_library = OUT / "libmayos_task_manager.a"
         run([rustc, "--edition=2021", "--crate-name", "mayos_task_manager",
              "--crate-type=staticlib", "--target", "x86_64-unknown-linux-gnu",

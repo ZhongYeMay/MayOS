@@ -3,6 +3,8 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <strings.h>
+#include "boot_logo.h"
+#include "icon_mask.h"
 
 static Display *x_display;
 static Window x_window;
@@ -101,6 +103,27 @@ static void x11_browser_message(Atom message, long first, long second, long thir
     XFlush(x_display);
 }
 
+static void x11_set_icon(void) {
+    enum { SIZE = 48, MARK_WIDTH = 40, MARK_HEIGHT = MARK_WIDTH * BOOT_LOGO_H / BOOT_LOGO_W };
+    unsigned long icon[2 + SIZE * SIZE] = {SIZE, SIZE};
+    for (unsigned y = 0; y < SIZE; y++) {
+        for (unsigned x = 0; x < SIZE; x++) {
+            unsigned shade = 17;
+            int mx = (int)x - (SIZE - MARK_WIDTH) / 2;
+            int my = (int)y - (SIZE - MARK_HEIGHT) / 2;
+            if (mx >= 0 && mx < MARK_WIDTH && my >= 0 && my < MARK_HEIGHT) {
+                unsigned alpha = icon_mask_opacity(boot_logo, BOOT_LOGO_W, BOOT_LOGO_H,
+                                                   MARK_WIDTH, MARK_HEIGHT, mx, my);
+                shade += 235 * alpha / 255;
+            }
+            icon[2 + y * SIZE + x] = 0xff000000UL | shade * 0x010101UL;
+        }
+    }
+    Atom name = XInternAtom(x_display, "_NET_WM_ICON", False);
+    XChangeProperty(x_display, x_window, name, XA_CARDINAL, 32, PropModeReplace,
+                    (const unsigned char *)icon, 2 + SIZE * SIZE);
+}
+
 static int x11_open(void) {
     x_display = XOpenDisplay(NULL);
     if (!x_display) return 0;
@@ -110,6 +133,7 @@ static int x11_open(void) {
                                    0, 0, W, H, 0, 0, BlackPixel(x_display, screen));
     if (!x_window || !x11_surface(W, H)) return 0;
     XStoreName(x_display, x_window, "MayOS Desktop");
+    x11_set_icon();
     Atom decorations = XInternAtom(x_display, "_MOTIF_WM_HINTS", False);
     unsigned long hints[] = {2, 0, 0, 0, 0};
     XChangeProperty(x_display, x_window, decorations, decorations, 32,

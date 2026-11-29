@@ -12,7 +12,12 @@
 #undef MAY_IME_RENDER
 #include "procfs.h"
 #include "task_manager.h"
+#ifdef MAYOS_LINUX
+#include "linux_icons.h"
+#include "icon_mask.h"
+#else
 #include "material_icons.h"
+#endif
 #ifndef MAYOS_LINUX
 #include "galgame.h"
 #include "hda.h"
@@ -392,12 +397,14 @@ static void rect(int x, int y, int w, int h, u32 c) {
         for (int i = x; i < x + w; i++)
             pixels[j * W + i] = c;
 }
+#ifndef MAYOS_LINUX
 static void border(int x, int y, int w, int h, u32 c) {
     rect(x, y, w, 1, c);
     rect(x, y + h - 1, w, 1, c);
     rect(x, y, 1, h, c);
     rect(x + w - 1, y, 1, h, c);
 }
+#endif
 static void roundrect(int x, int y, int w, int h, u32 c) {
     /* M3 medium-radius surface. No anti-aliasing or external dependencies. */
     int r = 10;
@@ -818,6 +825,7 @@ static void reference_text(int x, int y, const char *s, u32 color, int title) {
 static void reference_right_label(int right, int y, const char *label, u32 color) {
     reference_text(right - reference_font_width(label, 0), y, label, color, 0);
 }
+#ifndef MAYOS_LINUX
 static void reference_monitor_icon(int x, int y, u32 color, u32 background) {
     /* A flat outlined monitor, matching the supplied reference instead
        of an unrelated Settings gear icon. */
@@ -826,6 +834,7 @@ static void reference_monitor_icon(int x, int y, u32 color, u32 background) {
     rect(x + 11, y + 20, 3, 3, color);
     rect(x + 7, y + 23, 11, 2, color);
 }
+#endif
 static void numtext(int x, int y, u32 n, u32 c) {
     char b[16];
     number(b, n);
@@ -848,6 +857,7 @@ static void stroke(int x0, int y0, int x1, int y1, int thickness, u32 c) {
         if (e2 < dx) { err += dx; y0 += sy; }
     }
 }
+#ifndef MAYOS_LINUX
 static void ring(int cx, int cy, int r, int thickness, u32 c) {
     if (r < 1) return;
     int inner = r - thickness, rr = r * r, ii = inner * inner;
@@ -859,7 +869,44 @@ static void ring(int cx, int cy, int r, int thickness, u32 c) {
         }
 }
 static void document_symbol(int x, int y, int size, u32 color);
+#endif
+#ifdef MAYOS_LINUX
+/* Translate shared desktop roles to the approved Linux64 artwork. */
+static const unsigned char linux_icon_roles[] = {
+    LINUX_ICON_FOLDER, LINUX_ICON_SETTINGS, LINUX_ICON_TERMINAL, LINUX_ICON_TRASH,
+    LINUX_ICON_EXPLORER, LINUX_ICON_EDITOR, LINUX_ICON_APPS, LINUX_ICON_NOTIFICATIONS,
+    LINUX_ICON_WIFI, LINUX_ICON_APPEARANCE, LINUX_ICON_ABOUT, LINUX_ICON_TASKS,
+    LINUX_ICON_POWER, LINUX_ICON_OFFLINE, LINUX_ICON_CLOSE, LINUX_ICON_MINIMIZE,
+    LINUX_ICON_MAXIMIZE, LINUX_ICON_APPEARANCE, LINUX_ICON_APPEARANCE, LINUX_ICON_SEARCH,
+    LINUX_ICON_FAVORITES, LINUX_ICON_START, LINUX_ICON_SEARCH, LINUX_ICON_DISPLAY,
+    LINUX_ICON_SOUND, LINUX_ICON_APPEARANCE, LINUX_ICON_UPDATES, LINUX_ICON_ABOUT,
+    LINUX_ICON_LANGUAGE, LINUX_ICON_RESTORE,
+};
+enum { LINUX_ICON_DIRECT = sizeof(linux_icon_roles) / sizeof(linux_icon_roles[0]) };
+
+static void linux_paint_mask(int x, int y, int w, int h, const u8 *mask,
+                             unsigned sw, unsigned sh, u32 color) {
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) {
+            int px = x + i, py = y + j;
+            if (px < 0 || px >= W || py < 0 || py >= H) continue;
+            unsigned alpha = icon_mask_opacity(mask, sw, sh, w, h, i, j);
+            if (alpha) pixels[py * W + px] = blend(pixels[py * W + px], color, alpha);
+        }
+}
+
+static void linux_wordmark(int x, int y, int width, u32 color) {
+    linux_paint_mask(x, y, width, width * BOOT_LOGO_H / BOOT_LOGO_W,
+                     boot_logo, BOOT_LOGO_W, BOOT_LOGO_H, color);
+}
+#endif
+
 static void symbol(int x, int y, int kind, int size, u32 c) {
+#ifdef MAYOS_LINUX
+    if (kind < 0 || kind >= LINUX_ICON_DIRECT + LINUX_ICON_COUNT) return;
+    int index = kind < LINUX_ICON_DIRECT ? linux_icon_roles[kind] : kind - LINUX_ICON_DIRECT;
+    linux_paint_mask(x, y, size, size, linux_icons[index], LINUX_ICON_SIZE, LINUX_ICON_SIZE, c);
+#else
 #if MAYOS_MATERIAL_ICONS
     if (kind >= 0 && kind < (int)(sizeof(material_icons) / sizeof(material_icons[0])) && size > 0) {
         for (int j = 0; j < size; j++)
@@ -996,6 +1043,7 @@ static void symbol(int x, int y, int kind, int size, u32 c) {
         stroke(x + m, cy, x + size - m, cy, 1, c);
         rect(cx, y + m, 1, size - 2 * m, c);
     }
+#endif
 }
 static void icon(int x, int y, int kind, int size) {
     symbol(x + 4, y + 4, kind, size - 8, ink);
@@ -2124,6 +2172,7 @@ static void palette(void) {
 /* Reference desktop: macOS-like top menu and dock, with existing MD3 windows.
  * No misleading system APIs are exposed: status icons are informative.
  * Wallpaper lines and Notes.txt remain part of the default desktop. */
+#ifndef MAYOS_LINUX
 static void document_symbol(int x, int y, int size, u32 color) {
     int x0 = x + size / 4, y0 = y + size / 8;
     int x1 = x + size * 3 / 4, y1 = y + size * 7 / 8;
@@ -2137,6 +2186,7 @@ static void document_symbol(int x, int y, int size, u32 color) {
     stroke(x0 + 6, y0 + size / 2, x1 - 5, y0 + size / 2, 2, color);
     stroke(x0 + 6, y0 + size / 2 + 7, x1 - 5, y0 + size / 2 + 7, 2, color);
 }
+#endif
 static void desktop_wallpaper(void) {
     /* Pure-black monochrome with two thin silver arcs; native framebuffer only. */
     if (!high_contrast && desktop_style == DESKTOP_BING && wallpaper_date[0]) {
@@ -2199,15 +2249,26 @@ static void desktop(void) {
             menu_left[i] = menu_right[i] = 0;
             continue;
         }
+#ifdef MAYOS_LINUX
+        int branded = i == MENU_MAYOS && show_brand;
+        int padding = 11;
+        int width = (branded ? 62 : text_width(label)) + 22;
+#else
         int padding = i == MENU_MAYOS ? 40 : 11;
         int width = text_width(label) + padding + 11;
+#endif
         menu_left[i] = menu_x;
         menu_right[i] = menu_x + width;
         if (active_menu == i || (active_menu < 0 && inside(mx, my, menu_x, 1, width, 30)))
             soft_roundrect(menu_x, 2, width, 28, 8, selected_fill);
-        text(menu_x + padding, 6, label, active_menu == i || i == MENU_APP ? ink : muted);
+#ifdef MAYOS_LINUX
+        if (branded) linux_wordmark(menu_x + 11, 7, 62, ink);
+        else
+#endif
+            text(menu_x + padding, 6, label, active_menu == i || i == MENU_APP ? ink : muted);
         menu_x += width + 2;
     }
+#ifndef MAYOS_LINUX
     soft_roundrect(18, 8, 18, 14, 3, ink);
     soft_roundrect(20, 10, 14, 10, 2,
                    active_menu == MENU_MAYOS || (active_menu < 0 &&
@@ -2215,6 +2276,7 @@ static void desktop(void) {
                    ? selected_fill : dark ? 0x050506 : 0xf9f9fb);
     rect(25, 22, 4, 2, ink);
     rect(22, 24, 10, 1, ink);
+#endif
     int count = 0;
     for (int i = 4; i < FS_MAX && count < 15; i++) {
         if (!files[i].used || files[i].parent != 2) continue;
@@ -2543,11 +2605,16 @@ static void settings(Window *w) {
         const int card_top = cy + 48, card_height = 230;
         u32 card_bg = dark ? 0x000000 : 0xffffff;
         ui_card(cx, card_top, cw, card_height, 24, card_bg);
+#ifdef MAYOS_LINUX
+        linux_wordmark(cx + 18, card_top + 18, 126, ink);
+        reference_text(cx + 18, card_top + 55, "Version " MAYOS_RELEASE, muted, 0);
+#else
         /* Draw the monitor directly (no generic gear tile).
          * Original Easter-egg click region at (220,190) is unchanged. */
         reference_monitor_icon(cx + 18, card_top + 31, ink, card_bg);
         reference_text(cx + 57, card_top + 18, "MayOS", ink, 1);
         reference_text(cx + 57, card_top + 48, "Version " MAYOS_RELEASE, muted, 0);
+#endif
         rect(cx + 18, card_top + 96, cw - 36, 1, line);
         /* The three rows intentionally have no icons, chips or secondary
            descriptions: exact hierarchy of the approved reference. */
@@ -2566,7 +2633,12 @@ static void settings(Window *w) {
     } else if (settings_tab == SETTINGS_UPDATES) {
         heading_text(cx, cy - 8, L(UPDATES), ink);
         ui_card(cx, cy + 29, cw, 103, 18, bg);
+#ifdef MAYOS_LINUX
+        linux_wordmark(cx + 18, cy + 50, 104, ink);
+        reference_text(cx + 136, cy + 44, MAYOS_VERSION, ink, 1);
+#else
         reference_text(cx + 18, cy + 42, "MayOS " MAYOS_VERSION, ink, 1);
+#endif
         text(cx + 18, cy + 88, platform_kernel(), muted);
 #ifdef MAYOS_LINUX
         cy -= 12;
@@ -2637,7 +2709,11 @@ static void settings(Window *w) {
         display_get_info(&info);
         heading_text(cx, cy - 8, L(DISPLAY), ink);
         ui_card(cx, cy + 40, cw, 116, 18, bg);
+#ifdef MAYOS_LINUX
+        symbol(cx + 15, cy + 54, 23, 34, ink);
+#else
         reference_monitor_icon(cx + 18, cy + 62, ink, bg);
+#endif
         text(cx + 62, cy + 57, pointer_label("当前显示器", "Current display"), ink);
         char value[48];
         number(value, info.width);
@@ -2831,7 +2907,11 @@ static void files_draw(Window *w) {
         if (!may_vfs_info(i, &node)) continue;
         if (selected == i)
             roundrect(cx - 4, yy, w->w - 178, 40, selected_fill);
+#ifdef MAYOS_LINUX
+        symbol(cx + 7, yy + 7, node.directory ? 0 : LINUX_ICON_DIRECT + LINUX_ICON_DOCUMENT, 24, muted);
+#else
         icon(cx + 7, yy + 8, node.directory ? 0 : 2, 24);
+#endif
         text(cx + 45, yy + 10, node.name, ink);
         text(x + w->w - 190, yy + 10, node.directory ? "文件夹" :
              node.read_only ? "系统文件" : "文件", muted);
@@ -3300,6 +3380,14 @@ static void explorer_save_bookmark(void) {
 
 static void explorer_draw(Window *w) {
     int x = w->x, y = w->y;
+#ifdef MAYOS_LINUX
+    const int controls[] = {LINUX_ICON_BACK, LINUX_ICON_FORWARD, LINUX_ICON_RELOAD};
+    for (int i = 0; i < 3; i++) {
+        int left = x + 18 + 39 * i;
+        ui_card(left, y + 51, 34, 30, 10, surface_high);
+        symbol(left + 6, y + 55, LINUX_ICON_DIRECT + controls[i], 22, ink);
+    }
+#else
     button(x + 18, y + 51, 34, "<", 0);
     button(x + 57, y + 51, 34, ">", 0);
     ui_card(x + 96, y + 51, 34, 30, 10, surface_high);
@@ -3307,6 +3395,7 @@ static void explorer_draw(Window *w) {
     rect(x + 113, y + 58, 9, 7, surface_high);
     stroke(x + 116, y + 59, x + 120, y + 64, 1, ink);
     stroke(x + 114, y + 64, x + 120, y + 64, 1, ink);
+#endif
     ui_card(x + 140, y + 49, w->w - 240, 34, 11, bg);
     const char *address = explorer_query[0] ? explorer_query : explorer_home;
     while (*address && text_width(address) > w->w - 265) may_utf8_next(&address);
@@ -3373,7 +3462,13 @@ static void taskbar(void) {
     soft_roundrect(left + 3, top + 8, width, DOCK_HEIGHT, 25, dark ? 0x010102 : 0xc0c0c6);
 #endif
     ui_card(left, top, width, DOCK_HEIGHT, 24, dark ? 0x0e0e11 : 0xf7f7f9);
-    const int kinds[] = {6, 0, 1, 2, 5, 4, 11, 3, 4};
+    const int kinds[] = {6, 0, 1, 2, 5, 4, 11, 3,
+#ifdef MAYOS_LINUX
+                         LINUX_ICON_DIRECT + LINUX_ICON_FIREFOX
+#else
+                         4
+#endif
+    };
     const char *const labels[] = {pointer_label("应用启动台", "Launchpad"), L(FILES),
         L(SETTINGS), L(TERMINAL), L(EDITOR), "MayOS Explorer", "MayOS Task Manager", L(TRASH), "Firefox"};
     int hovered = modal || egg_open || dock_popup >= 0 ? -1 : dock_hit(mx, my);
@@ -3501,7 +3596,7 @@ static int apps_list(AppEntry *result) {
         {APP_EDITOR, 5, L(EDITOR), "editor notes text 编辑器"},
         {APP_EXPLORER, 4, "MayOS Explorer", "browser explorer 浏览器"},
 #ifdef MAYOS_LINUX
-        {APP_FIREFOX, 4, "Firefox", "firefox browser 浏览器"},
+        {APP_FIREFOX, LINUX_ICON_DIRECT + LINUX_ICON_FIREFOX, "Firefox", "firefox browser 浏览器"},
 #endif
 #ifdef MAYOS_TASK_MANAGER
         {APP_TASK, 11, "MayOS Task Manager", "taskmgr task manager 任务管理器"},

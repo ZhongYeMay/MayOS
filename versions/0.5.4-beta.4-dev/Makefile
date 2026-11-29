@@ -220,6 +220,8 @@ build/cat_image.h: scripts/photo.py assets/easter-cat.jpg assets/easter-tenshi.p
 # No external font or browser runtime is required in the finished ISO.
 build/material_icons.h: assets/material_symbols.py | build
 	$(PYTHON) assets/material_symbols.py
+build/linux_icons.h: assets/linux_icons.py assets/linux-icons.png | build
+	$(PYTHON) assets/linux_icons.py
 build/gui.o: kernel/design_palette.h kernel/fluent_pointer.h build/cat_image.h build/material_icons.h build/boot_logo.h kernel/explorer_history.h kernel/galgame.h kernel/update.h kernel/net.h kernel/security_tls.h kernel/rust_bridge.h
 build/ab_journal_disk.o: kernel/rust_bridge.h
 build/update_stage_codec.o: kernel/update_stage_codec.h
@@ -406,7 +408,7 @@ run-uefi: dual
 test-uefi: dual
 	OVMF_CODE="$(OVMF_CODE)" OVMF_VARS="$(OVMF_VARS)" QEMU64="$(QEMU64)" $(PYTHON) scripts/uefi_smoke.py
 clean:
-	rm -rf build/iso build/dual-iso build/*.o build/*.elf build/*.iso build/*.a build/rust_manifest_tests build/update_stage_codec_test build/config-flags.txt build/release_pubkey.h build/tls_x509_fixture.h build/tls_wire_seed.h build/time_pubkey.h build/tls_system_roots.h build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/material_icons.h build/summer_art.h build/summer_art.bin build/summer_story.h
+	rm -rf build/iso build/dual-iso build/*.o build/*.elf build/*.iso build/*.a build/rust_manifest_tests build/update_stage_codec_test build/config-flags.txt build/release_pubkey.h build/tls_x509_fixture.h build/tls_wire_seed.h build/time_pubkey.h build/tls_system_roots.h build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/material_icons.h build/linux_icons.h build/summer_art.h build/summer_art.bin build/summer_story.h
 
 build/net.o build/net_stream.o build/gui.o: kernel/net_stream.h kernel/net_stream_io.h
 
@@ -428,7 +430,7 @@ build/memory_map_test: tests/memory_map_test.c kernel/memory_map.h kernel/core.h
 .PHONY: linux-installed-desktop
 X11_CFLAGS ?= $(shell pkg-config --cflags x11)
 X11_LIBS ?= $(shell pkg-config --libs x11)
-linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/material_icons.h
+linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/linux_icons.h
 	mkdir -p build/linux
 	rustc --edition=2021 --crate-name mayos_task_manager --crate-type=staticlib \
 		--target x86_64-unknown-linux-gnu -C panic=abort -C opt-level=s \
