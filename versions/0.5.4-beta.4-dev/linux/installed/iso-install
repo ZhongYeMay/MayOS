@@ -2,13 +2,40 @@
 set -eu
 printf '\n  MayOS Linux64 %s\n' "$(cat /etc/mayos-linux-release)"
 printf '  Empty target disk only. Firefox ESR can be installed later.\n\n'
-lsblk -d -e 7,11 -o NAME,SIZE,MODEL,TRAN,RO
-printf '\nTarget disk path (for example /dev/vda), or Enter to exit: '
-IFS= read -r target
-[ -n "$target" ] || exit 1
-printf 'Type INSTALL %s to confirm: ' "$target"
-IFS= read -r confirmation
-[ "$confirmation" = "INSTALL $target" ] || exit 1
-IFS= read -r digest </mnt/root.sha256
-exec python3 /mnt/disk.py install-media --media /mnt --bundle /run/root.img \
-    --sha256 "$digest" --target "$target" --confirm "$target"
+
+while :; do
+    lsblk -d -e 7,11 -o NAME,SIZE,MODEL,TRAN,RO
+    printf '\nTarget disk path (for example /dev/sda), or Enter to exit: '
+    IFS= read -r target || exit 1
+    [ -n "$target" ] || exit 1
+    case "$target" in
+        /dev/*) name=${target#/dev/} ;;
+        *) name=$target ;;
+    esac
+    case "$name" in
+        ''|*[!a-zA-Z0-9_-]*)
+            printf '\nEnter a disk name such as sda or /dev/sda.\n'
+            continue ;;
+    esac
+    target=/dev/$name
+    if [ ! -b "$target" ] || [ "$(lsblk -dn -o TYPE "$target")" != disk ]; then
+        printf '\n%s is not an available whole disk.\n' "$target"
+        continue
+    fi
+    while :; do
+        printf 'Type INSTALL %s (or INSTALL %s) to confirm, or Enter to go back: ' "$target" "$name"
+        IFS= read -r confirmation || exit 1
+        case "$confirmation" in
+            '') break ;;
+            "INSTALL $target"|"INSTALL $name")
+                IFS= read -r digest </mnt/root.sha256
+                if python3 /mnt/disk.py install-media --media /mnt --bundle /run/root.img \
+                    --sha256 "$digest" --target "$target" --confirm "$target"; then
+                    exit 0
+                fi
+                printf '\nInstallation failed. Review the error above, then choose a target.\n'
+                break ;;
+            *) printf '\nConfirmation did not match %s. Try again.\n' "$target" ;;
+        esac
+    done
+done
