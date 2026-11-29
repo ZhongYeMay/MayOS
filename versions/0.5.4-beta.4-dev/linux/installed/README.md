@@ -6,6 +6,8 @@
 
 在 Debian 构建机安装 `mmdebstrap`、`libx11-dev`、`grub-efi-amd64-bin`、`mtools`、`dosfstools`、`fdisk`、`e2fsprogs` 和常规 MayOS 编译依赖。请从完整源码目录运行创建命令，以生成与 Live ISO 共用的 MayOS 引导主题。使用独立构建虚拟机运行以下命令。
 
+必应每日壁纸需要 `pkg-config`、`libcurl4-openssl-dev`、`libjpeg62-turbo-dev` 和 `libjson-c-dev`。启动联网后，桌面自动获取当天壁纸，可在「设置 → 个性化」切换背景。
+
 ```sh
 make linux-installed-desktop
 sudo linux/installed/bootstrap-root /path/to/new-root

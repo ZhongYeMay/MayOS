@@ -430,7 +430,7 @@ build/memory_map_test: tests/memory_map_test.c kernel/memory_map.h kernel/core.h
 .PHONY: linux-installed-desktop
 X11_CFLAGS ?= $(shell pkg-config --cflags x11)
 X11_LIBS ?= $(shell pkg-config --libs x11)
-linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/linux_icons.h
+linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/linux_icons.h build/linux/mayos-bing-wallpaper
 	mkdir -p build/linux
 	rustc --edition=2021 --crate-name mayos_task_manager --crate-type=staticlib \
 		--target x86_64-unknown-linux-gnu -C panic=abort -C opt-level=s \
@@ -439,3 +439,8 @@ linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/b
 		$(X11_CFLAGS) -DMAYOS_LINUX -DMAYOS_LINUX_TASK_MANAGER -DMAYOS_INSTALLED_X11 \
 		linux/desktop.c kernel/fs.c linux/profile_persist.c kernel/cursor.c kernel/gui.c \
 		build/linux/task-installed.a $(X11_LIBS) -o build/linux/mayos-desktop-installed
+
+build/linux/mayos-bing-wallpaper: linux/bing-wallpaper.c kernel/wallpaper.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $< \
+		$(shell pkg-config --cflags --libs libcurl libjpeg json-c) -o $@

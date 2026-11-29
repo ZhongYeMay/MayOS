@@ -13,6 +13,7 @@ case "${MAYOS_KERNEL:-debian}" in
 esac
 packages+=,xserver-xorg-core,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,openbox,xauth
 packages+=,fonts-dejavu-core,ca-certificates,python3,systemd-resolved,grub-common,e2fsprogs,curl
+packages+=,libcurl4t64,libjpeg62-turbo,libjson-c5
 packages+=,util-linux,util-linux-extra,fdisk,dosfstools,sudo
 exec mmdebstrap --mode=root --variant=minbase --architectures=amd64 \
     --aptopt='APT::Install-Recommends "false"' \

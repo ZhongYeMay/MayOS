@@ -142,6 +142,11 @@ static void startup_kernel_log(void) {
 static pid_t wallpaper_child;
 static int wallpaper_enabled;
 static u32 wallpaper_next;
+#ifdef MAYOS_INSTALLED_X11
+static const char wallpaper_path[] = "/run/mayos-wallpaper/daily.mwb";
+#else
+static const char wallpaper_path[] = MAY_WALLPAPER_PATH;
+#endif
 static int wallpaper_read_exact(int fd, void *destination, size_t length) {
     unsigned char *bytes = destination;
     while (length) {
@@ -176,7 +181,7 @@ int platform_wallpaper_poll(u32 *pixels, char date[9], int active) {
             wallpaper_child = fork();
             if (wallpaper_child == 0) {
                 if (serial_fd >= 0) dup2(serial_fd, STDERR_FILENO);
-                execl(MAY_WALLPAPER_WORKER, MAY_WALLPAPER_WORKER, (char *)NULL);
+                execl(MAY_WALLPAPER_WORKER, MAY_WALLPAPER_WORKER, wallpaper_path, (char *)NULL);
                 _exit(127);
             }
             if (wallpaper_child < 0) wallpaper_next = ticks + 30000U;
@@ -184,7 +189,7 @@ int platform_wallpaper_poll(u32 *pixels, char date[9], int active) {
     }
     if (!refresh) return 0;
 
-    int fd = open(MAY_WALLPAPER_PATH, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    int fd = open(wallpaper_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return 0;
     struct stat info;
     char header[MAY_WALLPAPER_HEADER_BYTES];

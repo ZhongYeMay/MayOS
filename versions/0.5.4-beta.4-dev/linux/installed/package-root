@@ -8,6 +8,7 @@ fi
 root=$(realpath "$1")
 release=$2
 desktop=$(realpath "$3")
+wallpaper=$(dirname "$desktop")/mayos-bing-wallpaper
 image=$(realpath -m "$4")
 source_dir=$(dirname "$(realpath "$0")")
 [[ $root != / && -f $root/etc/debian_version && ! -e $image ]]
@@ -16,6 +17,7 @@ if [[ $# == 5 ]]; then
     grub-file --is-x86-linux "$5"
 fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
+install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
 install -D -m 0755 "$source_dir/disk.py" "$root/usr/sbin/mayos-linux-update"
 install -D -m 0755 "$source_dir/install-firefox" "$root/usr/sbin/mayos-install-firefox"
 for file in start-desktop desktop-session mount-home; do
