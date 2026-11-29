@@ -32,7 +32,7 @@
 <h1>MayOS Linux64 硬盘版</h1>
 <p class="lead">0.5.4 Beta 4 预览版。可从 ISO 离线安装到硬盘，再从 ext4 系统分区启动。Firefox ESR 可按需安装。</p>
 <div class="specs"><span class="chip">x86_64 UEFI</span><span class="chip">Linux 6.12.118 LTS</span><span class="chip">Firefox ESR 按需安装</span><span class="chip">A/B 原地升级</span></div>
-<div class="actions"><a class="btn blue" href="#offline-iso">下载离线安装 ISO</a><a class="btn secondary" href="#firefox">安装 Firefox ESR</a><a class="btn secondary" href="#recording">观看 QEMU 实录</a></div>
+<div class="actions"><a class="btn blue" href="#offline-iso">下载离线安装 ISO</a><a class="btn secondary" href="#desktop-preview">查看最新桌面实测</a><a class="btn secondary" href="#firefox">安装 Firefox ESR</a><a class="btn secondary" href="#recording">观看 QEMU 实录</a></div>
 </section>
 <section class="container">
 <article class="download-panel release-download" id="offline-iso">
@@ -47,6 +47,19 @@
 </ol>
 <p>已在 QEMU 验证 UEFI 启动、空盘安装、写入读回校验和硬盘冷启动。实体机兼容性尚未验证。</p>
 </article>
+<section id="desktop-preview" aria-labelledby="desktop-preview-title">
+<article class="download-panel release-download">
+<h2 id="desktop-preview-title">Linux64 开发预览 · 必应每日壁纸与新版图标</h2>
+<p>硬盘版修复了壁纸下载和缓存写入。联网后会自动获取必应每日图片，同一发布日期的图片会沿用缓存。在「设置 → 个性化 → Bing 每日」可以切换背景。</p>
+<p>Dock、应用启动台和设置已使用新版图标。以下截图来自 Linux 7.3.1 的 QEMU 实测。这些改动目前提供开发分支源码，官网提供的 Beta 4 ISO 仍是此前的构建。</p>
+<div class="actions"><a class="link" href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-approved-icons">查看开发分支</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/commit/8b5ae1132a2b4cda10406304a43ea86af4362696">壁纸修复提交</a></div>
+</article>
+<div class="image-gallery" aria-label="Linux64 开发版 QEMU 实测截图">
+<a href="media/MayOS-Linux64-Bing-Wallpaper.webp"><img src="media/MayOS-Linux64-Bing-Wallpaper.webp" alt="Linux64 桌面自动换上必应的布拉格河景壁纸，下方为新版 Dock" width="1280" height="800" loading="lazy"><span>必应每日壁纸 · 布拉格（© Lara_Uhryn/Getty Images）</span></a>
+<a href="media/MayOS-Linux64-New-Launchpad.png"><img src="media/MayOS-Linux64-New-Launchpad.png" alt="Linux64 应用启动台中的 Firefox、任务管理器和新版应用图标" width="1280" height="800" loading="lazy"><span>应用启动台与新版图标</span></a>
+<a href="media/MayOS-Linux64-New-About.png"><img src="media/MayOS-Linux64-New-About.png" alt="Linux64 关于 MayOS 界面的新字标和设置侧栏图标" width="1280" height="800" loading="lazy"><span>设置与「关于 MayOS」</span></a>
+</div>
+</section>
 <article class="download-panel" id="firefox">
 <h2>按需安装 Firefox ESR</h2>
 <p>先启动已安装的 MayOS Linux64 硬盘系统。按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd>，登录本地账户并运行以下命令。</p>
