@@ -1,0 +1,27 @@
+{
+  "name": "MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso",
+  "bytes": 230002688,
+  "parts": [
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso.part01",
+      "bytes": 62914560,
+      "sha256": "b239fd46d669c1b41e60d2f22e7abbb37e482db50abddf0c28f3e484b072c02d"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso.part02",
+      "bytes": 62914560,
+      "sha256": "daf91338ca35c99a4d2bbe127fdc894484897b089a02e6cc0d327e1292db21b5"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso.part03",
+      "bytes": 62914560,
+      "sha256": "1ae8ff3997dfd387b2cf6f58af0b3eb6a1543957459469cf74e1e3dddc9e0ef4"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview.iso.part04",
+      "bytes": 41259008,
+      "sha256": "bc67b044cab7a3f9a176a58fae2d10f7b5c63f2ea0c68ae0884f1bc312d03c14"
+    }
+  ],
+  "sha256": "cc37a297b098433c28205ccf2ce60ce6555555a4f7f0cbe87f756a03f0159b04"
+}
