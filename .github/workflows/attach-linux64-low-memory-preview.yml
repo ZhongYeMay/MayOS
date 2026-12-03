@@ -1,7 +1,7 @@
 name: Attach verified Linux64 Beta 5 low-memory Live preview ISO
 on:
   push:
-    branches: [publish/linux64-low-memory-preview]
+    branches: [publish/linux64-low-memory-preview-final]
 permissions:
   contents: write
 concurrency:
@@ -15,9 +15,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: v0.5.4-beta.5
-      ISO: MayOS-Linux64-Low-Memory-Live-Preview.iso
-      ASSETS: 899d8696246f0ae2dc15c79b4cb876f9028c956a
-      ISO_SHA: 46ffc63adcb8ed0378938555acc061db34a250fec8ac3f096c7302c795d24ede
+      ISO: MayOS-Linux64-Low-Memory-Live-Preview.1.iso
+      ASSETS: d64f1d71dd08c59f9685a4995ce83db24ce99062
+      ISO_SHA: 51ba9de27ec47b695c1cdab6f05699bc8a385d78301af1751ce9b691f65c48b2
     steps:
       - name: Assemble the tested ISO and verify every download
         run: |
