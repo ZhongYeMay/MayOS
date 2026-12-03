@@ -444,3 +444,14 @@ build/linux/mayos-bing-wallpaper: linux/bing-wallpaper.c kernel/wallpaper.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $< \
 		$(shell pkg-config --cflags --libs libcurl libjpeg json-c) -o $@
+
+# Static framebuffer desktop for the low-memory Linux64 Live image.
+build/linux/mayos-desktop-low-memory: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/linux_icons.h \
+		linux/desktop.c linux/profile_persist.c kernel/fs.c kernel/gui.c kernel/cursor.c rust/task_manager/lib.rs
+	mkdir -p $(@D)
+	rustc --edition=2021 --crate-name mayos_task_manager --crate-type=staticlib \
+		--target x86_64-unknown-linux-gnu -C panic=abort -C opt-level=s \
+		rust/task_manager/lib.rs -o build/linux/task-low-memory.a
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fno-pie -no-pie -static -Ikernel -Ibuild \
+		-DMAYOS_LINUX -DMAYOS_LINUX_TASK_MANAGER linux/desktop.c kernel/fs.c \
+		linux/profile_persist.c kernel/cursor.c kernel/gui.c build/linux/task-low-memory.a -o $@

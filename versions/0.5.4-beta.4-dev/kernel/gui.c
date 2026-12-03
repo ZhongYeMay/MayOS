@@ -65,6 +65,9 @@ enum { DESKTOP_GRADIENT, DESKTOP_SOLID, DESKTOP_GRID, DESKTOP_BING, DESKTOP_STYL
 static int desktop_style = DESKTOP_BING, pointer_size = 0, show_brand = 1, high_contrast = 0;
 static char wallpaper_date[9];
 static u32 daily_wallpaper[W * H];
+#ifdef MAYOS_LINUX
+static int low_memory_mode(void) { return memory_mb <= 256; }
+#endif
 _Static_assert(W == MAY_WALLPAPER_WIDTH && H == MAY_WALLPAPER_HEIGHT, "wallpaper dimensions");
 static char profile_name[21] = "may";
 static enum MayLocale display_language = MAY_ZH_HANS;
@@ -2188,6 +2191,12 @@ static void document_symbol(int x, int y, int size, u32 color) {
 }
 #endif
 static void desktop_wallpaper(void) {
+#ifdef MAYOS_LINUX
+    if (low_memory_mode() && (desktop_style == DESKTOP_GRADIENT || desktop_style == DESKTOP_BING)) {
+        rect(0, 0, W, H, dark ? 0x14171b : 0xe4e9ef);
+        return;
+    }
+#endif
     /* Pure-black monochrome with two thin silver arcs; native framebuffer only. */
     if (!high_contrast && desktop_style == DESKTOP_BING && wallpaper_date[0]) {
         memcpy(pixels, daily_wallpaper, sizeof(daily_wallpaper));
@@ -2382,7 +2391,10 @@ static void personalization(int x, int y, int width) {
                 text(end, y + 150, wallpaper_date, muted);
             } else {
 #ifdef MAYOS_LINUX
-                text(x, y + 150, pointer_label("等待 Bing，暂用自带背景。", "Waiting for Bing. Using the built-in background."), muted);
+                const char *status = low_memory_mode()
+                    ? pointer_label("低内存模式已暂停 Bing 壁纸。", "Bing wallpaper is paused in low-memory mode.")
+                    : pointer_label("等待 Bing，暂用自带背景。", "Waiting for Bing. Using the built-in background.");
+                text(x, y + 150, status, muted);
 #elif defined(MAYOS_USE_BEARSSL)
                 unsigned days, seconds;
                 const char *status = may_time_read(&days, &seconds)
@@ -4041,6 +4053,9 @@ static void render(void) {
         u32 elapsed = ticks - animation_started[i];
         if (high_contrast || elapsed >= 18) animation_running[i] = 0;
         int fading = animation_running[i];
+#ifdef MAYOS_LINUX
+        if (low_memory_mode()) fading = animation_running[i] = 0;
+#endif
         if (fading) memcpy(animation_underlay, pixels, sizeof(pixels));
         frame(i);
 #ifdef MAYOS_LINUX
@@ -5326,7 +5341,7 @@ void kernel_main(u32 magic, u32 info) {
             last = ticks / 50;
 #ifdef MAYOS_LINUX
             platform_wallpaper_poll(daily_wallpaper, wallpaper_date,
-                                    desktop_style == DESKTOP_BING && !high_contrast);
+                                    desktop_style == DESKTOP_BING && !high_contrast && !low_memory_mode());
 #endif
             dirty = 1;
         }

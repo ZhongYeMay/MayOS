@@ -89,3 +89,17 @@ ISO 面向 x86_64 UEFI（关闭 Secure Boot），内含离线安装程序和 Lin
 4.1 GiB 容量。QEMU 可使用 OVMF，从光驱启动 ISO 并挂载另一块空白虚拟硬盘。
 输入磁盘路径，再输入安装确认和自设的本地管理员密码。安装完成后移除 ISO，
 从目标硬盘启动。浏览器可在启动后按需安装。
+
+## 低内存 Live 预览
+
+低内存镜像使用相同的 Linux 内核和 MayOS 桌面代码，通过传统 BIOS 启动。使用 BusyBox 和 framebuffer 桌面。镜像在 RAM 里运行，不挂载硬盘，也不提供硬盘安装或原地升级。QEMU 使用 64 MiB 时进入文本终端，128 MiB 和 256 MiB 时进入图形桌面。
+
+```sh
+make build/linux/mayos-desktop-low-memory
+python3 scripts/linux_low_memory_iso.py --kernel build/linux-installed/bzImage \
+  --busybox /path/to/static-x86_64-busybox \
+  --desktop build/linux/mayos-desktop-low-memory \
+  --output MayOS-Linux64-Low-Memory-Live-Preview.iso
+```
+
+构建需要静态 C 运行库、现有 Linux64 构建依赖，以及 `grub-pc-bin`、`grub-common` 和 `xorriso`。测试虚拟机使用 BIOS 固件。
