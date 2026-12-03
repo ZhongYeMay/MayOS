@@ -159,6 +159,14 @@ def main():
             "menuentry 'Install MayOS Linux64 (serial console)' {\n"
             "    linux /boot/mayos-linux quiet loglevel=3 console=tty0 console=ttyS0,115200\n"
             "    initrd /boot/mayos-installer-initrd\n"
+            "}\n"
+            "menuentry 'Boot installed MayOS Linux64' {\n"
+            "    if search --no-floppy --file --set=mayos_esp /mayos-linux/grub.cfg; then\n"
+            "        configfile ($mayos_esp)/mayos-linux/grub.cfg\n"
+            "    else\n"
+            "        echo 'No installed MayOS Linux64 disk found. Check the disk connection.'\n"
+            "        sleep 5\n"
+            "    fi\n"
             "}\n")
         run("grub-script-check", grub / "grub.cfg")
         loader = stage / "EFI" / "BOOT" / "BOOTX64.EFI"

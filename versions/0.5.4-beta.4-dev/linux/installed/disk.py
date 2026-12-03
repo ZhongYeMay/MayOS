@@ -323,12 +323,20 @@ def ensure_empty(disk, target, capacity):
             next_progress += 25
 
 
-def verify_partition(source, disk, offset):
+def verify_partition(source, disk, offset, label):
     disk.seek(offset)
+    size = source.stat().st_size
+    checked = 0
+    next_progress = 25
+    print(f"Verifying {label}", flush=True)
     with source.open("rb") as image:
         for block in iter(lambda: image.read(MIB), b""):
             if disk.read(len(block)) != block:
-                raise OSError(f"{source.name} readback failed")
+                raise OSError(f"{label} readback failed")
+            checked += len(block)
+            if checked * 100 >= size * next_progress:
+                print(f"{label} check: {next_progress}%", flush=True)
+                next_progress += 25
 
 
 def install_media(args):
@@ -350,12 +358,14 @@ def install_media(args):
             home = data_image(work, password)
             print("Writing and verifying the MayOS Linux64 system", flush=True)
             copy_slot(payload, disk, args.sha256, starts[1], sparse=True, compressed=False)
+            print("Writing EFI boot files and the user data partition", flush=True)
             copy_small(esp, disk, starts[0])
             copy_small(home, disk, starts[3])
             disk.flush()
             os.fsync(fd)
-            verify_partition(esp, disk, starts[0])
-            verify_partition(home, disk, starts[3])
+            verify_partition(esp, disk, starts[0], "EFI system partition")
+            verify_partition(home, disk, starts[3], "User data partition")
+            print("Writing and verifying the GPT partition table", flush=True)
             # Publish the partition table after the contents have been verified.
             with table.open("rb") as image:
                 front = image.read(MIB)

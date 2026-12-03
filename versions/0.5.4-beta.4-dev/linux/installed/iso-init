@@ -54,6 +54,9 @@ mount -o bind /proc /system/proc
 mount -o bind /sys /system/sys
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 if /bin/busybox setsid /bin/busybox cttyhack /bin/busybox chroot /system /bin/sh /mnt/install; then
-    stop 'Installation complete. Remove the installation media, then power the computer on.'
+    printf '\nInstallation complete. System, EFI, user data and partition table verified.\n'
+    printf 'Press Enter to power off. Disconnect the ISO before starting from the installed disk.\n'
+    IFS= read -r finish || :
+    stop 'Powering off. Disconnect the installation media before starting again.'
 fi
 stop 'Installer closed. Power on to retry.'
