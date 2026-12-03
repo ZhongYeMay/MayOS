@@ -1,0 +1,32 @@
+{
+  "name": "MayOS-0.5.4-beta.5-Linux64-Upgrade-Progress-Preview.iso",
+  "bytes": 230096896,
+  "parts": [
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Upgrade-Progress-Preview.iso.part01",
+      "bytes": 50331648,
+      "sha256": "9bd22df6428f8d72578f2443e11fed9f2865279848fa0a17baa4b3558f00ac1a"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Upgrade-Progress-Preview.iso.part02",
+      "bytes": 50331648,
+      "sha256": "65b999e8339233f6c6cdb44d276d0f753eceadf9a21f4ce9bafa8429a4e53e1b"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Upgrade-Progress-Preview.iso.part03",
+      "bytes": 50331648,
+      "sha256": "05cd50249deb56856b601e0229cbf4e694fa2aa04b270c910f79e5aa00bea674"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Upgrade-Progress-Preview.iso.part04",
+      "bytes": 50331648,
+      "sha256": "5148b9f94ab66d4797da10837a85645811a977820aa31274c467b117a6d6cc3e"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Upgrade-Progress-Preview.iso.part05",
+      "bytes": 28770304,
+      "sha256": "af44e518f1b4fd7b04e308b59f68d069eb2d6ba34638845273210a22aa35393e"
+    }
+  ],
+  "sha256": "d4d691313d3224170113e3c585b5bb1ef4b45196b1bf6b71ae1af43c8498db81"
+}
