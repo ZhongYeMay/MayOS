@@ -1,0 +1,32 @@
+{
+  "name": "MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso",
+  "bytes": 230096896,
+  "parts": [
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso.part01",
+      "bytes": 50331648,
+      "sha256": "0b777c2bb267ea49b9a4e9725a6d056e424f752f695cb901e74403f7a7bdb877"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso.part02",
+      "bytes": 50331648,
+      "sha256": "c828264830dfe4e7f2a5402adeaa1730da4b498e25aca8cc4a793cdf941d08d8"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso.part03",
+      "bytes": 50331648,
+      "sha256": "7520fa64a38b95f149d64f4195633e3da7c737960a31add4bbe53e97028f1479"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso.part04",
+      "bytes": 50331648,
+      "sha256": "d1be2cdb7bd4ef93c9bcc2dc1eadb1dc62e607d7a92573304a2b9405422cf75d"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso.part05",
+      "bytes": 28770304,
+      "sha256": "d066713e12ada467bde8507916bcfd5e27d72b99d5257123ef61bf3fbf08b75e"
+    }
+  ],
+  "sha256": "5d61b081baac334779b9a42e2cd7dec8e1c83d170b793ce41835ebf98cfb1b1d"
+}
