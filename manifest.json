@@ -1,0 +1,32 @@
+{
+  "name": "MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso",
+  "bytes": 230096896,
+  "parts": [
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso.part01",
+      "bytes": 50331648,
+      "sha256": "d6a350ad3cc131e95782abe51050027c53ff036c8b8ea7f6edcf559646450852"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso.part02",
+      "bytes": 50331648,
+      "sha256": "417cf0d7a76189df1d351fbed62090e1d74beda543578f3d1d18b711a783bf21"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso.part03",
+      "bytes": 50331648,
+      "sha256": "418f73779950b9a6b5460b9974258edaa209af1ebd489d552505d48e4a23b17c"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso.part04",
+      "bytes": 50331648,
+      "sha256": "8d4c18720d9ded379c2823e7d1a9036258225fd136cb9949caa09e2965d53af8"
+    },
+    {
+      "name": "MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso.part05",
+      "bytes": 28770304,
+      "sha256": "ec4f748b664a28fad95624fe14c95f7609f9cf85592d8a2635e728c89f5ca9e2"
+    }
+  ],
+  "sha256": "ef3b962bc55f14604682043c388d5555021e81c7c4b58cfd8375ae24f57e3bbe"
+}
