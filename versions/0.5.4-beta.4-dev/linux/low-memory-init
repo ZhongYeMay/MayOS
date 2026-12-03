@@ -11,12 +11,12 @@ set -- $(grep '^MemTotal:' /proc/meminfo)
 memory_kib=$2
 printf '\nMayOS Linux64 low-memory Live — %s KiB available to Linux\n' "$memory_kib"
 if [ -c /dev/ttyS0 ]; then
-    /bin/busybox setsid /bin/busybox cttyhack /bin/sh -i </dev/ttyS0 >/dev/ttyS0 2>&1 &
+    /bin/busybox setsid -c /bin/sh -i </dev/ttyS0 >/dev/ttyS0 2>&1 &
 fi
 if [ "$memory_kib" -ge 81920 ]; then
     /bin/mayos-desktop || printf 'Framebuffer desktop unavailable. Opening the text console.\n'
 fi
 printf 'MayOS Linux64 low-memory console ready. Run poweroff -f to shut down.\n'
 while :; do
-    /bin/busybox setsid /bin/busybox cttyhack /bin/sh -i </dev/tty1 >/dev/tty1 2>&1 || :
+    /bin/busybox setsid -c /bin/sh -i </dev/tty1 >/dev/tty1 2>&1 || :
 done
