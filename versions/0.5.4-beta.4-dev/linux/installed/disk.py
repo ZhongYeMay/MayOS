@@ -77,10 +77,21 @@ class VerifiedStream:
         return data
 
 
-def copy_slot(payload, destination, expected, offset=0, *, sparse=False, compressed=True):
+def slot_progress(label, completed, previous):
+    percent = completed * 100 // SLOT_SIZE
+    if percent // 10 != previous // 10:
+        print(f"{label}: {percent // 10 * 10}%", flush=True)
+    return percent
+
+
+def copy_slot(payload, destination, expected, offset=0, *, sparse=False, compressed=True,
+              show_progress=False):
     """Write exactly one complete slot and verify its readback."""
     hasher = hashlib.sha256()
     count = 0
+    progress = 0
+    if show_progress:
+        print("Writing inactive system slot: 0%", flush=True)
     zero = bytes(MIB)
     with os.fdopen(os.dup(payload), "rb") as stream:
         checked = VerifiedStream(stream)
@@ -95,19 +106,29 @@ def copy_slot(payload, destination, expected, offset=0, *, sparse=False, compres
                     destination.seek(len(block), os.SEEK_CUR)
                 else:
                     destination.write(block)
+                if show_progress and count < SLOT_SIZE:
+                    progress = slot_progress("Writing inactive system slot", count, progress)
         if count != SLOT_SIZE or checked.hash.hexdigest() != expected:
             raise ValueError("incorrect size or changed system image during write")
     destination.flush()
     os.fsync(destination.fileno())
     destination.seek(offset)
     actual = hashlib.sha256()
-    for _ in range(SLOT_SIZE // MIB):
+    progress = 0
+    if show_progress:
+        print("Writing inactive system slot: 100%", flush=True)
+        print("Verifying inactive system slot: 0%", flush=True)
+    for checked_size in range(MIB, SLOT_SIZE + 1, MIB):
         block = destination.read(MIB)
         if len(block) != MIB:
             raise OSError("short read while verifying root slot")
         actual.update(block)
+        if show_progress and checked_size < SLOT_SIZE:
+            progress = slot_progress("Verifying inactive system slot", checked_size, progress)
     if actual.digest() != hasher.digest():
         raise OSError("root slot readback failed")
+    if show_progress:
+        print("Verifying inactive system slot: 100%", flush=True)
     print("MayOS Linux: root image written and verified", flush=True)
 
 
@@ -655,14 +676,15 @@ def upgrade_media(args):
                     raise ValueError("candidate is missing a required boot file")
             if input(f"Type UPGRADE {disk.name} to write the inactive slot: ") != f"UPGRADE {disk.name}":
                 raise ValueError("upgrade confirmation did not match")
-            print(f"Verifying the ISO and writing slot {next_slot}", flush=True)
+            print("Checking the ISO payload SHA-256...", flush=True)
             payload = verified(args.bundle, args.sha256, compressed=False)
             try:
                 fd = os.open(spare, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
                 with os.fdopen(fd, "r+b") as target:
-                    copy_slot(payload, target, args.sha256, compressed=False)
+                    copy_slot(payload, target, args.sha256, compressed=False, show_progress=True)
             finally:
                 os.close(payload)
+            print(f"Scheduling trial boot for slot {next_slot}...", flush=True)
             replace_env(settings, "trial", trial_slot=next_slot)
             print(f"Trial slot {next_slot} verified and queued. After booting it, run "
                   "sudo mayos-linux-update confirm.", flush=True)
