@@ -35,6 +35,16 @@
 <div class="actions"><a class="btn blue" href="#desktop-preview-iso">下载最新预览 ISO</a><a class="btn secondary" href="#desktop-preview">查看最新桌面实测</a><a class="btn secondary" href="#firefox">安装 Firefox ESR</a><a class="btn secondary" href="#recording">观看 QEMU 实录</a></div>
 </section>
 <section class="container">
+<article class="download-panel release-download" id="offline-upgrade">
+<h2>从 ISO 原地升级至 0.5.4 Beta 5 预览版</h2>
+<ol>
+<li>从 UEFI 启动升级 ISO，在菜单选择 <strong>Upgrade installed MayOS Linux64</strong>。</li>
+<li>选择已安装 MayOS 的磁盘，核对新旧版本和备用槽，按提示确认。用户数据分区继续沿用。</li>
+<li>校验完成后断开 ISO，再从硬盘启动。进入新版后运行 <code>sudo mayos-linux-update confirm</code> 确认。</li>
+<li>试启动未经确认就重启时，会回到已确认的旧系统。要再次试用，可在旧系统运行 <code>sudo mayos-linux-update discard</code>，然后重新从 ISO 升级。</li>
+</ol>
+<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.5/MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso">下载离线升级 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.5/MayOS-0.5.4-beta.5-Linux64-Offline-Upgrade-Preview.iso.sha256">SHA-256 校验文件</a></div>
+</article>
 <article class="download-panel release-download" id="desktop-preview-iso">
 <h2>最新 Linux64 桌面预览 ISO</h2>
 <p>安装器会分别显示 EFI 引导、用户数据分区和 GPT 的校验状态。看到 <code>Installation complete</code> 后，按 Enter 关机，再断开 ISO。想从 ISO 进入已安装的系统，可以选 <code>Boot installed MayOS Linux64</code>。</p>
