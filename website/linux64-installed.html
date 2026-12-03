@@ -37,9 +37,10 @@
 <section class="container">
 <article class="download-panel release-download" id="desktop-preview-iso">
 <h2>最新 Linux64 桌面预览 ISO</h2>
+<p>安装器会分别显示 EFI 引导、用户数据分区和 GPT 的校验状态。看到 <code>Installation complete</code> 后，按 Enter 关机，再断开 ISO。想从 ISO 进入已安装的系统，可以选 <code>Boot installed MayOS Linux64</code>。</p>
 <p>约 219 MiB，基于 0.5.4 Beta 4 和 Linux 7.3.1，包含新版桌面图标、必应每日壁纸和改进的 SATA 安装流程。使用 x86_64 UEFI 安装到空白硬盘，Firefox ESR 可在安装后按需下载。</p>
-<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview-Installer-Update.iso">下载最新预览 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-7.3.1-No-Firefox-Desktop-Preview-Installer-Update.iso.sha256">下载 SHA-256 校验文件</a><a class="link" href="#offline-iso">安装步骤</a></div>
-<p><strong>SHA-256</strong> <code>592141e4b3b2d23092140820c2b708b62a4a58b50707e8fad428b3392a3bf161</code></p>
+<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso">下载最新预览 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.4/MayOS-0.5.4-beta.4-Linux64-Installer-Flow-Preview.iso.sha256">下载 SHA-256 校验文件</a><a class="link" href="#offline-iso">安装步骤</a></div>
+<p><strong>SHA-256</strong> <code>5d61b081baac334779b9a42e2cd7dec8e1c83d170b793ce41835ebf98cfb1b1d</code></p>
 <p>安装到空白虚拟硬盘时，输入屏幕列出的磁盘名称，例如 <code>sda</code>。修正版接受 <code>INSTALL sda</code> 和 <code>INSTALL /dev/sda</code>，输错可重试。空盘扫描会显示进度，已有数据的磁盘会被拒绝。若 VMware 提示磁盘已有数据，请保留原 VMDK，并挂载一块新建的空白虚拟磁盘。</p>
 </article>
 <article class="download-panel release-download" id="offline-iso">
