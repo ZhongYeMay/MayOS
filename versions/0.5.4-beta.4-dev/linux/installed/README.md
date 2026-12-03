@@ -32,6 +32,12 @@ sudo sh ./install-firefox
 
 脚本通过 APT 安装 Debian 签名仓库中的 Firefox ESR，临时下载使用独立的用户数据分区，安装完成后自动清理。安装成功后可从启动台或 Dock 打开 Firefox，右键点击 Dock 图标可恢复、最小化或关闭窗口。每个系统槽的应用包各自独立，切换到未安装 Firefox 的槽后可以重新运行脚本。浏览器配置继续保存在共用的 `/home` 中。
 
+## 从 ISO 原地升级
+
+启动较新的 Linux64 ISO，在 GRUB 里选择 **Upgrade installed MayOS Linux64**。输入系统硬盘名称，核对两边的版本和备用槽，再按提示输入 `UPGRADE sda`（将 `sda` 换成屏幕显示的硬盘名）。安装器检查已有的 MayOS A/B 分区布局，只向备用槽写入系统镜像，并在读回校验成功后安排一次试启动。共用的 `/home` 分区继续使用。
+
+完成后按 Enter 关机，拔掉 ISO，从硬盘启动。进入新版后运行 `sudo mayos-linux-update confirm` 确认。试启动未确认就重启时，系统会回到原先确认的槽。若要重新尝试，先在原系统运行 `sudo mayos-linux-update discard`。同版本及较旧的 ISO 会被拒绝。按需安装的 Firefox 程序包属于各自系统槽，Firefox 配置留在共用的 `/home`。
+
 ## 原地升级
 
 ```sh

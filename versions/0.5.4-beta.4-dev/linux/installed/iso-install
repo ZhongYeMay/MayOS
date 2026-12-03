@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
 printf '\n  MayOS Linux64 %s\n' "$(cat /etc/mayos-linux-release)"
-printf '  Empty target disk only. Firefox ESR can be installed later.\n\n'
+if [ "${1:-}" = upgrade ]; then
+    printf '  Upgrade an existing MayOS Linux64 A/B installation.\n\n'
+else
+    printf '  Empty target disk only. Firefox ESR can be installed later.\n\n'
+fi
 
 while :; do
     lsblk -d -e 7,11 -o NAME,SIZE,MODEL,TRAN,RO
@@ -20,6 +24,15 @@ while :; do
     target=/dev/$name
     if [ ! -b "$target" ] || [ "$(lsblk -dn -o TYPE "$target")" != disk ]; then
         printf '\n%s is not an available whole disk.\n' "$target"
+        continue
+    fi
+    if [ "${1:-}" = upgrade ]; then
+        IFS= read -r digest </mnt/root.sha256
+        if python3 /mnt/disk.py upgrade-media --media /mnt --bundle /run/root.img \
+            --sha256 "$digest" --target "$target"; then
+            exit 0
+        fi
+        printf '\nUpgrade stopped. Review the message above, then choose a target.\n'
         continue
     fi
     while :; do

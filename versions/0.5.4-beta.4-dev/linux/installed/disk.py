@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Provision a fresh UEFI MayOS Linux disk or manage its A/B upgrade."""
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import fcntl
 import getpass
 import gzip
@@ -595,6 +595,79 @@ def upgrade(args):
                 run("umount", mount)
 
 
+
+@contextmanager
+def mounted(device, filesystem, options, parent):
+    with tempfile.TemporaryDirectory(prefix="mayos-upgrade-", dir=parent) as directory:
+        path = Path(directory)
+        run("mount", "-t", filesystem, "-o", options, device, path)
+        try:
+            yield path
+        finally:
+            run("umount", path)
+
+
+def upgrade_media(args):
+    if os.geteuid() != 0:
+        raise ValueError("system upgrades require local administrator access")
+    disk = Path(args.target).resolve(strict=True)
+    if disk.parent != Path("/dev") or str(disk) != args.target or output("lsblk", "-dnro", "TYPE", disk) != "disk":
+        raise ValueError("select an exact whole disk path")
+    if output("blockdev", "--getro", disk) != "0":
+        raise ValueError("destination is read-only")
+    table = json.loads(output("sfdisk", "--json", disk))["partitiontable"]
+    rows = table.get("partitions", [])
+    if (table.get("label") != "gpt" or table.get("sectorsize") != SECTOR
+            or tuple(row.get("name") for row in rows) != NAMES
+            or tuple(row.get("type", "").lower() for row in rows) != (ESP_TYPE, LINUX_TYPE, LINUX_TYPE, LINUX_TYPE)
+            or tuple(row.get("size", 0) * SECTOR for row in rows) != (ESP_SIZE, SLOT_SIZE, SLOT_SIZE, DATA_SIZE)):
+        raise ValueError("destination does not have a MayOS Linux64 A/B layout")
+    disk_id = str(uuid.UUID(table["id"]))
+    partitions = [Path(row["node"]).resolve(strict=True) for row in rows]
+    if len(set(partitions)) != 4 or any(
+            output("lsblk", "-dnro", "PKNAME", partition) != disk.name for partition in partitions):
+        raise ValueError("partition identities do not match the selected disk")
+    if args.media.stat().st_dev in {device.stat().st_rdev for device in (disk, *partitions)}:
+        raise ValueError("destination contains the booted installer media")
+    run("sfdisk", "--verify", disk, stdout=subprocess.DEVNULL)
+    esp, slot_a, slot_b, _home = partitions
+    with open("/tmp/mayos-linux-iso-upgrade.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with mounted(esp, "vfat", "nodev,nosuid,noexec,umask=077", "/tmp") as boot:
+            settings = boot / ENV_PATH
+            if (settings / f"disk-{disk_id}").read_text().strip() != disk_id:
+                raise ValueError("boot disk marker mismatch")
+            active = grub_env(settings, "active").get("active_slot")
+            trial = grub_env(settings, "trial")
+            if active not in {"A", "B"} or any(trial.values()):
+                raise ValueError("boot the confirmed system and resolve the previous trial before upgrading")
+            active_root, spare = (slot_a, slot_b) if active == "A" else (slot_b, slot_a)
+            next_slot = "B" if active == "A" else "A"
+            with mounted(active_root, "ext4", "ro,noload,nodev,nosuid,noexec", "/tmp") as current:
+                installed_release = current / "etc/mayos-linux-release"
+                next_release = Path("/etc/mayos-linux-release")
+                if version(next_release) <= version(installed_release):
+                    raise ValueError("the ISO must contain a newer system than the confirmed slot")
+                print(f"Disk: {disk}  Confirmed: {active}  Upgrade target: {spare} (slot {next_slot})")
+                print(f"Version: {installed_release.read_text().strip()} -> {next_release.read_text().strip()}")
+            for name in ("boot/mayos-linux", "boot/mayos-initrd", "usr/bin/mayos-desktop"):
+                if not (Path("/") / name).is_file():
+                    raise ValueError("candidate is missing a required boot file")
+            if input(f"Type UPGRADE {disk.name} to write the inactive slot: ") != f"UPGRADE {disk.name}":
+                raise ValueError("upgrade confirmation did not match")
+            print(f"Verifying the ISO and writing slot {next_slot}", flush=True)
+            payload = verified(args.bundle, args.sha256, compressed=False)
+            try:
+                fd = os.open(spare, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
+                with os.fdopen(fd, "r+b") as target:
+                    copy_slot(payload, target, args.sha256, compressed=False)
+            finally:
+                os.close(payload)
+            replace_env(settings, "trial", trial_slot=next_slot)
+            print(f"Trial slot {next_slot} verified and queued. After booting it, run "
+                  "sudo mayos-linux-update confirm.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
@@ -610,14 +683,18 @@ def main():
     media.add_argument("--media", type=Path, required=True)
     media.add_argument("--target", required=True)
     media.add_argument("--confirm", required=True)
+    offline = actions.add_parser("upgrade-media", help="stage a newer Linux64 ISO into the inactive slot")
+    offline.add_argument("--media", type=Path, required=True)
+    offline.add_argument("--target", required=True)
     for name in ("status", "confirm", "discard", "stage"):
         actions.add_parser(name)
-    for command in (create, media, actions.choices["stage"]):
+    for command in (create, media, offline, actions.choices["stage"]):
         command.add_argument("--bundle", type=Path, required=True)
         command.add_argument("--sha256", required=True)
     args = parser.parse_args()
     try:
-        {"create": provision, "deploy": deploy, "install-media": install_media}.get(args.action, upgrade)(args)
+        {"create": provision, "deploy": deploy, "install-media": install_media,
+         "upgrade-media": upgrade_media}.get(args.action, upgrade)(args)
     except (EOFError, KeyboardInterrupt):
         parser.exit(1, "\nMayOS Linux: installation interrupted\n")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
