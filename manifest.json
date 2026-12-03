@@ -1,10 +1,10 @@
 {
-  "name": "MayOS-Linux64-Low-Memory-Live-Preview.iso",
+  "name": "MayOS-Linux64-Low-Memory-Live-Preview.1.iso",
   "bytes": 11284480,
   "sha256": "51ba9de27ec47b695c1cdab6f05699bc8a385d78301af1751ce9b691f65c48b2",
   "parts": [
     {
-      "name": "MayOS-Linux64-Low-Memory-Live-Preview.iso.part01",
+      "name": "MayOS-Linux64-Low-Memory-Live-Preview.1.iso.part01",
       "bytes": 11284480,
       "sha256": "51ba9de27ec47b695c1cdab6f05699bc8a385d78301af1751ce9b691f65c48b2"
     }
