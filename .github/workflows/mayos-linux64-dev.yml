@@ -77,32 +77,33 @@ jobs:
               im.save(p / name)
           PY
           xvfb-run -a -s "-screen 0 1920x1080x24" bash -euo pipefail <<'SH'
+          XDO=$(command -v xdotool)
           ./build/linux/mayos-photos "$PWD/build/ci/fixtures/01 中文.png" >build/ci/photos.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
-          win=$(timeout 20s /usr/bin/xdotool search --sync --onlyvisible --class MayOSPhotos | head -n 1)
-          /usr/bin/xdotool windowfocus --sync "$win"
-          /usr/bin/xdotool windowsize "$win" 1440 900
-          /usr/bin/xdotool windowmove "$win" 240 90
+          win=$(timeout 20s "$XDO" search --sync --onlyvisible --class MayOSPhotos | head -n 1)
+          "$XDO" windowfocus --sync "$win"
+          "$XDO" windowsize "$win" 1440 900
+          "$XDO" windowmove "$win" 240 90
           check_title() {
             for i in {1..30}; do
-              if /usr/bin/xdotool getwindowname "$win" | grep -Fq -- "$1"; then return 0; fi
+              if "$XDO" getwindowname "$win" | grep -Fq -- "$1"; then return 0; fi
               sleep 0.2
             done
-            /usr/bin/xdotool getwindowname "$win" >&2
+            "$XDO" getwindowname "$win" >&2
             return 1
           }
           check_title '640 x 420 | 100% | 0 deg'
           ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-open.png
-          /usr/bin/xdotool key --window "$win" equal
+          "$XDO" key --window "$win" equal
           check_title '125% | 0 deg'
-          /usr/bin/xdotool key --window "$win" r
+          "$XDO" key --window "$win" r
           check_title '125% | 90 deg'
           ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-rotate.png
-          /usr/bin/xdotool key --window "$win" Right
+          "$XDO" key --window "$win" Right
           check_title '100% | 0 deg'
           kill -0 "$pid"
-          /usr/bin/xdotool key --window "$win" Escape
+          "$XDO" key --window "$win" Escape
           for i in {1..30}; do
             if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit 0; fi
             sleep 0.2
@@ -150,6 +151,12 @@ jobs:
           git diff --cached --exit-code
           git status --short --branch
 
+      - name: Upload test-only desktop executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-local-test-${{ github.sha }}
+          path: versions/0.5.4-beta.4-dev/build/linux/mayos-desktop-installed
+          retention-days: 3
       - name: Run actual installed desktop and capture Miku theme
         run: |
           mkdir -p build/ci-desktop
@@ -162,13 +169,14 @@ jobs:
           PY
           python3 linux/import_miku_wallpaper.py build/ci-desktop/test-swatch.png
           xvfb-run -a -s "-screen 0 1920x1080x24" bash -euo pipefail <<'SH'
+          XDO=$(command -v xdotool)
           ./build/linux/mayos-desktop-installed >build/ci-desktop/desktop.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
-          win=$(timeout 30s /usr/bin/xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -n 1)
-          /usr/bin/xdotool windowmove "$win" 0 0
-          /usr/bin/xdotool windowsize "$win" 1280 720
-          /usr/bin/xdotool windowfocus --sync "$win"
+          win=$(timeout 30s "$XDO" search --sync --onlyvisible --name '^MayOS Desktop$' | head -n 1)
+          "$XDO" windowmove "$win" 0 0
+          "$XDO" windowsize "$win" 1280 720
+          "$XDO" windowfocus --sync "$win"
           for i in {1..60}; do
             if grep -Fq 'MayOS: desktop ready' build/ci-desktop/desktop.log; then break; fi
             kill -0 "$pid"
@@ -176,9 +184,9 @@ jobs:
           done
           grep -F 'MayOS: desktop ready' build/ci-desktop/desktop.log
           click() {
-            /usr/bin/xdotool mousemove --window "$win" "$1" "$2" mousedown 1
+            "$XDO" mousemove --window "$win" "$1" "$2" mousedown 1
             sleep 0.15
-            /usr/bin/xdotool mouseup 1
+            "$XDO" mouseup 1
             sleep 0.5
           }
           click 630 665
@@ -191,13 +199,13 @@ jobs:
             sleep 0.5
           done
           grep -F 'MayOS: Miku local wallpaper ready' build/ci-desktop/desktop.log
-          /usr/bin/xdotool windowsize "$win" 1920 1080
+          "$XDO" windowsize "$win" 1920 1080
           sleep 1
           ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci-desktop/miku-settings.png
-          /usr/bin/xdotool windowsize "$win" 1280 720
+          "$XDO" windowsize "$win" 1280 720
           sleep 0.5
           click 1020 149
-          /usr/bin/xdotool windowsize "$win" 1920 1080
+          "$XDO" windowsize "$win" 1920 1080
           sleep 1
           ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci-desktop/miku-desktop.png
           python3 - <<'PY'
