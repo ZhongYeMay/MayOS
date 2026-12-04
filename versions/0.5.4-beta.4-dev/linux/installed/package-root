@@ -29,6 +29,11 @@ done
 for service in desktop home; do
     install -D -m 0644 "$source_dir/$service.service" "$root/etc/systemd/system/mayos-$service.service"
 done
+install -D -m 0644 "$source_dir/console-dependencies.conf" "$root/usr/lib/mayos/console-dependencies.conf"
+install -D -m 0644 "$source_dir/console-udev.conf" "$root/usr/lib/mayos/console-udev.conf"
+for unit in console.target console-home.service console-network.service console@.service; do
+    install -D -m 0644 "$source_dir/$unit" "$root/usr/lib/systemd/system/mayos-$unit"
+done
 install -D -m 0644 "$source_dir/network.conf" "$root/etc/systemd/network/20-mayos-wired.network"
 chroot "$root" useradd --uid 1000 --user-group --groups sudo --no-create-home --shell /bin/bash mayos
 chroot "$root" passwd -l root

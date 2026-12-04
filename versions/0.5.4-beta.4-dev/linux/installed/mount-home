@@ -8,6 +8,14 @@ printf '%s\n' "$uuid" | grep -Eq '^[a-fA-F0-9-]{36}$'
 device=/dev/disk/by-partuuid/$uuid
 for attempt in $(seq 1 30); do
     [ ! -b "$device" ] || break
+    if [ "${1:-}" = --early ]; then
+        # The minimal console target can mount the data disk before coldplug.
+        found=$(blkid -t "PARTUUID=$uuid" -o device) || found=
+        if [ -b "$found" ]; then
+            device=$found
+            break
+        fi
+    fi
     sleep 1
 done
 [ -b "$device" ]
@@ -38,4 +46,6 @@ if [ ! -L "$state" ] && [ "$(stat -c '%u:%a' "$state")" = 0:700 ] &&
             ;;
     esac
 fi
-echo 'MayOS Linux: mounted separate ext4 user data' >/dev/ttyS0
+if [ -c /dev/ttyS0 ]; then
+    echo 'MayOS Linux: mounted separate ext4 user data' >/dev/ttyS0
+fi

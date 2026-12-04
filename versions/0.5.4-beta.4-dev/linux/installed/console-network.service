@@ -1,0 +1,11 @@
+[Unit]
+Description=Initialize wired interfaces for the MayOS text console
+DefaultDependencies=no
+Wants=systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket
+After=systemd-udevd.service mayos-console-home.service
+Before=systemd-networkd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/udevadm trigger --subsystem-match=net --action=add

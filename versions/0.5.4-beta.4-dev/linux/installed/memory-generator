@@ -5,6 +5,28 @@ set -eu
 while read -r label value unit; do
     if [ "$label" = MemTotal: ]; then
         if [ "$value" -le 65536 ]; then
+            # MemTotal excludes kernel reservations. Use the firmware-backed
+            # RAM ranges when available so those reservations don't suppress
+            # the desktop on machines with more than 64 MiB.
+            ram_kib=0
+            while IFS= read -r mapping; do
+                case "$mapping" in
+                    *' : System RAM')
+                        range=${mapping%% *}
+                        start=${range%-*}
+                        end=${range#*-}
+                        ram_kib=$((ram_kib + (0x$end - 0x$start + 1) / 1024))
+                        ;;
+                esac
+            done </proc/iomem
+            [ "$ram_kib" -le 65536 ] || exit 0
+            ln -sf /usr/lib/systemd/system/mayos-console.target "$2/default.target"
+            for unit in dbus.socket dbus.service; do
+                mkdir -p "$2/$unit.d"
+                ln -sf /usr/lib/mayos/console-dependencies.conf "$2/$unit.d/20-mayos-console.conf"
+            done
+            mkdir -p "$2/systemd-udevd.service.d"
+            ln -sf /usr/lib/mayos/console-udev.conf "$2/systemd-udevd.service.d/20-mayos-console.conf"
             ln -sf /dev/null "$2/mayos-desktop.service"
         fi
         break

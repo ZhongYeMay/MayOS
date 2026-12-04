@@ -1,0 +1,7 @@
+[Unit]
+Description=MayOS low-memory console
+DefaultDependencies=no
+Wants=dbus.socket mayos-console@tty1.service mayos-console@ttyS0.service mayos-console-network.service systemd-networkd.service systemd-resolved.service
+Conflicts=shutdown.target
+Before=shutdown.target
+AllowIsolate=yes
