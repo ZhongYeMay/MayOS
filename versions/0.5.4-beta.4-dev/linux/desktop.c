@@ -205,6 +205,32 @@ int platform_wallpaper_poll(u32 *pixels, char date[9], int active) {
     return 1;
 }
 
+#ifdef MAYOS_INSTALLED_X11
+/* User-owned local cache, independent of the network wallpaper worker. */
+int platform_miku_wallpaper_load(u32 *pixels) {
+    const char *profile = getenv("MAYOS_PROFILE_DIR");
+    if (!profile || profile[0] != '/' || strlen(profile) > 250) return 0;
+    int directory = open(profile, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (directory < 0) return 0;
+    struct stat directory_info;
+    if (fstat(directory, &directory_info) || directory_info.st_uid != geteuid() ||
+        (directory_info.st_mode & 0022)) { close(directory); return 0; }
+    int fd = openat(directory, "miku-wallpaper.mwb", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    close(directory);
+    if (fd < 0) return 0;
+    struct stat info;
+    char header[MAY_WALLPAPER_HEADER_BYTES];
+    int ready = !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_uid == geteuid() &&
+        !(info.st_mode & 0022) && info.st_size == MAY_WALLPAPER_FILE_BYTES &&
+        wallpaper_read_exact(fd, header, sizeof(header)) &&
+        !memcmp(header, "MAYMIKU100000000", sizeof(header)) &&
+        wallpaper_read_exact(fd, pixels, MAY_WALLPAPER_IMAGE_BYTES);
+    close(fd);
+    if (ready) serial("MayOS: Miku local wallpaper ready\n");
+    return ready;
+}
+#endif
+
 static void cleanup(void) {
 #ifdef MAYOS_INSTALLED_X11
     x11_close();
