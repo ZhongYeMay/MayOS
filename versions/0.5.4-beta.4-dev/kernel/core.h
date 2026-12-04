@@ -69,6 +69,7 @@ void platform_browser_window_action(int close);
 #ifdef MAYOS_INSTALLED_X11
 int platform_photos_ready(void);
 int platform_photos_open(void);
+int platform_miku_wallpaper_load(u32 *pixels);
 #endif
 void platform_idle(void);
 #else
