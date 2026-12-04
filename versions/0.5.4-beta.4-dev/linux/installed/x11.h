@@ -15,7 +15,8 @@ static Window x_firefox, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
-static pid_t photos_child;
+static pid_t photos_child, screenshot_child;
+static int screenshot_pending;
 
 static int keycode(unsigned int code, int value);
 
@@ -167,11 +168,26 @@ static int x11_open(void) {
     return 1;
 }
 
+/* Launch only after the desktop has repainted and hidden its launcher. */
+static void x11_start_screenshot(void) {
+    if (!screenshot_pending) return;
+    screenshot_pending = 0;
+    XSync(x_display, False);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/usr/bin/mayos-screenshot", "mayos-screenshot", (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0) screenshot_child = pid;
+    else serial("MayOS: screenshot launch failed\n");
+}
+
 static void x11_present(u32 *pixels) {
     surface_present(&display, pixels, display_scale_mode);
     XPutImage(x_display, x_window, DefaultGC(x_display, DefaultScreen(x_display)),
               x_image, 0, 0, 0, 0, x_width, x_height);
     XFlush(x_display);
+    x11_start_screenshot();
 }
 
 static void x11_mouse(int x, int y, int *mouse_x, int *mouse_y) {
@@ -185,6 +201,8 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
             firefox_children[i] = 0;
     if (photos_child && waitpid(photos_child, NULL, WNOHANG) == photos_child)
         photos_child = 0;
+    if (screenshot_child && waitpid(screenshot_child, NULL, WNOHANG) == screenshot_child)
+        screenshot_child = 0;
     static time_t last_check;
     time_t now = time(NULL);
     if (now != last_check) {
@@ -228,6 +246,10 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
             return 1;
         }
         case KeyPress: {
+            if (XLookupKeysym(&event.xkey, 0) == XK_Print) {
+                *key = MAYOS_KEY_SCREENSHOT;
+                return 1;
+            }
             left_shift = !!(event.xkey.state & ShiftMask);
             left_ctrl = !!(event.xkey.state & ControlMask);
             right_shift = right_ctrl = 0;
@@ -298,6 +320,16 @@ int platform_photos_open(void) {
         _exit(127);
     }
     photos_child = pid;
+    return 1;
+}
+
+int platform_screenshot_ready(void) {
+    return geteuid() != 0 && access("/usr/bin/mayos-screenshot", X_OK) == 0;
+}
+
+int platform_screenshot_open(void) {
+    if (!platform_screenshot_ready()) return 0;
+    if (!screenshot_child && !screenshot_pending) screenshot_pending = 1;
     return 1;
 }
 
