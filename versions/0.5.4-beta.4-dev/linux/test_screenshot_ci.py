@@ -50,9 +50,11 @@ def drag(a, b, c, e):
     t.XTestFakeButtonEvent(d, 1, 0, 0)
     sync()
 
-def start(path):
+def start(path=None, home=None):
     global active
-    active = subprocess.Popen([binary, str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    args = [binary] if path is None else [binary, str(path)]
+    env = dict(os.environ, HOME=str(home)) if home is not None else None
+    active = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     for _ in range(60):
         assert active.poll() is None, active.communicate()
         if 'MayOS Screenshot' in subprocess.check_output(['xwininfo', '-root', '-tree'], text=True):
@@ -132,6 +134,17 @@ try:
         finish()
         assert not cancelled.exists()
         print('PASS empty selection refused')
+        start(home=root)
+        key('f')
+        key('Return')
+        finish()
+        captures = list(root.glob('MayOS-Screenshot-*.png'))
+        assert len(captures) == 1
+        with Image.open(captures[0]) as im:
+            assert im.size == expected.size
+            assert not ImageChops.difference(im.convert('RGB'), expected).getbbox()
+        assert captures[0].stat().st_mode & 0o777 == 0o600
+        print('PASS default home filename and private permissions')
 finally:
     if active and active.poll() is None:
         active.terminate()
