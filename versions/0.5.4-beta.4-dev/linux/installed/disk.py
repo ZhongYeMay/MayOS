@@ -504,7 +504,16 @@ def cmdline():
 
 
 def part(uuid_text):
-    return (Path("/dev/disk/by-partuuid") / str(uuid.UUID(uuid_text))).resolve(strict=True)
+    key = str(uuid.UUID(uuid_text))
+    symlink = Path("/dev/disk/by-partuuid") / key
+    try:
+        return symlink.resolve(strict=True)
+    except FileNotFoundError:
+        # The low-memory console starts without coldplugging every device.
+        matches = output("blkid", "-c", "/dev/null", "-t", f"PARTUUID={key}", "-o", "device").splitlines()
+        if len(matches) != 1:
+            raise ValueError(f"partition {key} is missing or ambiguous")
+        return Path(matches[0]).resolve(strict=True)
 
 
 def installed():
