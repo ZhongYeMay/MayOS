@@ -82,7 +82,8 @@ jobs:
         run: |
           desktop-file-validate linux/installed/org.mayos.Photos.desktop
           xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_file_association.py build/linux/mayos-photos build/ci/association.png
-          bash -n linux/installed/package-root linux/installed/bootstrap-root
+          bash -n linux/installed/package-root
+          bash -n linux/installed/bootstrap-root
           sh -n linux/installed/desktop-session
       - name: Upload test evidence
         if: always()
