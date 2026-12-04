@@ -2,6 +2,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
+#include <X11/keysym.h>
 #include <strings.h>
 #include "boot_logo.h"
 #include "icon_mask.h"
@@ -223,14 +224,27 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
                 *key = click == Button4 ? 0x101 : 0x102;
             return 1;
         }
-        case KeyPress:
+        case KeyPress: {
             left_shift = !!(event.xkey.state & ShiftMask);
             left_ctrl = !!(event.xkey.state & ControlMask);
             right_shift = right_ctrl = 0;
             caps_lock = !!(event.xkey.state & LockMask);
             if (event.xkey.keycode >= 8 && (*key = keycode(event.xkey.keycode - 8, 1)))
                 return 1;
+            KeySym symbol;
+            char characters[8];
+            int length = XLookupString(&event.xkey, characters, sizeof(characters), &symbol, NULL);
+            if (symbol == XK_KP_Enter) {
+                *key = '\n';
+                return 1;
+            }
+            if (length == 1 && (symbol == XK_KP_Equal || (symbol >= XK_KP_0 && symbol <= XK_KP_9) ||
+                                (symbol >= XK_KP_Multiply && symbol <= XK_KP_Divide))) {
+                *key = characters[0];
+                return 1;
+            }
             break;
+        }
         case ClientMessage:
             if ((Atom)event.xclient.data.l[0] == x_close) exit(0);
             break;

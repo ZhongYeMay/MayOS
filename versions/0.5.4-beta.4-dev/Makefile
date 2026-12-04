@@ -437,7 +437,7 @@ linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/b
 		rust/task_manager/lib.rs -o build/linux/task-installed.a
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fno-pie -no-pie -Ikernel -Ibuild \
 		$(X11_CFLAGS) -DMAYOS_LINUX -DMAYOS_LINUX_TASK_MANAGER -DMAYOS_INSTALLED_X11 \
-		linux/desktop.c kernel/fs.c linux/profile_persist.c kernel/cursor.c kernel/gui.c \
+		linux/desktop.c linux/calculator.c kernel/fs.c linux/profile_persist.c kernel/cursor.c kernel/gui.c \
 		build/linux/task-installed.a $(X11_LIBS) -o build/linux/mayos-desktop-installed
 
 build/linux/mayos-bing-wallpaper: linux/bing-wallpaper.c kernel/wallpaper.h

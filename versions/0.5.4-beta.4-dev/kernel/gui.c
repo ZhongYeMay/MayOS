@@ -1,4 +1,10 @@
 #include "cat_image.h"
+#ifdef MAYOS_INSTALLED_X11
+#include <stdio.h>
+#include <stdlib.h>
+#include "../linux/calculator.h"
+enum { CALCULATOR_ICON = -2 };
+#endif
 #include "design_palette.h"
 #include "fluent_pointer.h"
 #include "boot_logo.h"
@@ -912,6 +918,22 @@ static void linux_wordmark(int x, int y, int width, u32 color) {
 
 static void symbol(int x, int y, int kind, int size, u32 c) {
 #ifdef MAYOS_LINUX
+#ifdef MAYOS_INSTALLED_X11
+    if (kind == CALCULATOR_ICON) {
+        int width = size * 2 / 3, left = x + (size - width) / 2;
+        int dot = size / 10;
+        rect(left, y + 1, width, 1, c);
+        rect(left, y + size - 2, width, 1, c);
+        rect(left, y + 1, 1, size - 2, c);
+        rect(left + width - 1, y + 1, 1, size - 2, c);
+        rect(left + dot, y + dot * 2, width - dot * 2, dot * 2, c);
+        for (int row = 0; row < 2; row++)
+            for (int column = 0; column < 2; column++)
+                rect(left + width * (2 * column + 1) / 4 - dot / 2,
+                     y + size * (5 + row * 2) / 10, dot, dot, c);
+        return;
+    }
+#endif
     if (kind < 0 || kind >= LINUX_ICON_DIRECT + LINUX_ICON_COUNT) return;
     int index = kind < LINUX_ICON_DIRECT ? linux_icon_roles[kind] : kind - LINUX_ICON_DIRECT;
     linux_paint_mask(x, y, size, size, linux_icons[index], LINUX_ICON_SIZE, LINUX_ICON_SIZE, c);
@@ -1100,9 +1122,15 @@ typedef struct {
 } Window;
 #ifdef MAYOS_TASK_MANAGER
 #define TASK_WINDOW 5
-#define WINDOW_COUNT 6
+#define BASE_WINDOW_COUNT 6
 #else
-#define WINDOW_COUNT 5
+#define BASE_WINDOW_COUNT 5
+#endif
+#ifdef MAYOS_INSTALLED_X11
+#define CALCULATOR_WINDOW BASE_WINDOW_COUNT
+#define WINDOW_COUNT (BASE_WINDOW_COUNT + 1)
+#else
+#define WINDOW_COUNT BASE_WINDOW_COUNT
 #endif
 /* Nonblocking 180ms fades. Geometry and input targets never move. */
 static u32 animation_started[WINDOW_COUNT];
@@ -1122,11 +1150,15 @@ enum DesktopMenu {
 #define DOCK_HEIGHT 70
 enum DockItem {
     DOCK_LAUNCHER, DOCK_FILES, DOCK_SETTINGS, DOCK_TERMINAL,
-    DOCK_EDITOR, DOCK_EXPLORER, DOCK_TASK, DOCK_TRASH, DOCK_FIREFOX
+    DOCK_EDITOR, DOCK_EXPLORER, DOCK_TASK, DOCK_TRASH, DOCK_FIREFOX,
+#ifdef MAYOS_INSTALLED_X11
+    DOCK_CALCULATOR,
+#endif
+    DOCK_COUNT
 };
 #define DOCK_SLOT_COUNT (WINDOW_COUNT + 3)
 
-static int dock_level[DOCK_FIREFOX + 1], dock_popup = -1;
+static int dock_level[DOCK_COUNT], dock_popup = -1;
 static int dock_layout(int items[DOCK_SLOT_COUNT]);
 static int dock_hit(int x, int y);
 static int dock_slot_x(int slot, int count) {
@@ -1150,7 +1182,7 @@ static int animation_step(int mx, int my) {
     for (int i = 0; i < WINDOW_COUNT; i++)
         if (animation_running[i]) changed = 1;
     int hovered = dock_hit(mx, my);
-    for (int i = 0; i <= DOCK_FIREFOX; i++) {
+    for (int i = 0; i < DOCK_COUNT; i++) {
         int target = !high_contrast && i == hovered ? 256 : 0;
         int delta = target - dock_level[i];
         if (delta) {
@@ -1170,10 +1202,16 @@ static Window windows[WINDOW_COUNT] = {{275, 105, 730, 510, 0, 0, 0, 0, 0, 0, 0,
 #ifdef MAYOS_TASK_MANAGER
                             {62, 56, 1156, 570, 0, 0, 0, 0, 0, 0, 0, "MayOS Task Manager"},
 #endif
+#ifdef MAYOS_INSTALLED_X11
+                            {356, 112, 568, 445, 0, 0, 0, 0, 0, 0, 0, "Calculator"},
+#endif
 };
 static int order[WINDOW_COUNT] = {0, 2, 3, 4,
 #ifdef MAYOS_TASK_MANAGER
                                  TASK_WINDOW,
+#endif
+#ifdef MAYOS_INSTALLED_X11
+                                 CALCULATOR_WINDOW,
 #endif
                                  1}, focus = -1, dirty = 1;
 static int mx = 640, my = 360, buttons, oldbuttons, drag = -1, dragx, dragy;
@@ -1305,6 +1343,9 @@ static const char *window_menu_name(int id) {
     case 2: return L(TERMINAL);
     case 3: return L(EDITOR);
     case 4: return "MayOS Explorer";
+#ifdef MAYOS_INSTALLED_X11
+    case CALCULATOR_WINDOW: return pointer_label("计算器", "Calculator");
+#endif
     default: return id >= 0 && id < WINDOW_COUNT ? windows[id].title : pointer_label("桌面", "Desktop");
     }
 }
@@ -1314,6 +1355,9 @@ static void set_focus(int id) {
     static const char *const names[] = {"files", "settings", "terminal", "editor", "explorer"
 #ifdef MAYOS_TASK_MANAGER
         , "task-manager"
+#endif
+#ifdef MAYOS_INSTALLED_X11
+        , "calculator"
 #endif
     };
     focus = id;
@@ -2355,9 +2399,16 @@ static void frame(int id) {
 #endif
     if (id != 1) {
         rect(w->x + 24, w->y + 43, w->w - 48, 1, line);
-        symbol(w->x + 18, w->y + 11, id == 0 ? 0 : id == 4 ? 4 : id == 3 ? 5 : 2, 22, muted);
-        const char *titles[] = {L(FILES), L(SETTINGS), L(TERMINAL), L(EDITOR)};
-        text(w->x + 48, w->y + 11, id < 4 ? titles[id] : w->title, focus == id ? ink : muted);
+        int icon = id == 0 ? 0 : id == 4 ? 4 : id == 3 ? 5 : 2;
+        const char *title = id < 4 ? window_menu_name(id) : w->title;
+#ifdef MAYOS_INSTALLED_X11
+        if (id == CALCULATOR_WINDOW) {
+            icon = CALCULATOR_ICON;
+            title = window_menu_name(id);
+        }
+#endif
+        symbol(w->x + 18, w->y + 11, icon, 22, muted);
+        text(w->x + 48, w->y + 11, title, focus == id ? ink : muted);
 #ifndef MAYOS_LINUX
         for (int i = 0; i < 3; i++)
             stroke(w->x + w->w - 8 - i * 5, w->y + w->h - 4,
@@ -3444,11 +3495,175 @@ static void explorer_draw(Window *w) {
     text(x + 22, y + w->h - 28,
          pointer_label("↑ ↓ 滚动", "↑ ↓ Scroll"), muted);
 }
+#ifdef MAYOS_INSTALLED_X11
+static Calculator calculator = {.display = "0"};
+static Calculator conversion = {.display = "0"};
+static int calculator_units, conversion_kind, conversion_reverse;
+
+static const struct {
+    const char *label;
+    int key;
+} calculator_buttons[] = {
+    {"C", 'c'}, {"+/-", CALC_SIGN}, {"%", '%'}, {"/", '/'},
+    {"7", '7'}, {"8", '8'}, {"9", '9'}, {"x", '*'},
+    {"4", '4'}, {"5", '5'}, {"6", '6'}, {"-", '-'},
+    {"1", '1'}, {"2", '2'}, {"3", '3'}, {"+", '+'},
+    {"0", '0'}, {".", '.'}, {"Del", '\b'}, {"=", '='}
+};
+
+static const struct {
+    const char *from, *to;
+    double scale, offset;
+} calculator_conversions[] = {
+    {"cm", "in", 1.0 / 2.54, 0},
+    {"km", "mi", 1.0 / 1.609344, 0},
+    {"kg", "lb", 1.0 / 0.45359237, 0},
+    {"°C", "°F", 1.8, 32}
+};
+
+static int calculator_key_available(int key) {
+    return !calculator_units || (key >= '0' && key <= '9') ||
+           key == '.' || key == '\b' || key == 'c' || key == 'C' || key == CALC_SIGN;
+}
+
+static void calculator_key(int key) {
+    if (calculator_key_available(key))
+        calc_key(calculator_units ? &conversion : &calculator, key);
+}
+
+static int calculator_left(const Window *w) { return w->x + (w->w - 548) / 2; }
+
+static void calculator_draw(Window *w) {
+    int x = calculator_left(w), y = w->y;
+    const Calculator *current = calculator_units ? &conversion : &calculator;
+    const char *label = current->display;
+    if (current->error == 1) label = pointer_label("不能除以零", "Cannot divide by zero");
+    if (current->error == 2) label = pointer_label("结果超出范围", "Result out of range");
+    for (int tab = 0; tab < 2; tab++) {
+        int left = x + tab * 154;
+        ui_card(left, y + 57, 146, 32, 9, tab == calculator_units ? selected_fill : surface_high);
+        center_text(left, 146, y + 62, tab ? pointer_label("单位换算", "Convert") :
+                    pointer_label("标准", "Standard"), ink);
+    }
+    ui_card(x, y + 101, 300, 76, 13, bg);
+    if (!calculator_units && current->pending) {
+        char expression[CALC_DISPLAY + 4];
+        calc_format(current->left, expression);
+        size_t length = strlen(expression);
+        expression[length] = ' ';
+        expression[length + 1] = (char)current->pending;
+        expression[length + 2] = 0;
+        text(x + 15, y + 110, expression, muted);
+    } else if (calculator_units) {
+        text(x + 15, y + 110, conversion_reverse ? calculator_conversions[conversion_kind].to :
+             calculator_conversions[conversion_kind].from, muted);
+    }
+    int label_width = text_width(label);
+    if (label_width * 3 / 2 <= 270)
+        heading_text(x + 285 - label_width * 3 / 2, y + 134, label, ink);
+    else
+        text(x + 285 - label_width, y + 142, label, ink);
+    for (int i = 0; i < 20; i++) {
+        int left = x + (i % 4) * 77, top = y + 190 + (i / 4) * 47;
+        int available = calculator_key_available(calculator_buttons[i].key);
+        int hover = available && inside(mx, my, left, top, 69, 40);
+        ui_card(left, top, 69, 40, 10, hover || (i == 19 && available) ? selected_fill : surface_high);
+        center_text(left, 69, top + 9, calculator_buttons[i].label, available ? ink : muted);
+    }
+
+    int right = x + 318;
+    ui_card(right, y + 57, 230, 361, 14, bg);
+    if (calculator_units) {
+        heading_text(right + 12, y + 72, pointer_label("单位", "Units"), ink);
+        for (int i = 0; i < 4; i++) {
+            char pair[30];
+            snprintf(pair, sizeof(pair), "%s / %s", calculator_conversions[i].from, calculator_conversions[i].to);
+            int left = right + 12 + (i % 2) * 106, top = y + 111 + (i / 2) * 45;
+            ui_card(left, top, 99, 35, 9, i == conversion_kind ? selected_fill : surface_high);
+            center_text(left, 99, top + 7, pair, ink);
+        }
+        ui_card(right + 12, y + 208, 206, 34, 9, surface_high);
+        center_text(right + 12, 206, y + 215, pointer_label("交换单位", "Swap units"), ink);
+        double input = strtod(conversion.display, NULL);
+        double scale = calculator_conversions[conversion_kind].scale;
+        double offset = calculator_conversions[conversion_kind].offset;
+        char result[CALC_DISPLAY];
+        calc_format(conversion_reverse ? (input - offset) / scale : input * scale + offset, result);
+        text(right + 14, y + 278, conversion_reverse ? calculator_conversions[conversion_kind].from :
+             calculator_conversions[conversion_kind].to, muted);
+        text(right + 14, y + 305, result, ink);
+        return;
+    }
+    heading_text(right + 12, y + 72, pointer_label("历史", "History"), ink);
+    if (calculator.history_count) {
+        ui_card(right + 153, y + 66, 64, 31, 8, surface_high);
+        center_text(right + 153, 64, y + 71, pointer_label("清除", "Clear"), ink);
+    } else {
+        text(right + 12, y + 121, pointer_label("暂无记录", "No calculations yet"), muted);
+    }
+    for (unsigned i = 0; i < calculator.history_count; i++) {
+        int top = y + 111 + (int)i * 58;
+        if (inside(mx, my, right + 8, top, 214, 53))
+            ui_card(right + 8, top, 214, 53, 8, surface_high);
+        char expression[sizeof(calculator.history[i].expression)];
+        copy(expression, calculator.history[i].expression, sizeof(expression));
+        if (text_width(expression) > 198) {
+            size_t length = strlen(expression);
+            while (length && text_width(expression) > 174) expression[--length] = 0;
+            memcpy(expression + length, "...", 4);
+        }
+        text(right + 15, top + 2, expression, muted);
+        text(right + 15, top + 25, calculator.history[i].result, ink);
+    }
+}
+
+static void calculator_click(Window *w) {
+    int x = mx - calculator_left(w), y = my - w->y;
+    for (int i = 0; i < 2; i++) {
+        if (inside(x, y, i * 154, 57, 146, 32)) {
+            calculator_units = i;
+            return;
+        }
+    }
+    for (int i = 0; i < 20; i++) {
+        if (inside(x, y, (i % 4) * 77, 190 + (i / 4) * 47, 69, 40)) {
+            calculator_key(calculator_buttons[i].key);
+            return;
+        }
+    }
+    if (calculator_units) {
+        for (int i = 0; i < 4; i++) {
+            if (inside(x, y, 330 + (i % 2) * 106, 111 + (i / 2) * 45, 99, 35)) {
+                conversion_kind = i;
+                conversion_reverse = 0;
+                return;
+            }
+        }
+        if (inside(x, y, 330, 208, 206, 34)) conversion_reverse = !conversion_reverse;
+    } else if (inside(x, y, 471, 66, 64, 31)) {
+        calculator.history_count = 0;
+    } else {
+        for (unsigned i = 0; i < calculator.history_count; i++)
+            if (inside(x, y, 326, 111 + (int)i * 58, 214, 53)) calc_recall(&calculator, i);
+    }
+}
+#endif
+
+static int dock_window(int item) {
+#ifdef MAYOS_INSTALLED_X11
+    if (item == DOCK_CALCULATOR) return CALCULATOR_WINDOW;
+#endif
+    return item == DOCK_TRASH || item == DOCK_FIREFOX ? 0 : item - 1;
+}
+
 static int dock_layout(int items[DOCK_SLOT_COUNT]) {
     int count = 0;
     for (int i = DOCK_LAUNCHER; i <= DOCK_TERMINAL; i++) items[count++] = i;
-    for (int id = 3; id < WINDOW_COUNT; id++)
+    for (int id = 3; id < BASE_WINDOW_COUNT; id++)
         if (windows[id].open) items[count++] = id + 1;
+#ifdef MAYOS_INSTALLED_X11
+    if (windows[CALCULATOR_WINDOW].open) items[count++] = DOCK_CALCULATOR;
+#endif
 #ifdef MAYOS_LINUX
     if (platform_browser_ready()) items[count++] = DOCK_FIREFOX;
 #endif
@@ -3486,13 +3701,20 @@ static void taskbar(void) {
 #else
                          4
 #endif
+#ifdef MAYOS_INSTALLED_X11
+                         , CALCULATOR_ICON
+#endif
     };
     const char *const labels[] = {pointer_label("应用启动台", "Launchpad"), L(FILES),
-        L(SETTINGS), L(TERMINAL), L(EDITOR), "MayOS Explorer", "MayOS Task Manager", L(TRASH), "Firefox"};
+        L(SETTINGS), L(TERMINAL), L(EDITOR), "MayOS Explorer", "MayOS Task Manager", L(TRASH), "Firefox",
+#ifdef MAYOS_INSTALLED_X11
+        window_menu_name(CALCULATOR_WINDOW),
+#endif
+    };
     int hovered = modal || egg_open || dock_popup >= 0 ? -1 : dock_hit(mx, my);
     for (int slot = 0; slot < count; slot++) {
         int i = items[slot], x = dock_slot_x(slot, count);
-        int window = (i == DOCK_TRASH || i == DOCK_FIREFOX) ? 0 : i - 1;
+        int window = dock_window(i);
         int open = i == DOCK_LAUNCHER ? start_open :
             windows[window].open && (window != 0 || (folder == 3) == (i == DOCK_TRASH));
         int active = open && (i == DOCK_LAUNCHER || (focus == window && !windows[window].min));
@@ -3519,7 +3741,7 @@ static void taskbar(void) {
     }
     int popup = dock_popup_left(dock_popup);
     if (popup >= 0) {
-        int id = dock_popup == DOCK_FIREFOX ? 0 : dock_popup - 1;
+        int id = dock_window(dock_popup);
         ui_card(popup, top - 108, 182, 97, 12, panel);
         const char *const rows[] = {pointer_label("打开或恢复", "Open or Restore"),
             pointer_label("最小化", "Minimize"), pointer_label("关闭窗口", "Close Window")};
@@ -3599,7 +3821,7 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3621,6 +3843,9 @@ static int apps_list(AppEntry *result) {
 #endif
 #ifndef MAYOS_LINUX
         {APP_GAME, 20, "夏日未寄", "game summer 游戏"},
+#endif
+#ifdef MAYOS_INSTALLED_X11
+        {APP_CALCULATOR, CALCULATOR_ICON, window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"}
     };
@@ -3648,6 +3873,7 @@ static void toggle_launcher(void) {
 static void launch_app(enum AppId id) {
     start_open = 0;
     switch (id) {
+    case APP_COUNT: return;
     case APP_FILES:
         if (folder == 3) {
             folder = 1;
@@ -3688,6 +3914,11 @@ static void launch_app(enum AppId id) {
         if (!platform_browser_open()) notify(pointer_label("Firefox 启动失败", "Could not launch Firefox"));
 #endif
         break;
+    case APP_CALCULATOR:
+#ifdef MAYOS_INSTALLED_X11
+        raise_window(CALCULATOR_WINDOW);
+#endif
+        break;
     case APP_TRASH:
         folder = 3;
         file_scroll = 0;
@@ -3713,8 +3944,13 @@ static void launch_app(enum AppId id) {
 #define LAUNCHER_HEIGHT 390
 #define LAUNCHER_X ((W - LAUNCHER_WIDTH) / 2)
 #define LAUNCHER_Y 112
+#ifdef MAYOS_INSTALLED_X11
+#define LAUNCHER_COLUMNS 5
+#define LAUNCHER_TILE_WIDTH 151
+#else
 #define LAUNCHER_COLUMNS 4
 #define LAUNCHER_TILE_WIDTH 194
+#endif
 #define LAUNCHER_TILE_HEIGHT 94
 static int launcher_tile_x(int index) { return LAUNCHER_X + 25 + index % LAUNCHER_COLUMNS * 203; }
 static int launcher_tile_y(int index) { return LAUNCHER_Y + 128 + index / LAUNCHER_COLUMNS * 106; }
@@ -3730,7 +3966,7 @@ static void start_draw(void) {
     symbol(x + 39, y + 72, 19, 20, muted);
     text(x + 68, y + 73, search[0] ? search : pointer_label("搜索应用", "Search applications"),
          search[0] ? ink : muted);
-    AppEntry apps[8];
+    AppEntry apps[APP_COUNT];
     int count = apps_list(apps);
     for (int i = 0; i < count; i++) {
         int xx = launcher_tile_x(i), yy = launcher_tile_y(i);
@@ -4091,6 +4327,10 @@ static void render(void) {
         else if (i == TASK_WINDOW)
             may_task_draw(w->x + 1, w->y + 43, w->w - 2, w->h - 44, dark);
 #endif
+#ifdef MAYOS_INSTALLED_X11
+        else if (i == CALCULATOR_WINDOW)
+            calculator_draw(w);
+#endif
         else
             explorer_draw(w);
         draw_clip_active = 0;
@@ -4422,7 +4662,7 @@ static void left_click(void) {
                 return;
             }
 #endif
-            int id = item - 1;
+            int id = dock_window(item);
             if (row == 0) raise_window(id);
             else if (windows[id].open && row == 1 && !windows[id].min) minimize_window(id);
             else if (windows[id].open && row == 2) close_window(id);
@@ -4443,6 +4683,10 @@ static void left_click(void) {
         case DOCK_TASK: launch_app(APP_TASK); break;
         case DOCK_TRASH: launch_app(APP_TRASH); break;
         case DOCK_FIREFOX: launch_app(APP_FIREFOX); break;
+#ifdef MAYOS_INSTALLED_X11
+        case DOCK_CALCULATOR: launch_app(APP_CALCULATOR); break;
+#endif
+        case DOCK_COUNT: break;
         }
         return;
     }
@@ -4498,7 +4742,7 @@ static void left_click(void) {
                 start_open = 0;
                 return;
             }
-            AppEntry apps[8];
+            AppEntry apps[APP_COUNT];
             int count = apps_list(apps);
             for (int i = 0; i < count; i++)
                 if (inside(mx, my, launcher_tile_x(i), launcher_tile_y(i), LAUNCHER_TILE_WIDTH, LAUNCHER_TILE_HEIGHT)) {
@@ -4536,6 +4780,12 @@ static void left_click(void) {
 #ifdef MAYOS_TASK_MANAGER
         if (id == TASK_WINDOW) {
             may_task_click(rx - 1, ry - 43, w->w - 2, w->h - 44);
+            return;
+        }
+#endif
+#ifdef MAYOS_INSTALLED_X11
+        if (id == CALCULATOR_WINDOW) {
+            calculator_click(w);
             return;
         }
 #endif
@@ -4792,7 +5042,7 @@ static void right_click(void) {
         return;
     int item = dock_hit(mx, my);
     dock_popup = -1;
-    if ((item > DOCK_LAUNCHER && item < DOCK_TRASH) || item == DOCK_FIREFOX) {
+    if (item > DOCK_LAUNCHER && item != DOCK_TRASH) {
         dock_popup = item;
         active_menu = menu_row = -1;
         context_open = start_open = top_panel = 0;
@@ -4925,7 +5175,7 @@ static void key_event(int k) {
     }
     if (start_open) {
         u32 n = strlen(search);
-        AppEntry apps[8];
+        AppEntry apps[APP_COUNT];
         int count = apps_list(apps);
         if (k == '\n') {
             if (launcher_row < count) launch_app(apps[launcher_row].id);
@@ -4947,6 +5197,12 @@ static void key_event(int k) {
 #ifdef MAYOS_TASK_MANAGER
     if (focus == TASK_WINDOW && windows[TASK_WINDOW].open && !windows[TASK_WINDOW].min) {
         may_task_key(k, windows[TASK_WINDOW].h - 44);
+        return;
+    }
+#endif
+#ifdef MAYOS_INSTALLED_X11
+    if (focus == CALCULATOR_WINDOW && windows[focus].open && !windows[focus].min) {
+        calculator_key(k);
         return;
     }
 #endif
