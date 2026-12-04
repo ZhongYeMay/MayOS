@@ -3851,7 +3851,7 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_COUNT };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3877,6 +3877,7 @@ static int apps_list(AppEntry *result) {
 #ifdef MAYOS_INSTALLED_X11
         {APP_CALCULATOR, CALCULATOR_ICON, window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
         {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_DOCUMENT, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
+        {APP_SCREENSHOT, 23, pointer_label("截图", "Screenshot"), "screenshot capture print 截图 截屏"},
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"}
     };
@@ -3889,6 +3890,7 @@ static int apps_list(AppEntry *result) {
 #endif
 #ifdef MAYOS_INSTALLED_X11
         if (entry.id == APP_PHOTOS && !platform_photos_ready()) continue;
+        if (entry.id == APP_SCREENSHOT && !platform_screenshot_ready()) continue;
 #endif
         if (contains(entry.keywords, search) || contains(entry.name, search)) result[count++] = entry;
     }
@@ -3956,6 +3958,11 @@ static void launch_app(enum AppId id) {
     case APP_PHOTOS:
 #ifdef MAYOS_INSTALLED_X11
         if (!platform_photos_open()) notify(pointer_label("照片启动失败", "Could not launch Photos"));
+#endif
+        break;
+    case APP_SCREENSHOT:
+#ifdef MAYOS_INSTALLED_X11
+        if (!platform_screenshot_open()) notify(pointer_label("截图启动失败", "Could not launch Screenshot"));
 #endif
         break;
     case APP_TRASH:
@@ -5152,6 +5159,14 @@ static void key_event(int k) {
         else if (modal < 5 && k != '\t') ime_key(&modal_ime, modal_text, 48, k);
         return;
     }
+#ifdef MAYOS_INSTALLED_X11
+    if (k == MAYOS_KEY_SCREENSHOT) {
+        active_menu = menu_row = -1;
+        context_open = top_panel = 0;
+        launch_app(APP_SCREENSHOT);
+        return;
+    }
+#endif
     if (k == MAYOS_KEY_LAUNCHER) {
         toggle_launcher();
         return;
