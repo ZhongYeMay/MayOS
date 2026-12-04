@@ -133,6 +133,8 @@ int main(int argc,char **argv){
     if(visual->class!=TrueColor){XCloseDisplay(d);return 1;}
     bg=rgb(22,24,28);panel=rgb(35,38,43);button=rgb(57,61,67);fg=rgb(242,244,247);muted=rgb(183,189,198);
     win=XCreateSimpleWindow(d,RootWindow(d,screen),20,20,(unsigned)width,(unsigned)height,0,0,bg);
+    XClassHint class_hint = {.res_name = "mayos-photos", .res_class = "MayOSPhotos"};
+    XSetClassHint(d,win,&class_hint);
     gc=XCreateGC(d,win,0,NULL);char **missing=NULL,*def=NULL;int count=0;
     fonts=XCreateFontSet(d,"-*-*-medium-r-normal--14-*-*-*-*-*-*-*",&missing,&count,&def);if(missing)XFreeStringList(missing);
     im=XOpenIM(d,NULL,NULL,NULL);if(im)ic=XCreateIC(im,XNInputStyle,XIMPreeditNothing|XIMStatusNothing,XNClientWindow,win,XNFocusWindow,win,NULL);
