@@ -350,7 +350,7 @@ static int preferences_save(void) {
 static void preferences_load(void) {
     u32 raw[8];
     if (!fs_prefs_read((u8 *)raw, sizeof(raw)) || raw[0] != MAYOS_PREFS_MAGIC ||
-        raw[7] != 1 || raw[1] > 1 || raw[2] >= 6 || raw[3] >= DESKTOP_STYLE_COUNT ||
+        raw[7] != 1 || raw[1] > 1 || raw[2] >= 7 || raw[3] >= DESKTOP_STYLE_COUNT ||
         raw[4] >= 3 || raw[5] > 1 || (raw[6] & ~0x30301u) != 0 ||
         ((raw[6] >> 8) & 3u) >= 3)
         return;
@@ -2204,8 +2204,8 @@ static void accept_modal(void) {
     modal = 0;
 }
 static void palette(void) {
-    const u32 dark_primary[] = {MAY_DARK_ACTION, 0x80d5ce, 0xafc6ff, 0xffb4a6, 0xf5ca6e, 0xcba9f8};
-    const u32 light_primary[] = {0x252529, 0x006a64, 0x415f91, 0x904b40, 0x805700, 0x72518c};
+    const u32 dark_primary[] = {MAY_DARK_ACTION, 0x80d5ce, 0xafc6ff, 0xffb4a6, 0xf5ca6e, 0xcba9f8, MAY_MIKU_AQUA};
+    const u32 light_primary[] = {0x252529, 0x006a64, 0x415f91, 0x904b40, 0x805700, 0x72518c, MAY_MIKU_LIGHT_ACCENT};
     bg = dark ? MAY_DARK_BACKGROUND : 0xf5f5f6;
     panel = dark ? MAY_DARK_PANEL : 0xffffff;
     surface_high = dark ? MAY_DARK_SURFACE : 0xf0f0f2;
@@ -2215,6 +2215,8 @@ static void palette(void) {
     accent = dark ? dark_primary[accent_choice] : light_primary[accent_choice];
     on_accent = dark ? MAY_DARK_ON_ACTION : 0xffffff;
     selected_fill = dark ? MAY_DARK_SELECTION : 0xe4e4e8;
+    if (accent_choice == 6)
+        selected_fill = dark ? MAY_MIKU_DARK_SELECTION : MAY_MIKU_LIGHT_SELECTION;
     if (high_contrast) {
         ink = dark ? 0xffffff : 0x08080a;
         muted = dark ? 0xf1f1f3 : 0x222225;
@@ -2298,7 +2300,7 @@ static const char *menu_label(enum DesktopMenu menu) {
 static void desktop(void) {
     desktop_wallpaper();
     rect(0, 0, W, 32, dark ? 0x050506 : 0xf9f9fb);
-    rect(0, 31, W, 1, dark ? 0x171719 : line);
+    rect(0, 31, W, 1, accent_choice == 6 && !high_contrast ? MAY_MIKU_AQUA : dark ? 0x171719 : line);
     /* Compact monitor mark and dynamically spaced menus.  Never place a
        label at a guessed x coordinate: font metrics decide the next origin. */
     int menu_x = 6;
@@ -2471,6 +2473,7 @@ static void personalization(int x, int y, int width) {
         button(x, y + 216, 142, pointer_label("显示", "Show"), show_brand);
         button(x + 154, y + 216, 142, pointer_label("隐藏", "Hide"), !show_brand);
         button(x, y + 290, 174, pointer_label("恢复默认设置", "Restore defaults"), 0);
+        button(x + 190, y + 290, 174, pointer_label("Miku 主题色", "Miku accent"), accent_choice == 6);
         return;
     }
     text(x, y + 80, pointer_label("样式", "Style"), muted);
@@ -4919,6 +4922,10 @@ static void left_click(void) {
                         inside(rx, ry, 418, 269, 142, 30)) {
                         show_brand = rx < 418;
                         preferences_save();
+                    } else if (inside(rx, ry, 454, 343, 174, 30)) {
+                        accent_choice = accent_choice == 6 ? 0 : 6;
+                        preferences_save();
+                        serial("MayOS: Miku accent toggled\n");
                     } else if (inside(rx, ry, 264, 343, 174, 30)) {
                         preferences_reset();
                         notify(pointer_label("个性化设置已恢复默认", "Personalization restored"));
