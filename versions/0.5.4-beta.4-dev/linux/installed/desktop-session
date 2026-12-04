@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export XDG_CURRENT_DESKTOP=MayOS
 openbox --sm-disable &
 manager=$!
 trap 'kill "$manager" 2>/dev/null || true' EXIT
