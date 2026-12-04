@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix="mayos-association-") as tmp:
                 terminate_group(process)
     # A user default takes precedence over the desktop-specific system default.
     (root / "data/applications/user-choice.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=User choice\nExec=true\nMimeType=image/png;\n")
+        "[Desktop Entry]\nType=Application\nName=User choice\nExec=/usr/bin/true\nMimeType=image/png;\n")
     (root / "config/mimeapps.list").write_text(
         "[Default Applications]\nimage/png=user-choice.desktop;\n")
     assert query("default", "image/png") == "user-choice.desktop"
