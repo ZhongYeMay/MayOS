@@ -455,3 +455,11 @@ build/linux/mayos-desktop-low-memory: build/font.h build/ime_data.h build/cat_im
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fno-pie -no-pie -static -Ikernel -Ibuild \
 		-DMAYOS_LINUX -DMAYOS_LINUX_TASK_MANAGER linux/desktop.c kernel/fs.c \
 		linux/profile_persist.c kernel/cursor.c kernel/gui.c build/linux/task-low-memory.a -o $@
+
+# Optional standalone installed-X11 photos application; does not affect Live/MayKernel builds.
+.PHONY: linux-photo-viewer
+linux-photo-viewer: build/linux/mayos-photos
+build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror linux/photo_viewer.c linux/photo_image.c \
+		$(shell pkg-config --cflags --libs x11 libpng libjpeg libwebp) -o $@
