@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050506">
+<meta name="description" content="MayOS Linux64 开发交接、应用计划、构建步骤与硬盘安装验收标准。">
+<title>MayOS Linux64 开发指导与 AI 交接 · MayOS</title>
+<link rel="canonical" href="https://zhongyemay.github.io/MayOS/development-guide.html">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<header class="site-header"><div class="container nav-inner"><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a><nav id="nav" class="nav-links" aria-label="主导航"><a href="index.html">概览</a><a href="download.html">下载</a><a href="deployment.html">部署指南</a><a href="requirements.html">硬件要求</a><a href="demos.html">运行演示</a><a href="changelog.html">更新日志</a><a href="https://github.com/ZhongYeMay/MayOS">GitHub</a></nav><div class="nav-actions"><button type="button" id="theme" class="icon-btn" aria-label="切换主题">◐</button><button type="button" id="menu" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航">☰</button></div></div></header>
+<main id="main">
+<section class="page-hero container">
+<h1>MayOS Linux64 开发指导与 AI 交接</h1>
+<div class="actions">
+<a class="btn blue" href="development-guide.md" download="MayOS-开发指导与AI交接.md">下载 Markdown</a>
+<a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-calculator">查看开发分支</a>
+</div>
+</section>
+<div class="container">
+<nav class="guide-toc" aria-label="本页目录"><ul><li><a href="#handoff">交接指令</a></li><li><a href="#baseline">仓库与版本</a></li><li><a href="#roadmap">应用清单</a></li><li><a href="#implementation">源码与设计</a></li><li><a href="#validation">构建与验收</a></li><li><a href="#releases">交付与版本</a></li></ul></nav>
+<article class="development-guide" aria-label="开发指导正文">
+<h2 id="handoff">可以直接发给下一位 AI</h2>
+<blockquote>
+<p>请接手 GitHub 仓库 ZhongYeMay/MayOS。以 feat/linux64-calculator 的 01f9ee85ba74d166d0669bf08b344d087c42e154 为交接基线，先查看远程后续提交和仓库里的 AGENTS.md。优先开发 Linux64 硬盘版。十项应用和文件管理器、文本编辑器的增强全部纳入范围，分批完成。计算器开发版已完成，先做照片查看器，打通启动台和文件管理器打开真实本地图片的流程。每批完成开发、构建和实际运行验证后汇报并继续下一项。以 Windows 的使用场景为参考，沿用 MayOS 现有界面。保留本地硬盘启动、A/B 升级、现有应用和低内存运行能力。</p>
+</blockquote>
+<h2 id="baseline">1. 仓库与当前状态</h2>
+<div class="guide-table"><table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>项目</th>
+<th>基线</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>仓库</td>
+<td><a href="https://github.com/ZhongYeMay/MayOS">ZhongYeMay/MayOS</a></td>
+</tr>
+<tr class="even">
+<td>继续开发的分支</td>
+<td><a href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-calculator">feat/linux64-calculator</a>，已推送 <a href="https://github.com/ZhongYeMay/MayOS/commit/01f9ee85ba74d166d0669bf08b344d087c42e154">01f9ee8</a></td>
+</tr>
+<tr class="odd">
+<td>低内存硬盘版基线</td>
+<td><a href="https://github.com/ZhongYeMay/MayOS/commit/69feb17b5c9178cd3f506066992dc914c29062d2">69feb17</a>，已包含在计算器分支的提交历史中</td>
+</tr>
+<tr class="even">
+<td>源码目录与版本</td>
+<td><code>versions/0.5.4-beta.4-dev</code>，目录名沿用历史命名，内部 <code>VERSION</code> 为 <code>0.5.4-beta.5</code></td>
+</tr>
+<tr class="odd">
+<td>可下载镜像</td>
+<td><a href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.5/MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso">Beta 5 Linux64 硬盘安装 ISO，约 238 MiB</a> · <a href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.5/MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso.sha256">SHA-256 文件</a></td>
+</tr>
+<tr class="even">
+<td>ISO SHA-256</td>
+<td><code>acc6cc1543801d09c3ad566e3494821a73cae12b14b87009fd3f71a0e5e14b76</code></td>
+</tr>
+<tr class="odd">
+<td>官网</td>
+<td><a href="https://zhongyemay.github.io/MayOS/download.html#linux64-low-memory-installed">下载页</a> · <a href="https://zhongyemay.github.io/MayOS/linux64-installed.html#low-memory-install">安装指南</a></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>计算器开发版已完成。</strong> 已在独立 X11 环境中实测 MayOS 桌面，验证从启动台启动、Dock 恢复、鼠标按键、键盘和数字小键盘、基本运算、百分比、历史回取和单位换算。公开 ISO 早于计算器提交，计算器的低内存整机验收留待下一镜像批次。</p>
+<p>现有应用包含文件管理器、回收站、设置、终端、文本编辑器、任务管理器和按需安装的 Firefox ESR。保留任务管理器、必应壁纸、Dock、启动台、多语言和输入法已有的行为。</p>
+<p>新环境可以按下面方式建立分支。已有工作区先检查 <code>git status --short --branch</code> 和 <code>git remote -v</code>，保护他人的未提交修改。远程如果有后续进度，先核对内容和提交关系，再确定分支基点。</p>
+<pre><code>git clone https://github.com/ZhongYeMay/MayOS.git
+cd MayOS
+git fetch origin feat/linux64-calculator
+git log -5 --oneline origin/feat/linux64-calculator
+git switch -c feat/linux64-photo-viewer origin/feat/linux64-calculator
+cd versions/0.5.4-beta.4-dev</code></pre>
+<h2 id="roadmap">2. 功能清单与交付顺序</h2>
+<div class="guide-table"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>批次</th>
+<th>应用或模块</th>
+<th>首版验收</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>已完成开发版</td>
+<td>计算器</td>
+<td>启动台、Dock、鼠标、键盘和数字小键盘可操作，历史、百分比与单位换算可用</td>
+</tr>
+<tr class="even">
+<td>第一批</td>
+<td>照片查看器</td>
+<td>双击打开 JPG、PNG、WebP，支持缩放、旋转和同目录前后浏览</td>
+</tr>
+<tr class="odd">
+<td>第一批</td>
+<td>截图工具</td>
+<td>区域或全屏截图，可取消、保存 PNG 或复制到 X11 剪贴板，缩放后的选区坐标正确</td>
+</tr>
+<tr class="even">
+<td>第一批</td>
+<td>压缩包工具</td>
+<td>在文件管理器中预览和解压 ZIP、7z、tar.gz，支持创建 ZIP，处理重名和损坏归档</td>
+</tr>
+<tr class="odd">
+<td>第一批</td>
+<td>文件管理器增强</td>
+<td>文件名搜索、默认应用关联和「打开方式」，双击、右键和启动台入口一致，关联可保存</td>
+</tr>
+<tr class="even">
+<td>第二批</td>
+<td>PDF 阅读器</td>
+<td>打开本地 PDF，缩放、跳页、文本搜索，采用按需安装</td>
+</tr>
+<tr class="odd">
+<td>第二批</td>
+<td>媒体播放器</td>
+<td>播放本地 MP3、FLAC、MP4，支持暂停、拖动进度和字幕，采用按需安装</td>
+</tr>
+<tr class="even">
+<td>第二批</td>
+<td>画图</td>
+<td>裁剪、缩放、画笔、文字标注和保存，能接收截图工具产生的 PNG</td>
+</tr>
+<tr class="odd">
+<td>第二批</td>
+<td>时钟</td>
+<td>倒计时、秒表和闹钟，验证暂停、恢复以及系统时间变化时的行为</td>
+</tr>
+<tr class="even">
+<td>第二批</td>
+<td>文本编辑器增强</td>
+<td>查找替换、编码选择和未保存恢复，验证旧文档、中文日文韩文及主动放弃修改</td>
+</tr>
+<tr class="odd">
+<td>第三批</td>
+<td>磁盘与 USB 工具</td>
+<td>先完成磁盘和分区查看、占用统计、挂载与弹出，格式化单独设计目标确认流程</td>
+</tr>
+<tr class="even">
+<td>第三批</td>
+<td>应用管理器</td>
+<td>图形化显示安装、更新、卸载和结果，先接通现有 Firefox ESR 按需安装，再接入其他可选应用</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>下一项从照片查看器开始。</strong> 先查清文件管理器当前的文件模型及 Linux 硬盘上真实用户文件的访问方式。打通启动台独立启动和文件管理器双击打开，再接入「打开方式」。使用实际 JPG、PNG、WebP 文件实测，覆盖中文文件名、空格、损坏文件、超大图片和取消打开。</p>
+<h2 id="implementation">3. 源码入口与设计要求</h2>
+<ul>
+<li><code>kernel/gui.c</code> 包含启动台清单、窗口、焦点菜单、Dock 和鼠标键盘交互。新增应用时一起检查启动、最小化、恢复和关闭。计算器分支的 Linux64 启动台已有五列，应用数超出现有两行空间时补分页或滚动，与键盘导航和搜索一起测试。</li>
+<li><code>linux/calculator.c</code> 和 <code>linux/calculator.h</code> 可作为拆分应用逻辑与 UI 的参考。较大的图片、归档和媒体逻辑单独维护。</li>
+<li><code>linux/desktop.c</code> 和 <code>linux/installed/x11.h</code> 是 Linux64 桌面与 X11 入口。硬盘版由 <code>MAYOS_INSTALLED_X11</code> 区分；改共享代码时检查 MayKernel 和 Live 的现有入口。</li>
+<li><code>kernel/fs.c</code>、<code>linux/profile_persist.c</code> 和文件管理器调用处是文件与配置接入的起点。验证真实文件打开、保存和重命名，以及文件被移走时的提示。</li>
+<li>UI 沿用 MayOS 的圆角、右上角窗口按钮、深浅色主题、图标风格和焦点反馈。参考 Windows 的任务流程。检查长译文、高缩放、窄窗口和小分辨率，确保控件可见、可点击且无重叠。已有多语言和输入行为继续有效。</li>
+<li>应用以普通用户权限运行，用独立参数传递用户文件路径。保存处理重名、权限失败和中途失败。归档时检查路径穿越、符号链接和解压资源上限。</li>
+<li>保持基础镜像轻量，浏览器、PDF 和媒体播放器允许按需安装。复用 Debian 签名仓库及系统包管理工具。应用的用户数据和配置放在可持久保存的用户目录；已装程序包属于各自 A/B 系统槽。</li>
+</ul>
+<h2 id="validation">4. 构建与验收</h2>
+<p>在独立的 Debian 构建环境准备编译工具、Rust、Python、X11 及现有壁纸库（libcurl、libjpeg、json-c）。完整硬盘版还需要 mmdebstrap、GRUB 的 BIOS 和 EFI 模块、xorriso、mtools、squashfs-tools、e2fsprogs、dosfstools、fdisk 和静态 BusyBox。先核对仓库说明、现有构建脚本和磁盘空间。</p>
+<pre><code># 以下命令在 versions/0.5.4-beta.4-dev 下运行
+make linux-installed-desktop
+make build/gui.o
+git diff --check</code></pre>
+<p>按<a href="https://github.com/ZhongYeMay/MayOS/blob/01f9ee8/versions/0.5.4-beta.4-dev/linux/installed/README.md">硬盘版构建说明</a>生成未压缩的 1.5 GiB ext4 根镜像。复现现有低内存硬盘版时，按其中的 Linux 7.3.1 路线构建内核并传给 <code>package-root</code>。文档中部分 UEFI 描述早于 BIOS 支持，另行核对<a href="https://github.com/ZhongYeMay/MayOS/blob/01f9ee8/versions/0.5.4-beta.4-dev/scripts/linux_installed_iso.py">当前 ISO 构建器</a>。先确认静态 BusyBox 的实际路径，再构建和校验：</p>
+<pre><code>python3 scripts/linux_installed_iso.py \
+  --root-image /path/to/root.img \
+  --busybox /usr/bin/busybox \
+  --output MayOS-Linux64-Local-Installer.iso
+sha256sum -c MayOS-Linux64-Local-Installer.iso.sha256</code></pre>
+<p>GRUB 模块目录不同时使用 <code>--grub-efi-modules</code> 和 <code>--grub-bios-modules</code>。在隔离 VM 内使用空白虚拟盘测试写入。可先分配 512 MiB RAM 和至少 5 GiB 空白硬盘进行安装，等安装程序显示完成和读回校验成功后关机、断开 ISO，再调低内存从硬盘开机。</p>
+<div class="guide-table"><table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>环节</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>应用与桌面</td>
+<td>在运行的 MayOS 内检查正常操作、错误输入、取消、鼠标键盘、窗口和 Dock，记录真实测试用例与截图</td>
+</tr>
+<tr class="even">
+<td>256 MiB</td>
+<td>QEMU UEFI 从本地盘进入桌面，检查任务管理器和新增应用</td>
+</tr>
+<tr class="odd">
+<td>128 MiB</td>
+<td>QEMU 传统 BIOS 从本地盘进入桌面，检查任务管理器和新增轻量应用。额外虚拟设备可能影响低内存 UEFI 启动</td>
+</tr>
+<tr class="even">
+<td>64 MiB</td>
+<td>QEMU 传统 BIOS 文本登录，检查独立 <code>/home</code>、重启持久化、有线 DHCP 和 DNS 及 A/B 状态，允许省略 GUI</td>
+</tr>
+<tr class="odd">
+<td>A/B 升级</td>
+<td>备份测试盘后验证备用槽写入、试启动、确认与回退，核对用户数据。只执行过状态查询时按状态查询记录</td>
+</tr>
+<tr class="even">
+<td>官网与发布</td>
+<td>核对 GitHub Release 实际下载文件的 SHA-256、官网链接和截图。下载页保留预览版与正式版区分</td>
+</tr>
+</tbody>
+</table></div>
+<p>低内存结论限定在实际验证过的 QEMU 配置。VMware、实体机、低于 64 MiB 和重型应用在 128 MiB 的表现分别实测后再报告。性能结论附内存或响应数据。</p>
+<h2 id="releases">5. 交付与版本</h2>
+<ul>
+<li>按可用里程碑交付，走完代码、构建、测试与修复。阶段汇报包含分支和提交、实际测试结果、截图或录屏，以及尚未验证的范围。</li>
+<li>沿用用户已定的发布规则，小更新走预览版，大更新验收后提高正式版版本号。如果发布了新 ISO，同步官网的下载项、SHA-256 和部署步骤。</li>
+<li>第一项继续开发的验收点是 <strong>照片查看器从启动台与文件管理器打开真实本地图片</strong>。随后把截图、压缩包、文件关联与已完成的计算器整合为一批验收。</li>
+</ul>
+</article>
+</div>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><span>Experimental OS · QEMU validation before installation</span></div></div></footer>
+</body>
+</html>

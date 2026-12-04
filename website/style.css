@@ -193,3 +193,19 @@
 }
 
 .video-wrap-linux64{aspect-ratio:80/53}
+
+/* Development guide shares the site's colors and page width. */
+.guide-toc ul{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:14px 0;list-style:none;border-block:1px solid var(--line)}
+.guide-toc a,.development-guide a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.development-guide{padding-bottom:24px;overflow-wrap:anywhere}
+.development-guide h2{font-size:clamp(24px,3.5vw,38px);letter-spacing:-.025em;margin:40px 0 16px;scroll-margin-top:100px}
+.development-guide p,.development-guide li{line-height:1.75}
+.development-guide li+li{margin-top:8px}
+.development-guide blockquote{margin:0;padding:2px 18px;border-inline-start:3px solid var(--accent);background:var(--surface)}
+.development-guide pre{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:auto;overflow-wrap:normal}
+.development-guide code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+.guide-table{overflow-x:auto}
+.guide-table table{width:100%;border-collapse:collapse;text-align:start}
+.guide-table th,.guide-table td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.guide-table th{background:var(--surface2)}
+@media(max-width:620px){.guide-table th,.guide-table td{padding:8px}}
