@@ -143,3 +143,9 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 新桌面启动台会在可执行文件存在时显示截图应用；桌面获得焦点时 Print 键可启动截图。
 启动台关闭并重绘后才启动捕获。此阶段不修改默认硬盘镜像包清单，不注册全局快捷键。
 剪贴板、图形化路径选择及应用图标最终资源仍待集成。
+
+## Linux64 本地图片文件关联
+
+构建硬盘版前执行 `make linux-installed-desktop linux-installed-apps`，将照片查看器、截图工具构建在桌面二进制所在目录。package-root 检测到可执行程序时将其安装到 /usr/bin；照片查看器同时注册 org.mayos.Photos.desktop 和 MayOS 会话专用的 /etc/xdg/mayos-mimeapps.list。通过 xdg-open 打开实际 Linux 本地 JPEG（.jpg/.jpeg）、PNG、WebP 文件时默认启动照片查看器。用户自己的 mimeapps.list 可覆盖该默认值，不改变其他 MIME 类型的关联。
+
+当前内置 Files 使用 MayFS 虚拟文件系统，尚未接入真实 Linux 目录和双击分派。不要将 MayFS 虚拟名称直接作为主机绝对路径。应用最终图标、完整硬盘镜像构建和 QEMU 验收仍待完成；测试截图不是正式发布产物。
