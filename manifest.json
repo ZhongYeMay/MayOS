@@ -1,32 +1,32 @@
 {
-  "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.2.iso",
+  "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso",
   "bytes": 226754560,
-  "sha256": "afbd4d1a714a4a87be34097d0e2d78eb574f667be12a956390e32e752c1224db",
+  "sha256": "46d21f60d049c688610b030fc4e0a95084f6a844e2f1c28f253b734004f673d4",
   "parts": [
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.2.iso.part01",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part01",
       "bytes": 50331648,
-      "sha256": "a6335e43d0025960b34861229501e9bed181dc55ca80c921863893df77e910f0"
+      "sha256": "c19768d9b9688bb88e655a6dd77cc6ec5b7c4989020026a742fee50f64afbe36"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.2.iso.part02",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part02",
       "bytes": 50331648,
-      "sha256": "f22f62b18fd4c9318c2feb7a0c9a277dd5add19589627807d91562bda19bba3a"
+      "sha256": "d2bc76397d79d11446df751bd0189c696fb390fa868508983a171760b0c67c23"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.2.iso.part03",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part03",
       "bytes": 50331648,
-      "sha256": "48e98a304660a61705a5721eb5441c5cedf90966567541997c5ab7f994b2e9b4"
+      "sha256": "d6ef864668a365d7099da5e0698961b46cb2f7a2116440492f990dd8f828cbed"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.2.iso.part04",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part04",
       "bytes": 50331648,
-      "sha256": "f4357c6cac19e56a54068c2e13f5e079a8df717d9053d4f7cbf1cdf3286236e5"
+      "sha256": "0e4f6b83cd93d9a744535d28cff4d6b915a6f31bf76907207abfd30740d00658"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.2.iso.part05",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part05",
       "bytes": 25427968,
-      "sha256": "b2146bf949cff5240274cf424b15b2a5a23127a81bb01e50297d6da7f9126fa2"
+      "sha256": "4af327558943f6c6ae8628bceb5364cc6b2b92aa1b7021273cd78441479f85bf"
     }
   ]
 }
