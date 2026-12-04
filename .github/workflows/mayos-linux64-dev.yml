@@ -34,6 +34,33 @@ jobs:
         run: |
           make linux-photo-viewer
           python3 linux/test_photo.py
+      - name: Validate HD wallpaper import
+        run: |
+          python3 - <<'PY'
+          import subprocess, tempfile
+          from pathlib import Path
+          from PIL import Image
+          with tempfile.TemporaryDirectory() as directory:
+              root = Path(directory)
+              profile = root / "profile"
+              original = root / "miku-test.png"
+              Image.new("RGB", (1920, 1080), (136, 206, 209)).save(original)
+              command = ["python3", "linux/import_miku_wallpaper.py"]
+              subprocess.run(command + [str(original), "--profile", str(profile)], check=True)
+              assert (profile / "miku-wallpaper.original").read_bytes() == original.read_bytes()
+              cache = (profile / "miku-wallpaper.mwb").read_bytes()
+              assert len(cache) == 16 + 1280 * 720 * 4
+              assert cache[:16] == b"MAYMIKU100000000"
+              assert cache[16:19] == bytes((209, 206, 136))
+              small = root / "small.png"
+              Image.new("RGB", (1280, 720)).save(small)
+              assert subprocess.run(command + [str(small), "--profile", str(profile)]).returncode != 0
+              portrait = root / "portrait.png"
+              Image.new("RGB", (1080, 1920)).save(portrait)
+              assert subprocess.run(command + [str(portrait), "--profile", str(profile)]).returncode != 0
+              assert (profile / "miku-wallpaper.mwb").read_bytes() == cache
+          print("PASS: HD source, pixel format, preserved original, rejected invalid dimensions")
+          PY
       - name: Actual X11 window smoke test and screenshots
         run: |
           mkdir -p build/ci
@@ -53,29 +80,29 @@ jobs:
           ./build/linux/mayos-photos "$PWD/build/ci/fixtures/01 中文.png" >build/ci/photos.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
-          win=$(timeout 20s xdotool search --sync --onlyvisible --class MayOSPhotos | head -n 1)
-          xdotool windowfocus --sync "$win"
-          xdotool windowsize "$win" 1440 900
-          xdotool windowmove "$win" 240 90
+          win=$(timeout 20s /usr/bin/xdotool search --sync --onlyvisible --class MayOSPhotos | head -n 1)
+          /usr/bin/xdotool windowfocus --sync "$win"
+          /usr/bin/xdotool windowsize "$win" 1440 900
+          /usr/bin/xdotool windowmove "$win" 240 90
           check_title() {
             for i in {1..30}; do
-              if xdotool getwindowname "$win" | grep -Fq -- "$1"; then return 0; fi
+              if /usr/bin/xdotool getwindowname "$win" | grep -Fq -- "$1"; then return 0; fi
               sleep 0.2
             done
-            xdotool getwindowname "$win" >&2
+            /usr/bin/xdotool getwindowname "$win" >&2
             return 1
           }
           check_title '640 x 420 | 100% | 0 deg'
           ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-open.png
-          xdotool key --window "$win" equal
+          /usr/bin/xdotool key --window "$win" equal
           check_title '125% | 0 deg'
-          xdotool key --window "$win" r
+          /usr/bin/xdotool key --window "$win" r
           check_title '125% | 90 deg'
           ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-rotate.png
-          xdotool key --window "$win" Right
+          /usr/bin/xdotool key --window "$win" Right
           check_title '100% | 0 deg'
           kill -0 "$pid"
-          xdotool key --window "$win" Escape
+          /usr/bin/xdotool key --window "$win" Escape
           for i in {1..30}; do
             if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit 0; fi
             sleep 0.2
