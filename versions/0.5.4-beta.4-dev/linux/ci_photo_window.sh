@@ -18,15 +18,15 @@ check_title() {
 }
 check_title '640 x 420 | 100% | 0 deg'
 ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-open.png
-"$XDO" key --window "$win" equal
+"$XDO" key equal
 check_title '125% | 0 deg'
-"$XDO" key --window "$win" r
+"$XDO" key r
 check_title '125% | 90 deg'
 ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-rotate.png
-"$XDO" key --window "$win" Right
+"$XDO" key Right
 check_title '100% | 0 deg'
 kill -0 "$pid"
-"$XDO" key --window "$win" Escape
+"$XDO" key Escape
 for i in {1..30}; do
   if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit 0; fi
   sleep 0.2
