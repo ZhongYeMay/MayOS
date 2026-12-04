@@ -1,0 +1,12 @@
+#!/bin/sh
+# Leave the normal Debian-based system available on the text consoles
+# when the machine cannot spare memory for the graphical session.
+set -eu
+while read -r label value unit; do
+    if [ "$label" = MemTotal: ]; then
+        if [ "$value" -le 65536 ]; then
+            ln -sf /dev/null "$2/mayos-desktop.service"
+        fi
+        break
+    fi
+done </proc/meminfo

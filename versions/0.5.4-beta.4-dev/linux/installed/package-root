@@ -19,7 +19,10 @@ fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
 install -D -m 0755 "$source_dir/disk.py" "$root/usr/sbin/mayos-linux-update"
+install -D -m 0755 "$source_dir/memory-generator" \
+    "$root/usr/lib/systemd/system-generators/mayos-memory-generator"
 install -D -m 0755 "$source_dir/install-firefox" "$root/usr/sbin/mayos-install-firefox"
+install -D -m 0644 "$source_dir/low-memory-xorg.conf" "$root/usr/lib/mayos/low-memory-xorg.conf"
 for file in start-desktop desktop-session mount-home; do
     install -D -m 0755 "$source_dir/$file" "$root/usr/lib/mayos/$file"
 done

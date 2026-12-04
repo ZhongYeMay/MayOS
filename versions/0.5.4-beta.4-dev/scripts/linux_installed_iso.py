@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import tempfile
 
@@ -79,15 +80,42 @@ def initramfs(image, modules, busybox, install, output, work):
     output.write_bytes(gzip.compress(archive.getbuffer(), compresslevel=3, mtime=0))
 
 
-def grub_loader(work, config, path):
+def grub_loader(work, config, path, modules):
     path.parent.mkdir(parents=True, exist_ok=True)
     embedded = work / "embedded.cfg"
     embedded.write_text(config)
     run("grub-script-check", embedded)
-    run("grub-mkstandalone", "-O", "x86_64-efi", "--fonts=", "--locales=", "--themes=",
-        "--modules=part_gpt fat iso9660 ext2 search search_fs_file search_fs_uuid regexp loadenv linux serial all_video gfxterm gfxmenu png cpuid test",
-        "-o", path, f"boot/grub/grub.cfg={embedded}")
+    # Embed the boot dependencies, leaving unused GRUB modules out of memory.
+    run("grub-mkimage", "-d", modules, "-O", "x86_64-efi", "-p", "/boot/grub", "-c", embedded, "-o", path,
+        "part_gpt", "fat", "iso9660", "ext2", "search", "search_fs_file", "search_fs_uuid",
+        "regexp", "loadenv", "linux", "serial", "normal", "configfile", "all_video",
+        "gfxterm", "gfxmenu", "png", "cpuid", "test")
     run("grub-file", "--is-x86_64-efi", path)
+
+
+def bios_loader(work, modules, config, stage):
+    """Embed GRUB's BIOS core in the GPT disk's reserved pre-partition area."""
+    embedded = work / "bios.cfg"
+    embedded.write_text(config)
+    core_path = work / "core.img"
+    run("grub-mkimage", "-d", modules, "-O", "i386-pc", "-p", "/boot/grub", "-c", embedded, "-o", core_path,
+        "biosdisk", "part_gpt", "fat", "ext2", "search", "search_fs_file", "search_fs_uuid",
+        "regexp", "loadenv", "linux", "serial", "normal", "configfile", "all_video",
+        "gfxterm", "gfxmenu", "png", "cpuid", "test")
+    boot = bytearray((modules / "boot.img").read_bytes())
+    core = bytearray(core_path.read_bytes())
+    sector = 512
+    start = 34  # After the primary GPT header and 128-entry table.
+    count = (len(core) + sector - 1) // sector
+    if len(boot) != sector or not 1 < count <= 2048 - start:
+        raise ValueError("GRUB BIOS core does not fit in the reserved disk area")
+    # GRUB i386-pc boot.h defines the core-sector pointer at 0x5c.
+    # diskboot.S reads the remaining contiguous core sectors into segment 0x0820.
+    struct.pack_into("<Q", boot, 0x5c, start)
+    struct.pack_into("<QHH", core, sector - 12, start + 1, count - 1, 0x0820)
+    struct.pack_into("<QHH", core, sector - 24, 0, 0, 0)
+    (stage / "bios-mbr").write_bytes(boot[:440])
+    (stage / "bios-core").write_bytes(core.ljust(count * sector, b"\0"))
 
 
 def main():
@@ -95,6 +123,8 @@ def main():
     parser.add_argument("--root-image", type=Path, required=True, help="fresh 1.5 GiB ext4 image from package-root")
     parser.add_argument("--busybox", type=Path, required=True, help="static x86-64 BusyBox")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--grub-efi-modules", type=Path, default=Path("/usr/lib/grub/x86_64-efi"))
+    parser.add_argument("--grub-bios-modules", type=Path, default=Path("/usr/lib/grub/i386-pc"))
     args = parser.parse_args()
     source = args.root_image.resolve()
     output = args.output.resolve()
@@ -179,17 +209,18 @@ def main():
         run("grub-script-check", grub / "grub.cfg")
         loader = stage / "EFI" / "BOOT" / "BOOTX64.EFI"
         grub_loader(work, "search --no-floppy --file --set=root /MAYOS_LINUX64_INSTALLER\n"
-                    "configfile /boot/grub/grub.cfg\n", loader)
-        grub_loader(work, "search --no-floppy --file --set=root /mayos-linux/grub.cfg\n"
-                    "configfile /mayos-linux/grub.cfg\n", stage / "disk-efi/BOOT/BOOTX64.EFI")
+                    "configfile /boot/grub/grub.cfg\n", loader, args.grub_efi_modules)
+        disk_config = ("search --no-floppy --file --set=root /mayos-linux/grub.cfg\n"
+                       "configfile /mayos-linux/grub.cfg\n")
+        grub_loader(work, disk_config, stage / "disk-efi/BOOT/BOOTX64.EFI", args.grub_efi_modules)
+        bios_loader(work, args.grub_bios_modules, disk_config, stage)
         fat = grub / "efi.img"
         run("mformat", "-C", "-T", "32768", "-i", fat, "::")
         run("mmd", "-i", fat, "::/EFI", "::/EFI/BOOT")
         run("mcopy", "-i", fat, loader, "::/EFI/BOOT/BOOTX64.EFI")
         candidate = work / "installer.iso"
-        run("xorriso", "-as", "mkisofs", "-R", "-V", "MAYOS_LINUX64_INSTALLER",
-            "-e", "boot/grub/efi.img", "-no-emul-boot", "-efi-boot-part", "--efi-boot-image",
-            "--protective-msdos-label", "-o", candidate, stage)
+        run("grub-mkrescue", "-d", args.grub_bios_modules, "-o", candidate, stage,
+            "--efi-boot", "boot/grub/efi.img", "-efi-boot-part", "--efi-boot-image")
         candidate.rename(output)
     output.with_suffix(".iso.sha256").write_text(f"{sha256(output)}  {output.name}\n")
     print(output, flush=True)

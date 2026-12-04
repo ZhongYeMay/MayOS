@@ -66,7 +66,13 @@ static int desktop_style = DESKTOP_BING, pointer_size = 0, show_brand = 1, high_
 static char wallpaper_date[9];
 static u32 daily_wallpaper[W * H];
 #ifdef MAYOS_LINUX
-static int low_memory_mode(void) { return memory_mb <= 256; }
+static int low_memory_mode(void) {
+#ifdef MAYOS_INSTALLED_X11
+    return 0;  /* The installed session retains wallpaper and animations. */
+#else
+    return memory_mb <= 256;
+#endif
+}
 #endif
 _Static_assert(W == MAY_WALLPAPER_WIDTH && H == MAY_WALLPAPER_HEIGHT, "wallpaper dimensions");
 static char profile_name[21] = "may";

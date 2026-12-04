@@ -392,6 +392,14 @@ def install_media(args):
                 front = image.read(MIB)
                 image.seek(-MIB, os.SEEK_END)
                 back = image.read(MIB)
+            bios_mbr = args.media / "bios-mbr"
+            bios_core = args.media / "bios-core"
+            if bios_mbr.is_file() and bios_core.is_file():
+                mbr, core = bios_mbr.read_bytes(), bios_core.read_bytes()
+                start = 34 * SECTOR
+                if len(mbr) != 440 or not 0 < len(core) <= MIB - start or any(front[start:]):
+                    raise ValueError("invalid BIOS boot data or GPT reserved area")
+                front = mbr + front[440:start] + core + front[start + len(core):]
             disk.seek(-MIB, os.SEEK_END)
             disk.write(back)
             disk.seek(0)

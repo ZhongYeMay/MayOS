@@ -9,7 +9,16 @@ touch "$cookie"
 xauth -f "$cookie" add :0 MIT-MAGIC-COOKIE-1 "$(mcookie)"
 chgrp mayos "$cookie"
 chmod 0640 "$cookie"
-/usr/lib/xorg/Xorg :0 vt1 -keeptty -nolisten tcp -auth "$cookie" &
+set --
+while read -r label value unit; do
+    if [ "$label" = MemTotal: ]; then
+        if [ "$value" -le 147456 ] && [ -c /dev/fb0 ]; then
+            set -- -config /usr/lib/mayos/low-memory-xorg.conf
+        fi
+        break
+    fi
+done </proc/meminfo
+/usr/lib/xorg/Xorg :0 vt1 -keeptty -nolisten tcp -auth "$cookie" "$@" &
 xorg=$!
 trap 'kill "$xorg" 2>/dev/null || true' EXIT
 for attempt in $(seq 1 30); do
