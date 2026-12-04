@@ -29,7 +29,7 @@ jobs:
       - name: Prepare native codecs and X11
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core xdg-utils shared-mime-info file x11-utils desktop-file-utils
       - name: Compile viewer and run decoder regression
         run: |
           make linux-photo-viewer
@@ -78,6 +78,12 @@ jobs:
           PY
           bash -n linux/ci_photo_window.sh
           xvfb-run -a -s "-screen 0 1920x1080x24" bash linux/ci_photo_window.sh
+      - name: Verify installed image associations
+        run: |
+          desktop-file-validate linux/installed/org.mayos.Photos.desktop
+          xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_file_association.py build/linux/mayos-photos build/ci/association.png
+          bash -n linux/installed/package-root linux/installed/bootstrap-root
+          sh -n linux/installed/desktop-session
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@v4
