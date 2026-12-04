@@ -67,10 +67,14 @@ static u32 pixels[W * H];
 static u32 bg = 0x050506, panel = 0x080809, ink = 0xf5f5f6, muted = 0xa1a1a5, line = 0x303033,
            accent = 0xececef, surface_high = 0x18181b, on_accent = 0x111113, selected_fill = 0x29292d;
 static int dark = 1, accent_choice = 0;
-enum { DESKTOP_GRADIENT, DESKTOP_SOLID, DESKTOP_GRID, DESKTOP_BING, DESKTOP_STYLE_COUNT };
+enum { DESKTOP_GRADIENT, DESKTOP_SOLID, DESKTOP_GRID, DESKTOP_BING, DESKTOP_MIKU, DESKTOP_STYLE_COUNT };
 static int desktop_style = DESKTOP_BING, pointer_size = 0, show_brand = 1, high_contrast = 0;
 static char wallpaper_date[9];
 static u32 daily_wallpaper[W * H];
+#ifdef MAYOS_INSTALLED_X11
+static int miku_wallpaper_ready;
+static u32 miku_wallpaper_retry;
+#endif
 #ifdef MAYOS_LINUX
 static int low_memory_mode(void) {
 #ifdef MAYOS_INSTALLED_X11
@@ -357,6 +361,9 @@ static void preferences_load(void) {
     dark = (int)raw[1];
     accent_choice = (int)raw[2];
     desktop_style = (int)raw[3];
+#ifndef MAYOS_INSTALLED_X11
+    if (desktop_style == DESKTOP_MIKU) desktop_style = DESKTOP_GRADIENT;
+#endif
     pointer_size = (int)raw[4];
     show_brand = (int)raw[5];
     high_contrast = (int)(raw[6] & 1u);
@@ -2249,6 +2256,15 @@ static void desktop_wallpaper(void) {
         return;
     }
 #endif
+#ifdef MAYOS_INSTALLED_X11
+    if (desktop_style == DESKTOP_MIKU) {
+        if (!high_contrast && miku_wallpaper_ready)
+            memcpy(pixels, daily_wallpaper, sizeof(daily_wallpaper));
+        else
+            rect(0, 0, W, H, high_contrast ? bg : dark ? 0x23464b : MAY_MIKU_AQUA);
+        return;
+    }
+#endif
     /* Pure-black monochrome with two thin silver arcs; native framebuffer only. */
     if (!high_contrast && desktop_style == DESKTOP_BING && wallpaper_date[0]) {
         memcpy(pixels, daily_wallpaper, sizeof(daily_wallpaper));
@@ -2343,7 +2359,7 @@ static void desktop(void) {
         if (!files[i].used || files[i].parent != 2) continue;
         int x = 125 + (count % 5) * 124, y = 96 + (count / 5) * 100;
         int hover = inside(mx, my, x, y, 104, 90);
-        if ((desktop_style == DESKTOP_BING && wallpaper_date[0]) || selected == i || hover ||
+        if ((desktop_style == DESKTOP_BING && wallpaper_date[0]) || desktop_style == DESKTOP_MIKU || selected == i || hover ||
             (desktop_note_selected && !strcmp(files[i].name, "Notes.txt")))
             ui_card(x + 12, y - 3, 68, 79, 17, selected_fill);
         icon(x + 21, y, files[i].dir ? 0 : 5, 50);
@@ -2442,8 +2458,18 @@ static void personalization(int x, int y, int width) {
         text(x, y + 81, pointer_label("桌面背景", "Background"), ink);
         const char *styles[] = {pointer_label("柔和渐变", "Gradient"), pointer_label("纯色背景", "Solid"),
                                 pointer_label("网格背景", "Grid"), pointer_label("Bing 每日", "Bing daily")};
-        for (int i = 0; i < DESKTOP_STYLE_COUNT; i++)
+        for (int i = 0; i < DESKTOP_MIKU; i++)
             button(x + i * 132, y + 108, 122, styles[i], desktop_style == i);
+#ifdef MAYOS_INSTALLED_X11
+        button(x, y + 150, 122, "Miku", desktop_style == DESKTOP_MIKU);
+        if (desktop_style == DESKTOP_MIKU)
+            text(x + 132, y + 155, miku_wallpaper_ready
+                 ? pointer_label("本地 Miku 壁纸", "Local Miku wallpaper")
+                 : pointer_label("请先导入高清壁纸", "Import HD wallpaper first"), muted);
+        if (desktop_style == DESKTOP_BING)
+            text(x + 132, y + 155, wallpaper_date[0]
+                 ? wallpaper_date : pointer_label("等待 Bing 壁纸", "Waiting for Bing"), muted);
+#else
         if (desktop_style == DESKTOP_BING) {
             if (wallpaper_date[0]) {
                 int end = text(x, y + 150, pointer_label("Bing 壁纸 · ", "Bing wallpaper · "), muted);
@@ -2469,6 +2495,7 @@ static void personalization(int x, int y, int width) {
 #endif
             }
         }
+#endif
         text(x, y + 188, pointer_label("桌面版本标识", "Desktop version label"), ink);
         button(x, y + 216, 142, pointer_label("显示", "Show"), show_brand);
         button(x + 154, y + 216, 142, pointer_label("隐藏", "Hide"), !show_brand);
@@ -4913,11 +4940,21 @@ static void left_click(void) {
                 if (inside(rx, ry, 264, 86, 142, 30)) desktop_options = 0;
                 else if (inside(rx, ry, 418, 86, 142, 30)) desktop_options = 1;
                 else if (desktop_options) {
-                    for (int i = 0; i < DESKTOP_STYLE_COUNT; i++)
+                    for (int i = 0; i < DESKTOP_MIKU; i++)
                         if (inside(rx, ry, 264 + i * 132, 161, 122, 30)) {
                             desktop_style = i;
                             preferences_save();
                         }
+#ifdef MAYOS_INSTALLED_X11
+                    if (inside(rx, ry, 264, 203, 122, 30)) {
+                        desktop_style = DESKTOP_MIKU;
+                        accent_choice = 6;
+                        miku_wallpaper_ready = 0;
+                        miku_wallpaper_retry = ticks;
+                        wallpaper_date[0] = 0;
+                        preferences_save();
+                    }
+#endif
                     if (inside(rx, ry, 264, 269, 142, 30) ||
                         inside(rx, ry, 418, 269, 142, 30)) {
                         show_brand = rx < 418;
@@ -5622,6 +5659,18 @@ void kernel_main(u32 magic, u32 info) {
 #ifdef MAYOS_LINUX
             platform_wallpaper_poll(daily_wallpaper, wallpaper_date,
                                     desktop_style == DESKTOP_BING && !high_contrast && !low_memory_mode());
+#ifdef MAYOS_INSTALLED_X11
+            if (desktop_style == DESKTOP_MIKU) {
+                wallpaper_date[0] = 0;
+                if (!high_contrast && !miku_wallpaper_ready && (i32)(ticks - miku_wallpaper_retry) >= 0) {
+                    miku_wallpaper_ready = platform_miku_wallpaper_load(daily_wallpaper);
+                    miku_wallpaper_retry = ticks + 500U;
+                }
+            } else {
+                miku_wallpaper_ready = 0;
+                miku_wallpaper_retry = ticks;
+            }
+#endif
 #endif
             dirty = 1;
         }
