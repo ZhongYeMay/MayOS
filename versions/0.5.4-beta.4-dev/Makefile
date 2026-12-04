@@ -463,3 +463,11 @@ build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_i
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror linux/photo_viewer.c linux/photo_image.c \
 		$(shell pkg-config --cflags --libs x11 libpng libjpeg libwebp) -o $@
+
+# Optional X11 screenshot utility.
+.PHONY: linux-screenshot
+linux-screenshot: build/linux/mayos-screenshot
+build/linux/mayos-screenshot: linux/screenshot.c
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $< \
+		$(shell pkg-config --cflags --libs x11 libpng) -o $@
