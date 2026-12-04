@@ -18,6 +18,17 @@ if [[ $# == 5 ]]; then
 fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
+# Install optional native applications built alongside the desktop.
+app_dir=$(dirname "$desktop")
+if [[ -x "$app_dir/mayos-photos" ]]; then
+    install -D -m 0755 "$app_dir/mayos-photos" "$root/usr/bin/mayos-photos"
+    install -D -m 0644 "$source_dir/org.mayos.Photos.desktop" \
+        "$root/usr/share/applications/org.mayos.Photos.desktop"
+    install -D -m 0644 "$source_dir/mayos-mimeapps.list" "$root/etc/xdg/mayos-mimeapps.list"
+fi
+if [[ -x "$app_dir/mayos-screenshot" ]]; then
+    install -D -m 0755 "$app_dir/mayos-screenshot" "$root/usr/bin/mayos-screenshot"
+fi
 install -D -m 0755 "$source_dir/disk.py" "$root/usr/sbin/mayos-linux-update"
 install -D -m 0755 "$source_dir/memory-generator" \
     "$root/usr/lib/systemd/system-generators/mayos-memory-generator"
