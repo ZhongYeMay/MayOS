@@ -66,6 +66,10 @@ int platform_browser_open(void);
 /* 0: closed, 1: running, 2: focused. */
 int platform_browser_state(void);
 void platform_browser_window_action(int close);
+#ifdef MAYOS_INSTALLED_X11
+int platform_photos_ready(void);
+int platform_photos_open(void);
+#endif
 void platform_idle(void);
 #else
 static inline const char *platform_kernel(void) { return "MayKernel x86_64 (custom)"; }
