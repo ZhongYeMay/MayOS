@@ -10,6 +10,8 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <string.h>
+#include <time.h>
+#include <limits.h>
 
 /* One user-initiated capture. Never capture after the overlay is mapped. */
 static Display *d;
@@ -18,6 +20,7 @@ static GC gc;
 static XImage *shot;
 static int sw, sh, x0, y0, x1, y1, dragging, selected;
 static const char *output;
+static char default_output[PATH_MAX];
 static char status[160] = "Drag to select an area. F: full screen | Enter: save | Esc: cancel";
 static unsigned long color(unsigned r, unsigned g, unsigned b) {
     unsigned long masks[] = {shot->red_mask, shot->green_mask, shot->blue_mask};
@@ -54,9 +57,12 @@ static void draw(void) {
         XSetForeground(d,gc,color(245,245,246)); XDrawString(d,win,gc,xx+5,yy,size,(int)strlen(size));
     }
     int bar=sw>720?720:sw-16, bx=(sw-bar)/2;
-    XSetForeground(d,gc,color(16,16,19)); XFillRectangle(d,win,gc,bx,8,(unsigned)bar,52);
+    XSetForeground(d,gc,color(16,16,19)); XFillRectangle(d,win,gc,bx,8,(unsigned)bar,72);
     XSetForeground(d,gc,color(136,206,209)); XDrawString(d,win,gc,bx+12,26,"MayOS Screenshot",16);
     XSetForeground(d,gc,color(245,245,246)); XDrawString(d,win,gc,bx+12,46,status,(int)strlen(status));
+    const char *name=strrchr(output,'/'); name=name?name+1:output;
+    char save_hint[120];snprintf(save_hint,sizeof(save_hint),"%s%.82s",output==default_output?"Save to home: ":"Save: ",name);
+    XDrawString(d,win,gc,bx+12,65,save_hint,(int)strlen(save_hint));
     XFlush(d);
 }
 /* Exclusive creation: never replace an existing file or follow a symlink. */
@@ -82,9 +88,21 @@ static int save_png(int x,int y,int w,int h) {
     if(!ok){unlink(output);snprintf(status,sizeof(status),"PNG write failed; Esc to cancel");return 0;}
     printf("Saved %dx%d PNG: %s\n",w,h,output);return 1;
 }
+static int choose_default_output(void) {
+    const char *home=getenv("HOME");
+    if(!home || home[0]!='/') return 0;
+    time_t now=time(NULL); struct tm local;
+    char stamp[32];
+    if(!localtime_r(&now,&local) || !strftime(stamp,sizeof(stamp),"%Y%m%d-%H%M%S",&local)) return 0;
+    int n=snprintf(default_output,sizeof(default_output),"%s/MayOS-Screenshot-%s-%ld.png",home,stamp,(long)getpid());
+    if(n<0 || (size_t)n>=sizeof(default_output)) return 0;
+    output=default_output;
+    return 1;
+}
 int main(int argc,char **argv) {
-    if(argc!=2 || !*argv[1]){fprintf(stderr,"Usage: %s OUTPUT.png\n",argv[0]);return 2;}
-    output=argv[1];
+    if(argc>2 || (argc==2 && !*argv[1])){fprintf(stderr,"Usage: %s [OUTPUT.png]\n",argv[0]);return 2;}
+    if(argc==2) output=argv[1];
+    else if(!choose_default_output()){fputs("Cannot determine screenshot save path\n",stderr);return 2;}
     d=XOpenDisplay(NULL);if(!d){fputs("Cannot open X11 display\n",stderr);return 1;}
     int screen=DefaultScreen(d);Window root=RootWindow(d,screen);
     sw=DisplayWidth(d,screen);sh=DisplayHeight(d,screen);
