@@ -1,32 +1,32 @@
 {
-  "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso",
-  "bytes": 226754560,
-  "sha256": "46d21f60d049c688610b030fc4e0a95084f6a844e2f1c28f253b734004f673d4",
+  "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso",
+  "bytes": 249102336,
+  "sha256": "acc6cc1543801d09c3ad566e3494821a73cae12b14b87009fd3f71a0e5e14b76",
   "parts": [
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part01",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso.part01",
       "bytes": 50331648,
-      "sha256": "c19768d9b9688bb88e655a6dd77cc6ec5b7c4989020026a742fee50f64afbe36"
+      "sha256": "cab43da3a124dcc7e33c44fa125b079748d0c432059267babdfe15f5401a856c"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part02",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso.part02",
       "bytes": 50331648,
-      "sha256": "d2bc76397d79d11446df751bd0189c696fb390fa868508983a171760b0c67c23"
+      "sha256": "c1217a5092a1298fafbc0ac99558c43a84d039089018f37fa8fd4f4383e2ef13"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part03",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso.part03",
       "bytes": 50331648,
-      "sha256": "d6ef864668a365d7099da5e0698961b46cb2f7a2116440492f990dd8f828cbed"
+      "sha256": "60ada84377851b292a36123e029b24657fa1e4bdf7dce46c5f76de366d95fb3e"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part04",
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso.part04",
       "bytes": 50331648,
-      "sha256": "0e4f6b83cd93d9a744535d28cff4d6b915a6f31bf76907207abfd30740d00658"
+      "sha256": "0670b3577aaeb72d0001664bbdba69ac9023bbf1c403d991da9929191fd7e973"
     },
     {
-      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.3.iso.part05",
-      "bytes": 25427968,
-      "sha256": "4af327558943f6c6ae8628bceb5364cc6b2b92aa1b7021273cd78441479f85bf"
+      "name": "MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso.part05",
+      "bytes": 47775744,
+      "sha256": "35a4df7b9f19181514473eccd01cc27c429b4394d2eb258a49e78525a87510e0"
     }
   ]
 }
