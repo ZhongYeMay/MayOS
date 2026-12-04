@@ -103,3 +103,16 @@ python3 scripts/linux_low_memory_iso.py --kernel build/linux-installed/bzImage \
 ```
 
 构建需要静态 C 运行库、现有 Linux64 构建依赖，以及 `grub-pc-bin`、`grub-common` 和 `xorriso`。测试虚拟机使用 BIOS 固件。
+
+## 照片查看器（开发分支，可选组件）
+
+此阶段不修改默认硬盘镜像的软件包清单。在 Debian 构建环境准备 `libx11-dev`、`libpng-dev`、`libjpeg62-turbo-dev`、`libwebp-dev` 与 pkg-config 后，在版本源码目录执行：
+
+```sh
+make linux-photo-viewer
+./build/linux/mayos-photos /path/to/image.png
+```
+
+在隔离的硬盘版测试环境中，可将与该桌面构建配套的二进制安装到 `/usr/bin/mayos-photos`，并确保已安装相应的运行时库。启动台只在普通用户且该程序可执行时显示「照片」。首次点击启动空白窗口，再次点击尝试恢复已存在的 X11 窗口。当前入口尚待完整硬盘版验收；不代表已集成到公开 ISO。文件管理器真实路径映射、打开方式、Dock 和最终图标仍待完成。
+
+查看器支持 JPG、PNG、静态 WebP、路径输入、同目录浏览、缩放与旋转。当前单文件输入和解码后的 RGBA 缓冲分别限制为 16 MiB；损坏图片保留之前成功加载的图像。目录浏览遇到无法解码的文件时会保留原图并提示错误。
