@@ -15,6 +15,7 @@ static Window x_firefox, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
+static pid_t photos_child;
 
 static int keycode(unsigned int code, int value);
 
@@ -182,6 +183,8 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
     for (unsigned i = 0; i < sizeof(firefox_children) / sizeof(firefox_children[0]); i++)
         if (firefox_children[i] && waitpid(firefox_children[i], NULL, WNOHANG) == firefox_children[i])
             firefox_children[i] = 0;
+    if (photos_child && waitpid(photos_child, NULL, WNOHANG) == photos_child)
+        photos_child = 0;
     static time_t last_check;
     time_t now = time(NULL);
     if (now != last_check) {
@@ -251,6 +254,51 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
         }
     }
     return 0;
+}
+
+/* Only expose Photos when its optional executable has been installed. */
+int platform_photos_ready(void) {
+    return geteuid() != 0 && access("/usr/bin/mayos-photos", X_OK) == 0;
+}
+
+int platform_photos_open(void) {
+    if (!platform_photos_ready()) return 0;
+    unsigned long count;
+    Window *clients = x11_windows(x_clients, &count);
+    Window found = None;
+    while (count > 0) {
+        Window window = clients[--count];
+        XClassHint hint;
+        if (!XGetClassHint(x_display, window, &hint)) continue;
+        int match = hint.res_class && !strcasecmp(hint.res_class, "MayOSPhotos");
+        if (hint.res_name) XFree(hint.res_name);
+        if (hint.res_class) XFree(hint.res_class);
+        if (match) { found = window; break; }
+    }
+    if (clients) XFree(clients);
+    if (found) {
+        XEvent event = {0};
+        event.xclient.type = ClientMessage;
+        event.xclient.window = found;
+        event.xclient.message_type = x_active;
+        event.xclient.format = 32;
+        event.xclient.data.l[0] = 2;
+        event.xclient.data.l[1] = CurrentTime;
+        event.xclient.data.l[2] = x_focused;
+        XSendEvent(x_display, DefaultRootWindow(x_display), False,
+                   SubstructureRedirectMask | SubstructureNotifyMask, &event);
+        XFlush(x_display);
+        return 1;
+    }
+    if (photos_child) return 1;
+    pid_t pid = fork();
+    if (pid < 0) return 0;
+    if (!pid) {
+        execl("/usr/bin/mayos-photos", "mayos-photos", (char *)NULL);
+        _exit(127);
+    }
+    photos_child = pid;
+    return 1;
 }
 
 int platform_browser_ready(void) {
