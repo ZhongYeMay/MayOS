@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Photos
+Name[zh_CN]=照片
+Comment=View local images
+Exec=mayos-photos %f
+TryExec=mayos-photos
+Icon=image-x-generic
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/jpeg;image/png;image/webp;
+StartupWMClass=MayOSPhotos
