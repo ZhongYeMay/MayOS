@@ -471,3 +471,7 @@ build/linux/mayos-screenshot: linux/screenshot.c
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $< \
 		$(shell pkg-config --cflags --libs x11 libpng) -o $@
+
+# Build optional installed Linux64 apps alongside the desktop before packaging.
+.PHONY: linux-installed-apps
+linux-installed-apps: linux-photo-viewer linux-screenshot
