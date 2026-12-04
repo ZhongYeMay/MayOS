@@ -12,7 +12,7 @@
 #include <sys/stat.h>
 
 #define PATH_CAP 4096
-#define TOOLBAR 48
+#define TOOLBAR 94
 #define FOOTER 30
 static Display *d;
 static Window win;
@@ -45,6 +45,7 @@ static void label(int x,int y,const char *s,unsigned long color) {
     if(fonts) Xutf8DrawString(d,win,fonts,gc,x,y,s,(int)strlen(s));
     else XDrawString(d,win,gc,x,y,s,(int)strlen(s));
 }
+#include "photo_chrome.h"
 static void title(void) {
     char s[160]; snprintf(s,sizeof(s),"MayOS Photos | %u x %u | %d%% | %d deg",photo.width,photo.height,zoom,rotation*90);
     XStoreName(d,win,s);
@@ -88,7 +89,7 @@ static void browse(int direction) {
 }
 static void draw_photo(void) {
     if(!photo.rgba)return;
-    int aw=width, ah=height-TOOLBAR-FOOTER;
+    int aw=width-26, ah=height-TOOLBAR-FOOTER-12;
     if(aw>1600)aw=1600;
     if(ah>1000)ah=1000;
     if(aw<1||ah<1)return;
@@ -112,11 +113,14 @@ static void draw_photo(void) {
     XDestroyImage(image);
 }
 static void draw(void) {
-    fill(0,0,width,height,bg); fill(0,0,width,TOOLBAR,panel); fill(0,height-FOOTER,width,FOOTER,panel);
+    chrome_draw();
+    rounded(12,TOOLBAR,width-24,height-TOOLBAR-FOOTER,12,bg);
     const char *buttons[]={"Open","Prev","Next","-","+","Fit","Rotate"};
-    for(int i=0;i<7;i++){fill(10+i*65,9,60,30,button);label(17+i*65,29,buttons[i],fg);}
+    for(int i=0;i<7;i++){rounded(24+i*65,56,60,30,9,button);label(31+i*65,76,buttons[i],fg);}
+    char detail[64];snprintf(detail,sizeof(detail),"%d%%  |  %d deg",zoom,rotation*90);
+    if(width>620)label(width-130,76,detail,muted);
     if(!photo.rgba)label(24,110,"Open an image with Ctrl+O or pass a local path.",muted);else draw_photo();
-    label(12,height-10,status,muted);
+    label(24,height-10,status,muted);
     if(editing){fill(12,TOOLBAR+12,width-24,64,panel);label(22,TOOLBAR+32,"Local path (Enter: open, Esc: cancel)",fg);label(22,TOOLBAR+57,entry,fg);}
     XFlush(d);
 }
@@ -131,24 +135,28 @@ int main(int argc,char **argv){
     d=XOpenDisplay(NULL);if(!d){fputs("Cannot open X11 display\n",stderr);return 1;}
     int screen=DefaultScreen(d);visual=DefaultVisual(d,screen);depth=DefaultDepth(d,screen);
     if(visual->class!=TrueColor){XCloseDisplay(d);return 1;}
-    bg=rgb(22,24,28);panel=rgb(35,38,43);button=rgb(57,61,67);fg=rgb(242,244,247);muted=rgb(183,189,198);
+    bg=from_hex(MAY_DARK_BACKGROUND);panel=from_hex(MAY_DARK_PANEL);button=from_hex(MAY_DARK_SURFACE);fg=from_hex(MAY_DARK_INK);muted=from_hex(MAY_DARK_MUTED);
     win=XCreateSimpleWindow(d,RootWindow(d,screen),20,20,(unsigned)width,(unsigned)height,0,0,bg);
     XClassHint class_hint = {.res_name = "mayos-photos", .res_class = "MayOSPhotos"};
     XSetClassHint(d,win,&class_hint);
+    chrome_init();
     gc=XCreateGC(d,win,0,NULL);char **missing=NULL,*def=NULL;int count=0;
     fonts=XCreateFontSet(d,"-*-*-medium-r-normal--14-*-*-*-*-*-*-*",&missing,&count,&def);if(missing)XFreeStringList(missing);
     im=XOpenIM(d,NULL,NULL,NULL);if(im)ic=XCreateIC(im,XNInputStyle,XIMPreeditNothing|XIMStatusNothing,XNClientWindow,win,XNFocusWindow,win,NULL);
     wm_delete=XInternAtom(d,"WM_DELETE_WINDOW",False);XSetWMProtocols(d,win,&wm_delete,1);
-    XSizeHints hints={0};hints.flags=PMinSize;hints.min_width=480;hints.min_height=200;XSetWMNormalHints(d,win,&hints);
-    XSelectInput(d,win,ExposureMask|StructureNotifyMask|KeyPressMask|ButtonPressMask|FocusChangeMask);XMapWindow(d,win);
+    XSizeHints hints={0};hints.flags=PMinSize;hints.min_width=500;hints.min_height=240;XSetWMNormalHints(d,win,&hints);
+    XSelectInput(d,win,ExposureMask|StructureNotifyMask|KeyPressMask|ButtonPressMask|FocusChangeMask|PointerMotionMask|LeaveWindowMask|PropertyChangeMask);XMapWindow(d,win);
     if(argc==2)load(argv[1]);
     title();
     while(running){XEvent ev;XNextEvent(d,&ev);if(XFilterEvent(&ev,win))continue;
         if(ev.type==Expose&&ev.xexpose.count==0)draw();
-        else if(ev.type==ConfigureNotify){width=ev.xconfigure.width;height=ev.xconfigure.height;draw();}
-        else if(ev.type==FocusIn&&ic)XSetICFocus(ic);else if(ev.type==FocusOut&&ic)XUnsetICFocus(ic);
+        else if(ev.type==ConfigureNotify){width=ev.xconfigure.width;height=ev.xconfigure.height;chrome_shape();draw();}
+        else if(ev.type==PropertyNotify&&ev.xproperty.atom==chrome_state){chrome_update_state();draw();}
+        else if(ev.type==MotionNotify){int h=chrome_hit(ev.xmotion.x,ev.xmotion.y);if(h!=chrome_hover){chrome_hover=h;draw();}}
+        else if(ev.type==LeaveNotify&&chrome_hover!=-1){chrome_hover=-1;draw();}
+        else if(ev.type==FocusIn){chrome_focused=1;if(ic)XSetICFocus(ic);draw();}else if(ev.type==FocusOut){chrome_focused=0;if(ic)XUnsetICFocus(ic);draw();}
         else if(ev.type==ClientMessage&&(Atom)ev.xclient.data.l[0]==wm_delete)running=0;
-        else if(ev.type==ButtonPress){int x=ev.xbutton.x,y=ev.xbutton.y;if(y>=9&&y<39&&x>=10&&x<465)action((x-10)/65);else if(ev.xbutton.button==4)action(4);else if(ev.xbutton.button==5)action(3);}
+        else if(ev.type==ButtonPress){int x=ev.xbutton.x,y=ev.xbutton.y;if(chrome_click(&ev.xbutton))continue;if(ev.xbutton.button==Button1&&y>=56&&y<86&&x>=24&&x<479&&(x-24)%65<60)action((x-24)/65);else if(ev.xbutton.button==4)action(4);else if(ev.xbutton.button==5)action(3);}
         else if(ev.type==KeyPress){KeySym key=NoSymbol;char buf[128];int n;Status s=0;
             if(ic){n=Xutf8LookupString(ic,&ev.xkey,buf,sizeof(buf),&key,&s);if(s==XBufferOverflow)n=0;}else n=XLookupString(&ev.xkey,buf,sizeof(buf),&key,NULL);
             if(editing){size_t len=strlen(entry);if(key==XK_Escape)editing=0;else if(key==XK_Return){editing=0;load(entry);}else if(key==XK_BackSpace&&len){do{--len;}while(len&&((unsigned char)entry[len]&0xc0)==0x80);entry[len]=0;}
