@@ -12,4 +12,10 @@
 #define MAY_DARK_ACTION 0xececef
 #define MAY_DARK_ON_ACTION 0x151519
 
+/* Miku / Aqua Splash: sampled from the supplied reference swatch. */
+#define MAY_MIKU_AQUA 0x88ced1
+#define MAY_MIKU_LIGHT_ACCENT 0x28676c
+#define MAY_MIKU_DARK_SELECTION 0x23464b
+#define MAY_MIKU_LIGHT_SELECTION 0xd2eff0
+
 #endif
