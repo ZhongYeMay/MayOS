@@ -21,6 +21,7 @@ typedef unsigned long uptr;
 #define MAYOS_KEY_UNDO 0x110
 #define MAYOS_KEY_SELECT_ALL 0x111
 #define MAYOS_KEY_REDO 0x112
+#define MAYOS_KEY_SCREENSHOT 0x113
 int platform_display_cycle(int direction);
 int platform_display_finish(int keep);
 int platform_display_has_modes(void);
@@ -69,6 +70,8 @@ void platform_browser_window_action(int close);
 #ifdef MAYOS_INSTALLED_X11
 int platform_photos_ready(void);
 int platform_photos_open(void);
+int platform_screenshot_ready(void);
+int platform_screenshot_open(void);
 int platform_miku_wallpaper_load(u32 *pixels);
 #endif
 void platform_idle(void);
