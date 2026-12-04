@@ -1,0 +1,4 @@
+[Default Applications]
+image/jpeg=org.mayos.Photos.desktop;
+image/png=org.mayos.Photos.desktop;
+image/webp=org.mayos.Photos.desktop;
