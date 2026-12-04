@@ -3821,7 +3821,7 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_COUNT };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3846,6 +3846,7 @@ static int apps_list(AppEntry *result) {
 #endif
 #ifdef MAYOS_INSTALLED_X11
         {APP_CALCULATOR, CALCULATOR_ICON, window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
+        {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_DOCUMENT, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"}
     };
@@ -3855,6 +3856,9 @@ static int apps_list(AppEntry *result) {
 #ifdef MAYOS_LINUX
         if (entry.id == APP_FIREFOX && !platform_browser_ready()) continue;
         if (entry.id == APP_EXPLORER && platform_browser_ready()) continue;
+#endif
+#ifdef MAYOS_INSTALLED_X11
+        if (entry.id == APP_PHOTOS && !platform_photos_ready()) continue;
 #endif
         if (contains(entry.keywords, search) || contains(entry.name, search)) result[count++] = entry;
     }
@@ -3919,6 +3923,11 @@ static void launch_app(enum AppId id) {
         raise_window(CALCULATOR_WINDOW);
 #endif
         break;
+    case APP_PHOTOS:
+#ifdef MAYOS_INSTALLED_X11
+        if (!platform_photos_open()) notify(pointer_label("照片启动失败", "Could not launch Photos"));
+#endif
+        break;
     case APP_TRASH:
         folder = 3;
         file_scroll = 0;
@@ -3952,7 +3961,9 @@ static void launch_app(enum AppId id) {
 #define LAUNCHER_TILE_WIDTH 194
 #endif
 #define LAUNCHER_TILE_HEIGHT 94
-static int launcher_tile_x(int index) { return LAUNCHER_X + 25 + index % LAUNCHER_COLUMNS * 203; }
+static int launcher_tile_x(int index) {
+    return LAUNCHER_X + 25 + index % LAUNCHER_COLUMNS * ((LAUNCHER_WIDTH - 50) / LAUNCHER_COLUMNS);
+}
 static int launcher_tile_y(int index) { return LAUNCHER_Y + 128 + index / LAUNCHER_COLUMNS * 106; }
 static void start_draw(void) {
     int x = LAUNCHER_X, y = LAUNCHER_Y;
