@@ -131,3 +131,15 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 ```
 
 导入要求原图为 16:9、至少 1920×1080，支持 JPEG、PNG、静态 WebP。原始文件保留在用户持久化配置目录，桌面复用既有 1280×720 逻辑缓冲；尚未实现原生 1080p/4K 壁纸渲染。切换至其他背景后重新选 Miku 可刷新导入图。缺失或无效缓存使用纯色回退，Bing 下载不覆盖该本地壁纸。
+
+## 截图工具（开发版）
+
+在版本源码目录安装 libx11-dev、libpng-dev 和 pkg-config，执行 `make linux-screenshot`。
+独立程序可使用 `build/linux/mayos-screenshot [OUTPUT.png]`；无参数时在用户主目录生成
+`MayOS-Screenshot-日期-时间-进程号.png`。按 F 选择全屏，拖动选择区域，Enter 保存，Esc 取消。
+保存使用独占创建和 0600 权限，拒绝覆盖及符号链接目标。
+
+在隔离硬盘版测试机中，将该构建的程序安装到 `/usr/bin/mayos-screenshot`（可执行、普通用户运行）。
+新桌面启动台会在可执行文件存在时显示截图应用；桌面获得焦点时 Print 键可启动截图。
+启动台关闭并重绘后才启动捕获。此阶段不修改默认硬盘镜像包清单，不注册全局快捷键。
+剪贴板、图形化路径选择及应用图标最终资源仍待集成。
