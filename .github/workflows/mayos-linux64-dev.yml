@@ -1,0 +1,124 @@
+name: MayOS Linux64 development CI
+
+on:
+  push:
+    branches:
+      - feat/linux64-photo-viewer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mayos-linux64-dev-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  photos:
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare native codecs and X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core
+      - name: Compile viewer and run decoder regression
+        run: |
+          make linux-photo-viewer
+          python3 linux/test_photo.py
+      - name: Actual X11 window smoke test and screenshots
+        run: |
+          mkdir -p build/ci
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          p = Path("build/ci/fixtures")
+          p.mkdir(exist_ok=True)
+          for name, color in [("01 中文.png", (48, 90, 130)), ("02.jpg", (90, 140, 60)), ("03.webp", (150, 80, 100))]:
+              im = Image.new("RGB", (640, 420), color)
+              draw = ImageDraw.Draw(im)
+              draw.rectangle((36,36,604,384), outline="white", width=4)
+              draw.text((60,60), "MayOS CI - " + name[:2], fill="white")
+              im.save(p / name)
+          PY
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash -euo pipefail <<'SH'
+          ./build/linux/mayos-photos "$PWD/build/ci/fixtures/01 中文.png" >build/ci/photos.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          win=$(timeout 20s xdotool search --sync --onlyvisible --class MayOSPhotos | head -n 1)
+          xdotool windowfocus --sync "$win"
+          xdotool windowsize "$win" 1440 900
+          xdotool windowmove "$win" 240 90
+          check_title() {
+            for i in {1..30}; do
+              if xdotool getwindowname "$win" | grep -Fq -- "$1"; then return 0; fi
+              sleep 0.2
+            done
+            xdotool getwindowname "$win" >&2
+            return 1
+          }
+          check_title '640 x 420 | 100% | 0 deg'
+          ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-open.png
+          xdotool key --window "$win" equal
+          check_title '125% | 0 deg'
+          xdotool key --window "$win" r
+          check_title '125% | 90 deg'
+          ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci/photos-rotate.png
+          xdotool key --window "$win" Right
+          check_title '100% | 0 deg'
+          kill -0 "$pid"
+          xdotool key --window "$win" Escape
+          for i in {1..30}; do
+            if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit 0; fi
+            sleep 0.2
+          done
+          exit 1
+          SH
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: photos-x11-${{ github.sha }}
+          path: |
+            versions/0.5.4-beta.4-dev/build/ci/*.png
+            versions/0.5.4-beta.4-dev/build/ci/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  desktop-build:
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Linux64 toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev
+          rustc --version
+          cargo --version
+      - name: Compile installed desktop and shared MayKernel GUI
+        run: |
+          make linux-installed-desktop
+          make build/gui.o
+      - name: Run existing host regressions and verify tracked tree
+        run: |
+          make test-memory-map test-installer-geometry
+          git diff --check
+          git diff --exit-code
+          git diff --cached --exit-code
+          git status --short --branch
