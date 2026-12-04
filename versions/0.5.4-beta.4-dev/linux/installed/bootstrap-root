@@ -5,7 +5,7 @@ if [[ $EUID != 0 || $# != 1 ]]; then
     echo 'Usage (isolated Debian build VM): bootstrap-root NEW_ROOT' >&2
     exit 2
 fi
-packages=systemd-sysv,udev,kmod,dbus
+packages=systemd-sysv,udev,kmod,dbus,busybox-static
 case "${MAYOS_KERNEL:-debian}" in
     debian) packages+=,linux-image-amd64,initramfs-tools ;;
     mayos) ;;

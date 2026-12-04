@@ -1,11 +1,14 @@
 [Unit]
-Description=Initialize wired interfaces for the MayOS text console
+Description=Obtain an Ethernet lease for the MayOS text console
 DefaultDependencies=no
-Wants=systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket
-After=systemd-udevd.service mayos-console-home.service
-Before=systemd-networkd.service shutdown.target
 Conflicts=shutdown.target
+Before=shutdown.target
 
 [Service]
-Type=oneshot
-ExecStart=/usr/bin/udevadm trigger --subsystem-match=net --action=add
+Environment=PATH=/usr/lib/mayos/console-bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=MAYOS_DHCP_SCRIPT=/usr/lib/mayos/dhcp-hook
+Environment=MAYOS_RESOLV_CONF=/run/systemd/resolve/stub-resolv.conf
+RuntimeDirectory=systemd/resolve
+ExecStart=/usr/lib/mayos/network-start
+Restart=on-failure
+RestartSec=5

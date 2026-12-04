@@ -25,8 +25,6 @@ while read -r label value unit; do
                 mkdir -p "$2/$unit.d"
                 ln -sf /usr/lib/mayos/console-dependencies.conf "$2/$unit.d/20-mayos-console.conf"
             done
-            mkdir -p "$2/systemd-udevd.service.d"
-            ln -sf /usr/lib/mayos/console-udev.conf "$2/systemd-udevd.service.d/20-mayos-console.conf"
             ln -sf /dev/null "$2/mayos-desktop.service"
         fi
         break
