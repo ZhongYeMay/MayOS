@@ -147,7 +147,15 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 
 构建硬盘版前执行 `make linux-installed-desktop linux-installed-apps`，将照片查看器、截图工具构建在桌面二进制所在目录。package-root 检测到可执行程序时将其安装到 /usr/bin；照片查看器同时注册 org.mayos.Photos.desktop 和 MayOS 会话专用的 /etc/xdg/mayos-mimeapps.list。通过 xdg-open 打开实际 Linux 本地 JPEG（.jpg/.jpeg）、PNG、WebP 文件时默认启动照片查看器。用户自己的 mimeapps.list 可覆盖该默认值，不改变其他 MIME 类型的关联。
 
-当前内置 Files 使用 MayFS 虚拟文件系统，尚未接入真实 Linux 目录和双击分派。不要将 MayFS 虚拟名称直接作为主机绝对路径。当前分支的功能已通过 X11 测试。发布硬盘 ISO 前仍需完成 QEMU 整机验收。
+安装版的「文件」从 Dock 或启动台进入 Linux 目录。双击通过 XDG 文件关联打开；也可用工具栏或右键菜单直接交给照片或压缩包管理器。桌面 Notes 和 MayFS 工作区数据仍由现有的工作区工具访问。
+
+## 本地文件管理器
+
+在构建机安装 `libxft-dev` 后执行 `make linux-files`。硬盘版构建使用
+`make linux-installed-desktop linux-installed-apps`，打包脚本会安装构建好的文件管理器。
+支持地址栏、目录搜索、查看隐藏文件、新建文件夹、重命名、复制、同文件系统内移动和移入回收站。
+通过 Ctrl+L 编辑地址，Ctrl+F 搜索，Ctrl+C/X/V 操作文件。回收站由 Linux 的 GIO 处理。
+跨盘移动可先复制，并在核对后将原文件移入回收站。公开硬盘镜像需另行构建并实测。
 
 ## 压缩包管理器
 

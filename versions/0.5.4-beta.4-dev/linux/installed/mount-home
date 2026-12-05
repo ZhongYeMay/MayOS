@@ -27,6 +27,11 @@ fi
 runuser -u mayos -- sh -eu -c '
     umask 077
     mkdir -p "$HOME/.mayos-desktop"
+    for place in Desktop Documents Downloads Pictures; do
+        if [ ! -e "$HOME/$place" ] && [ ! -L "$HOME/$place" ]; then
+            mkdir -- "$HOME/$place" || :
+        fi
+    done
     profile=$HOME/.mayos-desktop/.mayos-profile-enabled
     if [ ! -e "$profile" ] && [ ! -L "$profile" ]; then
         set -C

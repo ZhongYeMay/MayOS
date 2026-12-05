@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 evidence=$(realpath "$1")
+await_path() {
+    for _ in $(seq 1 50); do
+        if test -e "$1"; then return; fi
+        sleep .1
+    done
+    printf 'Expected path was not created: %s\n' "$1" >&2
+    return 1
+}
 work=$(mktemp -d)
 trap 'jobs -pr | xargs -r kill 2>/dev/null || true; rm -r -- "$work"' EXIT
 export HOME="$work"
@@ -63,6 +71,7 @@ xdotool windowactivate --sync "$files"
 xdotool key ctrl+n
 xdotool type --clearmodifiers 'Work'
 xdotool key Return
+await_path "$work/Downloads/Work"
 test -d "$work/Downloads/Work"
 xdotool key ctrl+f
 xdotool type --clearmodifiers 'Alpha.txt'
@@ -77,12 +86,12 @@ cmp "$work/Downloads/Alpha.txt" "$work/Downloads/Work/Alpha.txt"
 xdotool key Down F2 ctrl+a
 xdotool type --clearmodifiers 'Renamed.txt'
 xdotool key Return
-test -f "$work/Downloads/Work/Renamed.txt"
+await_path "$work/Downloads/Work/Renamed.txt"
 xdotool key BackSpace ctrl+f
 xdotool type --clearmodifiers 'Bravo'
 xdotool key Return Down ctrl+x Escape ctrl+l ctrl+a
 xdotool type --clearmodifiers "$work/Downloads/Work"
 xdotool key Return ctrl+v
-test -f "$work/Downloads/Work/Bravo.txt"
+await_path "$work/Downloads/Work/Bravo.txt"
 test ! -e "$work/Downloads/Bravo.txt"
 printf 'PASS MayOS Files real folders, search, image and archive handlers, mkdir, copy, rename and move\n'
