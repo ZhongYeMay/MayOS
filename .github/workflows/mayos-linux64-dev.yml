@@ -248,15 +248,14 @@ jobs:
           xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/ci_local_files.sh build/ci-files
           bash -n linux/installed/package-root
           git diff --check
-      - name: Verify PDF Reader and Clock workflows and launcher entries
+      - name: Verify PDF Reader, Clock and Paint workflows and launcher entries
         run: |
-          sudo apt-get install -y --no-install-recommends python3-tk poppler-utils desktop-file-utils
-          desktop-file-validate linux/installed/org.mayos.{PDF,Clock}.desktop
+          sudo apt-get install -y --no-install-recommends python3-tk python3-pil.imagetk poppler-utils desktop-file-utils
+          desktop-file-validate linux/installed/org.mayos.{PDF,Clock,Paint}.desktop
           sudo install -d /usr/lib/mayos/apps
-          sudo install -m 0755 linux/apps/mayos_{pdf,clock}.py /usr/lib/mayos/apps/
+          sudo install -m 0755 linux/apps/mayos_{pdf,clock,paint}.py /usr/lib/mayos/apps/
           sudo install -m 0644 linux/apps/mayos_ui.py /usr/lib/mayos/apps/
           xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash -euo pipefail -c '
-            python3 -B linux/apps/test_system_apps.py build/ci-files
             openbox --sm-disable > build/ci-files/system-apps-openbox.log 2>&1 &
             wm=$!
             build/linux/mayos-desktop-installed > build/ci-files/system-apps-desktop.log 2>&1 &
@@ -278,6 +277,18 @@ jobs:
             xdotool type --clearmodifiers clock
             xdotool key Return
             timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Clock$"
+            xdotool windowactivate --sync "$desk" mousemove --window "$desk" 345 712 click 1
+            sleep .2
+            xdotool type --clearmodifiers paint
+            xdotool key Return
+            paint=$(timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Paint$")
+            xdotool windowclose "$paint"
+            mayos-screenshot "$PWD/build/ci-files/paint-source.png" &
+            screenshot=$!
+            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Screenshot"
+            xdotool key f Return
+            wait "$screenshot"
+            python3 -B linux/apps/test_system_apps.py build/ci-files build/ci-files/paint-source.png
           '
       - uses: actions/upload-artifact@v4
         if: always()

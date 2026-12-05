@@ -82,8 +82,9 @@ int platform_archive_state(void);
 void platform_archive_window_action(int close);
 int platform_screenshot_ready(void);
 int platform_screenshot_open(void);
-int platform_system_app_open(int is_clock);
-int platform_system_app_ready(int is_clock);
+enum PlatformSystemApp { SYSTEM_APP_PDF, SYSTEM_APP_CLOCK, SYSTEM_APP_PAINT, SYSTEM_APP_COUNT };
+int platform_system_app_open(enum PlatformSystemApp app);
+int platform_system_app_ready(enum PlatformSystemApp app);
 int platform_miku_wallpaper_load(u32 *pixels);
 #endif
 void platform_idle(void);

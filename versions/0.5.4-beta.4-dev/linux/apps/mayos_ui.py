@@ -11,10 +11,10 @@ ACCENT = "#a7d7dc"
 BORDER = "#373c47"
 
 
-def setup(title, size, minimum):
+def setup(title, size, minimum, *, icon_name=None):
     root = tk.Tk(className=title.replace(" ", ""))
     root.title(title)
-    icon_name = "Clock" if title.endswith("Clock") else "PDF"
+    icon_name = icon_name or ("Clock" if title.endswith("Clock") else "PDF")
     icon_path = Path(f"/usr/share/icons/hicolor/48x48/apps/org.mayos.{icon_name}.png")
     if icon_path.is_file():
         root.mayos_icon = tk.PhotoImage(file=icon_path)

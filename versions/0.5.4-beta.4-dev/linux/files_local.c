@@ -155,6 +155,12 @@ static int global_action_busy(void) {
     return 1;
 }
 
+static const char *const open_labels[] = {"Default application", "MayOS Photos", "Archive Manager", "MayOS Paint"};
+
+static int open_choice_count(void) {
+    return access("/usr/lib/mayos/apps/mayos_paint.py", X_OK) == 0 ? 4 : 3;
+}
+
 static void open_marked(int application) {
     Entry *entry = marked();
     char path[PATH_MAX];
@@ -168,7 +174,7 @@ static void open_marked(int application) {
         navigate(path);
     } else if (S_ISREG(info.st_mode)) {
         if (global_action_busy()) return;
-        char *programs[] = {"xdg-open", "mayos-photos", "mayos-archive"};
+        char *programs[] = {"xdg-open", "mayos-photos", "mayos-archive", "/usr/lib/mayos/apps/mayos_paint.py"};
         char *args[] = {programs[application], path, NULL};
         pid_t child;
         if (spawn(args, &child)) note("Opening…");
@@ -471,11 +477,11 @@ static void draw(void) {
     }
     if (open_menu) {
         int left = SIDE + 525;
-        const char *const choices[] = {"Default application", "MayOS Photos", "Archive Manager"};
-        rounded(left, 89, 195, 111, 10, MAY_DARK_LINE);
-        rounded(left + 1, 90, 193, 109, 9, MAY_DARK_PANEL);
-        for (int i = 0; i < 3; i++)
-            label(left + 12, 111 + i * 35, choices[i], fg);
+        int choices = open_choice_count();
+        rounded(left, 89, 195, choices * 35 + 6, 10, MAY_DARK_LINE);
+        rounded(left + 1, 90, 193, choices * 35 + 4, 9, MAY_DARK_PANEL);
+        for (int i = 0; i < choices; i++)
+            label(left + 12, 111 + i * 35, open_labels[i], fg);
     }
     XFlush(d);
 }
@@ -551,7 +557,7 @@ static void mouse_press(XButtonEvent *event) {
     if (open_menu) {
         int left = SIDE + 525;
         open_menu = 0;
-        if (event->button == Button1 && x >= left && x < left + 195 && y >= 92 && y < 197)
+        if (event->button == Button1 && x >= left && x < left + 195 && y >= 92 && y < 92 + 35 * open_choice_count())
             open_marked((y - 92) / 35);
         return;
     }

@@ -19,6 +19,7 @@ GENERATED = {
     "ARCHIVE": "archive.png",
     "PDF": "pdf.png",
     "CLOCK": "clock.png",
+    "PAINT": "paint.png",
 }
 SIZE = 48
 

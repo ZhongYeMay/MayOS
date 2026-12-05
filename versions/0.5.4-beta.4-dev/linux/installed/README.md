@@ -183,3 +183,7 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 两款应用可从 Linux64 的 MayOS 启动台打开。已安装桌面通过 XDG 文件关联打开本地 PDF。阅读器初次使用需要 `sudo apt install poppler-utils`，以便在保留轻量基础镜像的同时按需启用 PDF 渲染和文字搜索。搜索支持带文字层的 PDF。
 
 时钟包含倒计时、秒表和单次本地闹钟。倒计时和秒表使用单调时钟，调整系统时间时不会跳动。闹钟必须保持时钟窗口运行。
+
+### 画图
+
+从 MayOS 启动台搜索「画图」或「Paint」。截图工具保存 PNG 后，可以通过「画图 → 打开」导入，也可以在文件管理器中选择「打开方式 → MayOS Paint」。支持画笔、文字、裁剪、调整尺寸和撤销上一步，导出为 PNG。

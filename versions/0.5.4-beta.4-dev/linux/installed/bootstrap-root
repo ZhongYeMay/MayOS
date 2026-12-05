@@ -12,7 +12,7 @@ case "${MAYOS_KERNEL:-debian}" in
     *) echo 'MAYOS_KERNEL must be debian or mayos' >&2; exit 2 ;;
 esac
 packages+=,xserver-xorg-core,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,openbox,xauth,xclip,libxft2,libglib2.0-bin
-packages+=,fonts-dejavu-core,ca-certificates,python3,python3-tk,systemd-resolved,grub-common,e2fsprogs,curl
+packages+=,fonts-dejavu-core,ca-certificates,python3,python3-tk,python3-pil.imagetk,systemd-resolved,grub-common,e2fsprogs,curl
 packages+=,libcurl4t64,libjpeg62-turbo,libjson-c5
 packages+=,libpng16-16t64,libwebp7,libarchive13t64,xdg-utils,shared-mime-info
 packages+=,util-linux,util-linux-extra,fdisk,dosfstools,sudo

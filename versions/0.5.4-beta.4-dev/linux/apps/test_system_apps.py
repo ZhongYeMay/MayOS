@@ -4,12 +4,14 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import time
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 from mayos_clock import Clock
 from mayos_pdf import Reader
+from mayos_paint import Paint
 from mayos_ui import setup
 
 
@@ -122,9 +124,64 @@ def test_clock(output):
         root.destroy()
 
 
+def test_paint(output, source=None):
+    root = setup("MayOS Paint", "960x650", (700, 420), icon_name="Paint")
+    paint = Paint(root)
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            if source is None:
+                source = Path(directory) / "Input.png"
+                Image.new("RGBA", (400, 300), (240, 240, 240, 255)).save(source)
+            assert paint.open_path(source)
+            wait(root, lambda: not paint.redraw_pending)
+            before = paint.image.copy()
+
+            def at(x, y):
+                return SimpleNamespace(x=paint.offset[0] + round(x * paint.scale),
+                                       y=paint.offset[1] + round(y * paint.scale))
+
+            paint.press(at(20, 20))
+            paint.drag(at(100, 70))
+            paint.release(at(140, 75))
+            assert paint.dirty and paint.image.tobytes() != before.tobytes()
+            paint.undo()
+            assert paint.image.tobytes() == before.tobytes()
+            paint.tool.set("Crop")
+            paint.press(at(10, 10))
+            paint.release(at(300, 220))
+            paint.crop()
+            assert paint.image.width < before.width and paint.image.height < before.height
+            paint.resize(540, 390)
+            assert paint.image.size == (540, 390)
+            try:
+                paint.resize(20000, 1)
+                raise AssertionError("Oversized dimensions accepted")
+            except ValueError:
+                pass
+            paint.color = "#76dce9" if source.name != "Input.png" else "#265ad3"
+            paint.swatch.configure(bg=paint.color, fg=paint.contrast(paint.color))
+            paint.annotate((32, 46), "MayOS Paint")
+            paint.checkpoint(inplace=True)
+            paint.brush((37, 104), (355, 104))
+            paint.brush((355, 104), (327, 91))
+            paint.brush((355, 104), (327, 117))
+            paint.update_status()
+            wait(root, lambda: not paint.redraw_pending)
+            capture(root, output / "MayOS-Paint.png")
+            target = Path(directory) / "Edited.png"
+            assert paint.save_path(target) and not paint.dirty
+            with Image.open(target) as written:
+                assert written.size == (540, 390) and written.tobytes() == paint.image.tobytes()
+            assert not paint.save_path(Path(directory) / "missing" / "edited.png")
+            assert not list(Path(directory).glob(".mayos-paint-*"))
+    finally:
+        root.destroy()
+
+
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
     test_pdf(output)
     test_clock(output)
-    print("PASS: PDF open, jump, text search, zoom and invalid file; Clock timer, stopwatch and alarm")
+    test_paint(output, Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+    print("PASS: PDF open, jump, text search, zoom and invalid file; Clock timer, stopwatch and alarm; Paint brush, undo, crop, resize, annotation and PNG")

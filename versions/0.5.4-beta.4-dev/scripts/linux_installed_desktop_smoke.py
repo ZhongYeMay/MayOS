@@ -96,6 +96,12 @@ def verify_desktop(vm, tag):
         "test -d ~/Documents && test -d ~/Downloads && grep -E '^Mem(Total|Available):' /proc/meminfo",
         "APPS",
     )
+    vm.shell_check(
+        "test -x /usr/lib/mayos/apps/mayos_paint.py && "
+        "test -r /usr/share/applications/org.mayos.Paint.desktop && "
+        "python3 -c 'from PIL import ImageTk; import tkinter'",
+        "PAINT_RUNTIME",
+    )
     vm.shot(tag)
     for app in ("files", "photos", "archive", "screenshot"):
         vm.shell_check(
