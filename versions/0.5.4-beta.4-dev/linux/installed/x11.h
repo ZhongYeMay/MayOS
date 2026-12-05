@@ -16,6 +16,8 @@ static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
 static pid_t photos_child, screenshot_child, archive_child, files_child;
+static pid_t system_app_children[2];
+static Window x_system_apps[2];
 static int screenshot_pending;
 
 static int keycode(unsigned int code, int value);
@@ -77,6 +79,7 @@ static void x11_refresh_apps(void) {
     x_focused = count ? active[0] : None;
     if (active) XFree(active);
     x_firefox = x_photos = x_files = x_archive = None;
+    x_system_apps[0] = x_system_apps[1] = None;
     Window *clients = x11_windows(x_clients, &count);
     while (count > 0) {
         Window window = clients[--count];
@@ -87,6 +90,10 @@ static void x11_refresh_apps(void) {
         int photos = hint.res_class && !strcasecmp(hint.res_class, "MayOSPhotos");
         int files = hint.res_class && !strcasecmp(hint.res_class, "MayOSFiles");
         int archive = hint.res_class && !strcasecmp(hint.res_class, "MayOSArchive");
+        if (hint.res_class && !strcasecmp(hint.res_class, "MayOSPDFReader"))
+            x_system_apps[0] = window;
+        if (hint.res_class && !strcasecmp(hint.res_class, "MayOSClock"))
+            x_system_apps[1] = window;
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
         if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
@@ -212,6 +219,9 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
         archive_child = 0;
     if (screenshot_child && waitpid(screenshot_child, NULL, WNOHANG) == screenshot_child)
         screenshot_child = 0;
+    for (unsigned i = 0; i < sizeof(system_app_children) / sizeof(system_app_children[0]); i++)
+        if (system_app_children[i] && waitpid(system_app_children[i], NULL, WNOHANG) == system_app_children[i])
+            system_app_children[i] = 0;
     static time_t last_check;
     time_t now = time(NULL);
     if (now != last_check) {
@@ -430,4 +440,33 @@ int platform_browser_open(void) {
         return 1;
     }
     return 0;
+}
+
+static const char *system_app_path(int is_clock) {
+    return is_clock ? "/usr/lib/mayos/apps/mayos_clock.py" : "/usr/lib/mayos/apps/mayos_pdf.py";
+}
+
+int platform_system_app_ready(int is_clock) {
+    return geteuid() != 0 && access(system_app_path(is_clock), X_OK) == 0;
+}
+
+int platform_system_app_open(int is_clock) {
+    unsigned index = is_clock != 0;
+    x11_refresh_apps();
+    if (x_system_apps[index]) {
+        x11_window_message(x_system_apps[index], x_active, 2, CurrentTime, x_focused);
+        return 1;
+    }
+    pid_t *child = &system_app_children[index];
+    if (*child) return 1;
+    if (!platform_system_app_ready(is_clock)) return 0;
+    const char *path = system_app_path(is_clock);
+    pid_t pid = fork();
+    if (pid < 0) return 0;
+    if (!pid) {
+        execl(path, path, (char *)NULL);
+        _exit(127);
+    }
+    *child = pid;
+    return 1;
 }

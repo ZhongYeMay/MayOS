@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS PDF Reader
+Name[zh_CN]=PDF 阅读器
+Exec=/usr/lib/mayos/apps/mayos_pdf.py %f
+TryExec=/usr/lib/mayos/apps/mayos_pdf.py
+Icon=org.mayos.PDF
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupWMClass=MayOSPDFReader

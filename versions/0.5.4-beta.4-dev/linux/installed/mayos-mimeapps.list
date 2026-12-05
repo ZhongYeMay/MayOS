@@ -6,3 +6,4 @@ application/zip=org.mayos.Archive.desktop;
 application/x-7z-compressed=org.mayos.Archive.desktop;
 application/x-compressed-tar=org.mayos.Archive.desktop;
 application/x-tar=org.mayos.Archive.desktop;
+application/pdf=org.mayos.PDF.desktop;

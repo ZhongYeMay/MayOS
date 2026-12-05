@@ -248,6 +248,37 @@ jobs:
           xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/ci_local_files.sh build/ci-files
           bash -n linux/installed/package-root
           git diff --check
+      - name: Verify PDF Reader and Clock workflows and launcher entries
+        run: |
+          sudo apt-get install -y --no-install-recommends python3-tk poppler-utils desktop-file-utils
+          desktop-file-validate linux/installed/org.mayos.{PDF,Clock}.desktop
+          sudo install -d /usr/lib/mayos/apps
+          sudo install -m 0755 linux/apps/mayos_{pdf,clock}.py /usr/lib/mayos/apps/
+          sudo install -m 0644 linux/apps/mayos_ui.py /usr/lib/mayos/apps/
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash -euo pipefail -c '
+            python3 -B linux/apps/test_system_apps.py build/ci-files
+            openbox --sm-disable > build/ci-files/system-apps-openbox.log 2>&1 &
+            wm=$!
+            build/linux/mayos-desktop-installed > build/ci-files/system-apps-desktop.log 2>&1 &
+            desktop=$!
+            trap "kill $desktop $wm 2>/dev/null || true" EXIT
+            for attempt in $(seq 1 80); do
+              if grep -q "desktop ready" build/ci-files/system-apps-desktop.log; then break; fi
+              sleep .1
+            done
+            grep -q "desktop ready" build/ci-files/system-apps-desktop.log
+            desk=$(xdotool search --onlyvisible --limit 1 --name "^MayOS Desktop$")
+            xdotool mousemove --window "$desk" 345 712 click 1
+            sleep .2
+            xdotool type --clearmodifiers pdf
+            xdotool key Return
+            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS PDF Reader$"
+            xdotool windowactivate --sync "$desk" mousemove --window "$desk" 345 712 click 1
+            sleep .2
+            xdotool type --clearmodifiers clock
+            xdotool key Return
+            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Clock$"
+          '
       - uses: actions/upload-artifact@v4
         if: always()
         with:
