@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "../linux/calculator.h"
-enum { CALCULATOR_ICON = -2 };
 #endif
 #include "design_palette.h"
 #include "fluent_pointer.h"
@@ -925,22 +924,6 @@ static void linux_wordmark(int x, int y, int width, u32 color) {
 
 static void symbol(int x, int y, int kind, int size, u32 c) {
 #ifdef MAYOS_LINUX
-#ifdef MAYOS_INSTALLED_X11
-    if (kind == CALCULATOR_ICON) {
-        int width = size * 2 / 3, left = x + (size - width) / 2;
-        int dot = size / 10;
-        rect(left, y + 1, width, 1, c);
-        rect(left, y + size - 2, width, 1, c);
-        rect(left, y + 1, 1, size - 2, c);
-        rect(left + width - 1, y + 1, 1, size - 2, c);
-        rect(left + dot, y + dot * 2, width - dot * 2, dot * 2, c);
-        for (int row = 0; row < 2; row++)
-            for (int column = 0; column < 2; column++)
-                rect(left + width * (2 * column + 1) / 4 - dot / 2,
-                     y + size * (5 + row * 2) / 10, dot, dot, c);
-        return;
-    }
-#endif
     if (kind < 0 || kind >= LINUX_ICON_DIRECT + LINUX_ICON_COUNT) return;
     int index = kind < LINUX_ICON_DIRECT ? linux_icon_roles[kind] : kind - LINUX_ICON_DIRECT;
     linux_paint_mask(x, y, size, size, linux_icons[index], LINUX_ICON_SIZE, LINUX_ICON_SIZE, c);
@@ -1159,11 +1142,11 @@ enum DockItem {
     DOCK_LAUNCHER, DOCK_FILES, DOCK_SETTINGS, DOCK_TERMINAL,
     DOCK_EDITOR, DOCK_EXPLORER, DOCK_TASK, DOCK_TRASH, DOCK_FIREFOX,
 #ifdef MAYOS_INSTALLED_X11
-    DOCK_CALCULATOR,
+    DOCK_CALCULATOR, DOCK_PHOTOS,
 #endif
     DOCK_COUNT
 };
-#define DOCK_SLOT_COUNT (WINDOW_COUNT + 3)
+#define DOCK_SLOT_COUNT DOCK_COUNT
 
 static int dock_level[DOCK_COUNT], dock_popup = -1;
 static int dock_layout(int items[DOCK_SLOT_COUNT]);
@@ -2421,7 +2404,7 @@ static void frame(int id) {
         const char *title = id < 4 ? window_menu_name(id) : w->title;
 #ifdef MAYOS_INSTALLED_X11
         if (id == CALCULATOR_WINDOW) {
-            icon = CALCULATOR_ICON;
+            icon = (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR);
             title = window_menu_name(id);
         }
 #endif
@@ -3682,6 +3665,7 @@ static void calculator_click(Window *w) {
 static int dock_window(int item) {
 #ifdef MAYOS_INSTALLED_X11
     if (item == DOCK_CALCULATOR) return CALCULATOR_WINDOW;
+    if (item == DOCK_PHOTOS) return 0;
 #endif
     return item == DOCK_TRASH || item == DOCK_FIREFOX ? 0 : item - 1;
 }
@@ -3693,6 +3677,7 @@ static int dock_layout(int items[DOCK_SLOT_COUNT]) {
         if (windows[id].open) items[count++] = id + 1;
 #ifdef MAYOS_INSTALLED_X11
     if (windows[CALCULATOR_WINDOW].open) items[count++] = DOCK_CALCULATOR;
+    if (platform_photos_state()) items[count++] = DOCK_PHOTOS;
 #endif
 #ifdef MAYOS_LINUX
     if (platform_browser_ready()) items[count++] = DOCK_FIREFOX;
@@ -3732,13 +3717,13 @@ static void taskbar(void) {
                          4
 #endif
 #ifdef MAYOS_INSTALLED_X11
-                         , CALCULATOR_ICON
+                         , LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS
 #endif
     };
     const char *const labels[] = {pointer_label("应用启动台", "Launchpad"), L(FILES),
         L(SETTINGS), L(TERMINAL), L(EDITOR), "MayOS Explorer", "MayOS Task Manager", L(TRASH), "Firefox",
 #ifdef MAYOS_INSTALLED_X11
-        window_menu_name(CALCULATOR_WINDOW),
+        window_menu_name(CALCULATOR_WINDOW), pointer_label("照片", "Photos"),
 #endif
     };
     int hovered = modal || egg_open || dock_popup >= 0 ? -1 : dock_hit(mx, my);
@@ -3751,6 +3736,13 @@ static void taskbar(void) {
 #ifdef MAYOS_LINUX
         if (i == DOCK_FIREFOX) {
             int state = platform_browser_state();
+            open = state != 0;
+            active = state == 2;
+        }
+#endif
+#ifdef MAYOS_INSTALLED_X11
+        if (i == DOCK_PHOTOS) {
+            int state = platform_photos_state();
             open = state != 0;
             active = state == 2;
         }
@@ -3782,6 +3774,9 @@ static void taskbar(void) {
             if (dock_popup == DOCK_FIREFOX)
                 enabled = row == 0 || (platform_browser_state() && row == 2) ||
                           (row == 1 && platform_browser_state());
+#endif
+#ifdef MAYOS_INSTALLED_X11
+            if (dock_popup == DOCK_PHOTOS) enabled = platform_photos_state() != 0;
 #endif
             if (enabled && inside(mx, my, popup + 4, y, 174, 29))
                 soft_roundrect(popup + 4, y, 174, 29, 6, selected_fill);
@@ -3875,9 +3870,9 @@ static int apps_list(AppEntry *result) {
         {APP_GAME, 20, "夏日未寄", "game summer 游戏"},
 #endif
 #ifdef MAYOS_INSTALLED_X11
-        {APP_CALCULATOR, CALCULATOR_ICON, window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
-        {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_DOCUMENT, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
-        {APP_SCREENSHOT, 23, pointer_label("截图", "Screenshot"), "screenshot capture print 截图 截屏"},
+        {APP_CALCULATOR, (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR), window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
+        {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
+        {APP_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, pointer_label("截图", "Screenshot"), "screenshot capture print 截图 截屏"},
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"}
     };
@@ -4710,6 +4705,13 @@ static void left_click(void) {
                 return;
             }
 #endif
+#ifdef MAYOS_INSTALLED_X11
+            if (item == DOCK_PHOTOS) {
+                if (row == 0) launch_app(APP_PHOTOS);
+                else platform_photos_window_action(row == 2);
+                return;
+            }
+#endif
             int id = dock_window(item);
             if (row == 0) raise_window(id);
             else if (windows[id].open && row == 1 && !windows[id].min) minimize_window(id);
@@ -4733,6 +4735,7 @@ static void left_click(void) {
         case DOCK_FIREFOX: launch_app(APP_FIREFOX); break;
 #ifdef MAYOS_INSTALLED_X11
         case DOCK_CALCULATOR: launch_app(APP_CALCULATOR); break;
+        case DOCK_PHOTOS: launch_app(APP_PHOTOS); break;
 #endif
         case DOCK_COUNT: break;
         }

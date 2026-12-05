@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/linux64-photo-viewer
+      - feat/linux64-ai-app-icons
   workflow_dispatch:
 
 permissions:
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -100,7 +101,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -160,7 +161,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:

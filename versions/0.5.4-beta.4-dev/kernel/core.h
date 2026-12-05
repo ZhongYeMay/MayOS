@@ -70,6 +70,8 @@ void platform_browser_window_action(int close);
 #ifdef MAYOS_INSTALLED_X11
 int platform_photos_ready(void);
 int platform_photos_open(void);
+int platform_photos_state(void);
+void platform_photos_window_action(int close);
 int platform_screenshot_ready(void);
 int platform_screenshot_open(void);
 int platform_miku_wallpaper_load(u32 *pixels);

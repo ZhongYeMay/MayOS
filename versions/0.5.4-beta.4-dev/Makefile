@@ -220,7 +220,7 @@ build/cat_image.h: scripts/photo.py assets/easter-cat.jpg assets/easter-tenshi.p
 # No external font or browser runtime is required in the finished ISO.
 build/material_icons.h: assets/material_symbols.py | build
 	$(PYTHON) assets/material_symbols.py
-build/linux_icons.h: assets/linux_icons.py assets/linux-icons.png | build
+build/linux_icons.h: assets/linux_icons.py assets/linux-icons.png $(wildcard assets/generated-app-icons/*.png) | build
 	$(PYTHON) assets/linux_icons.py
 build/gui.o: kernel/design_palette.h kernel/fluent_pointer.h build/cat_image.h build/material_icons.h build/boot_logo.h kernel/explorer_history.h kernel/galgame.h kernel/update.h kernel/net.h kernel/security_tls.h kernel/rust_bridge.h
 build/ab_journal_disk.o: kernel/rust_bridge.h

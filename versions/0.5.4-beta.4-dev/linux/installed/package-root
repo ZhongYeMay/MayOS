@@ -24,6 +24,8 @@ if [[ -x "$app_dir/mayos-photos" ]]; then
     install -D -m 0755 "$app_dir/mayos-photos" "$root/usr/bin/mayos-photos"
     install -D -m 0644 "$source_dir/org.mayos.Photos.desktop" \
         "$root/usr/share/applications/org.mayos.Photos.desktop"
+    install -D -m 0644 "$source_dir/../../assets/generated-app-icons/photos.png" \
+        "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.Photos.png"
     install -D -m 0644 "$source_dir/mayos-mimeapps.list" "$root/etc/xdg/mayos-mimeapps.list"
 fi
 if [[ -x "$app_dir/mayos-screenshot" ]]; then

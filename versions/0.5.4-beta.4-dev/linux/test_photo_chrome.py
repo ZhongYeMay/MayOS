@@ -110,6 +110,8 @@ with tempfile.TemporaryDirectory(prefix="mayos-chrome-") as tmp:
         x, y, a, b = geometry(w)
         assert (a, b) == (1000, 640)
         assert "0, 0, 0, 0" in S.check_output(["xprop", "-id", w, "_NET_FRAME_EXTENTS"], text=True)
+        icon = S.check_output(["xprop", "-id", w, "_NET_WM_ICON"], text=True)
+        assert re.search(r"Icon \(48 x 48\)", icon), icon
         print("PASS client chrome, no duplicate window decoration")
         im = ImageGrab.grab()
         assert im.size == (1920,1080)

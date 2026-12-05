@@ -11,7 +11,7 @@ static Display *x_display;
 static Window x_window;
 static XImage *x_image;
 static Atom x_close, x_clients, x_active, x_request_close;
-static Window x_firefox, x_focused;
+static Window x_firefox, x_photos, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
@@ -71,12 +71,12 @@ static int x11_ignore_stale_window(Display *display, XErrorEvent *event) {
     return 0;
 }
 
-static void x11_refresh_browser(void) {
+static void x11_refresh_apps(void) {
     unsigned long count;
     Window *active = x11_windows(x_active, &count);
     x_focused = count ? active[0] : None;
     if (active) XFree(active);
-    x_firefox = None;
+    x_firefox = x_photos = None;
     Window *clients = x11_windows(x_clients, &count);
     while (count > 0) {
         Window window = clients[--count];
@@ -84,18 +84,19 @@ static void x11_refresh_browser(void) {
         if (!XGetClassHint(x_display, window, &hint)) continue;
         int firefox = hint.res_class && (!strcasecmp(hint.res_class, "firefox") ||
                                          !strcasecmp(hint.res_class, "firefox-esr"));
+        int photos = hint.res_class && !strcasecmp(hint.res_class, "MayOSPhotos");
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
         if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
-        if (x_firefox && x_firefox == x_focused) break;
+        if (photos && (!x_photos || window == x_focused)) x_photos = window;
     }
     if (clients) XFree(clients);
 }
 
-static void x11_browser_message(Atom message, long first, long second, long third) {
+static void x11_window_message(Window target, Atom message, long first, long second, long third) {
     XEvent event = {0};
     event.xclient.type = ClientMessage;
-    event.xclient.window = x_firefox;
+    event.xclient.window = target;
     event.xclient.message_type = message;
     event.xclient.format = 32;
     event.xclient.data.l[0] = first;
@@ -145,7 +146,7 @@ static int x11_open(void) {
     x_active = XInternAtom(x_display, "_NET_ACTIVE_WINDOW", False);
     x_request_close = XInternAtom(x_display, "_NET_CLOSE_WINDOW", False);
     XSelectInput(x_display, DefaultRootWindow(x_display), PropertyChangeMask);
-    x11_refresh_browser();
+    x11_refresh_apps();
     x_close = XInternAtom(x_display, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(x_display, x_window, &x_close, 1);
     XSelectInput(x_display, x_window, ExposureMask | StructureNotifyMask | KeyPressMask |
@@ -220,7 +221,7 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
         switch (event.type) {
         case PropertyNotify:
             if (event.xproperty.atom == x_clients || event.xproperty.atom == x_active) {
-                x11_refresh_browser();
+                x11_refresh_apps();
                 return 1;
             }
             break;
@@ -283,33 +284,21 @@ int platform_photos_ready(void) {
     return geteuid() != 0 && access("/usr/bin/mayos-photos", X_OK) == 0;
 }
 
+int platform_photos_state(void) {
+    return !x_photos ? 0 : x_photos == x_focused ? 2 : 1;
+}
+
+void platform_photos_window_action(int close) {
+    if (!x_photos) return;
+    if (close) x11_window_message(x_photos, x_request_close, CurrentTime, 2, 0);
+    else XIconifyWindow(x_display, x_photos, DefaultScreen(x_display));
+}
+
 int platform_photos_open(void) {
     if (!platform_photos_ready()) return 0;
-    unsigned long count;
-    Window *clients = x11_windows(x_clients, &count);
-    Window found = None;
-    while (count > 0) {
-        Window window = clients[--count];
-        XClassHint hint;
-        if (!XGetClassHint(x_display, window, &hint)) continue;
-        int match = hint.res_class && !strcasecmp(hint.res_class, "MayOSPhotos");
-        if (hint.res_name) XFree(hint.res_name);
-        if (hint.res_class) XFree(hint.res_class);
-        if (match) { found = window; break; }
-    }
-    if (clients) XFree(clients);
-    if (found) {
-        XEvent event = {0};
-        event.xclient.type = ClientMessage;
-        event.xclient.window = found;
-        event.xclient.message_type = x_active;
-        event.xclient.format = 32;
-        event.xclient.data.l[0] = 2;
-        event.xclient.data.l[1] = CurrentTime;
-        event.xclient.data.l[2] = x_focused;
-        XSendEvent(x_display, DefaultRootWindow(x_display), False,
-                   SubstructureRedirectMask | SubstructureNotifyMask, &event);
-        XFlush(x_display);
+    x11_refresh_apps();
+    if (x_photos) {
+        x11_window_message(x_photos, x_active, 2, CurrentTime, x_focused);
         return 1;
     }
     if (photos_child) return 1;
@@ -343,7 +332,7 @@ int platform_browser_state(void) {
 
 void platform_browser_window_action(int close) {
     if (!x_firefox) return;
-    if (close) x11_browser_message(x_request_close, CurrentTime, 2, 0);
+    if (close) x11_window_message(x_firefox, x_request_close, CurrentTime, 2, 0);
     else
         XIconifyWindow(x_display, x_firefox, DefaultScreen(x_display));
 }
@@ -351,7 +340,7 @@ void platform_browser_window_action(int close) {
 int platform_browser_open(void) {
     if (!platform_browser_ready()) return 0;
     if (x_firefox) {
-        x11_browser_message(x_active, 2, CurrentTime, x_focused);
+        x11_window_message(x_firefox, x_active, 2, CurrentTime, x_focused);
         serial("MayOS Linux: Firefox restored from the desktop\n");
         return 1;
     }
