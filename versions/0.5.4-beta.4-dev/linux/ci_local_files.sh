@@ -9,6 +9,19 @@ await_path() {
     printf 'Expected path was not created: %s\n' "$1" >&2
     return 1
 }
+visible_window() {
+    local window
+    for _ in $(seq 1 100); do
+        if window=$(xdotool search --onlyvisible --limit 1 "$@"); then
+            printf '%s\n' "$window"
+            return 0
+        fi
+        sleep .1
+    done
+    printf 'No visible X11 window matches %s\n' "$*" >&2
+    xwininfo -root -tree >&2
+    return 1
+}
 work=$(mktemp -d)
 trap 'jobs -pr | xargs -r kill 2>/dev/null || true; rm -r -- "$work"' EXIT
 export HOME="$work"
@@ -41,7 +54,7 @@ for _ in $(seq 1 80); do
     sleep .1
 done
 grep -q 'MayOS: desktop ready' "$evidence/desktop.log"
-desk=$(timeout 8 xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -1)
+desk=$(visible_window --name '^MayOS Desktop$')
 # All four standalone utilities are installed in this test image. Before any
 # of them is started, the Dock must offer launchable shortcuts.
 capture_dock() {
@@ -59,15 +72,15 @@ for _ in $(seq 1 40); do
 done
 grep -q 'active application menu: calculator' "$evidence/desktop.log"
 xdotool mousemove --window "$desk" 744 712 click 1
-photo=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSPhotos$' | head -1)
+photo=$(visible_window --class '^MayOSPhotos$')
 xdotool windowactivate --sync "$photo" key Escape
 xdotool windowactivate --sync "$desk"
 xdotool mousemove --window "$desk" 801 712 click 1
-timeout 8 xdotool search --sync --onlyvisible --class '^MayOSScreenshot$' > /dev/null
+visible_window --class '^MayOSScreenshot$' > /dev/null
 xdotool key Escape
 sleep .2
 xdotool mousemove --window "$desk" 858 712 click 1
-archive=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
+archive=$(visible_window --class '^MayOSArchive$')
 xdotool windowactivate --sync "$desk"
 xdotool mousemove --window "$desk" 858 712 click 3
 xdotool mousemove --window "$desk" 858 621 click 1
@@ -87,11 +100,11 @@ xdotool windowactivate --sync "$desk"
 printf 'PASS pinned Calculator, Photos, Screenshot and Archive launch, minimize and restore\n'
 
 xdotool mousemove --window "$desk" 402 712 click 1
-if ! timeout 4 xdotool search --sync --onlyvisible --class '^MayOSFiles$' > /dev/null; then
+if ! visible_window --class '^MayOSFiles$' > /dev/null; then
     cat "$evidence/desktop.log" "$evidence/openbox.log"
     exit 1
 fi
-files=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSFiles$' | head -1)
+files=$(visible_window --class '^MayOSFiles$')
 xdotool windowactivate --sync "$files"
 sleep .2
 
@@ -99,7 +112,7 @@ sleep .2
 xdotool mousemove --window "$files" 80 221 click 1 key ctrl+f
 xdotool type --clearmodifiers 'Local photo'
 xdotool key Return Down Return
-photo=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSPhotos$' | head -1)
+photo=$(visible_window --class '^MayOSPhotos$')
 xdotool getwindowname "$photo" | grep '320 x 200'
 xdotool windowactivate --sync "$photo" key Escape
 xdotool windowactivate --sync "$files" key Escape
@@ -112,7 +125,7 @@ import sys
 ImageGrab.grab().save(sys.argv[1])
 PY
 xdotool mousemove --window "$files" 290 289 click --repeat 2 1
-archive=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
+archive=$(visible_window --class '^MayOSArchive$')
 xdotool windowactivate --sync "$archive" key Escape
 xdotool windowactivate --sync "$files"
 

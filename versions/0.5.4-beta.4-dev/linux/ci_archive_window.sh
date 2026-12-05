@@ -12,7 +12,17 @@ done
 printf 'MayOS archive window test\n' >"$fixture/sample.txt"
 "$archive" --zip "$fixture/test.zip" "$fixture/sample.txt"
 "$archive" >"$evidence/archive.log" 2>&1 &
-window=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
+app_pid=$!
+window=
+for _ in $(seq 1 100); do
+    if window=$(xdotool search --onlyvisible --limit 1 --name '^MayOS Archive Manager$'); then break; fi
+    if ! kill -0 "$app_pid" 2>/dev/null; then cat "$evidence/archive.log"; exit 1; fi
+    sleep .1
+done
+if [[ -z "$window" ]]; then
+    xwininfo -root -tree >&2
+    exit 1
+fi
 xdotool windowactivate --sync "$window"
 xdotool type --clearmodifiers "$fixture/test.zip"
 xdotool key Return
