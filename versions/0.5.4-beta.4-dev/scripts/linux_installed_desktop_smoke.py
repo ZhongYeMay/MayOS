@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 from pathlib import Path
 import shutil
+import time
 
 import dual_boot_smoke as qemu
 
@@ -13,6 +14,7 @@ SENTINEL = "MayOS installed disk test"
 
 @contextmanager
 def boot(args, disk, tag, memory, *, iso=False, uefi=True):
+    print(f"Testing {tag} ({memory} MiB)", flush=True)
     code = variables = None
     if uefi:
         code = args.ovmf_code
@@ -71,7 +73,14 @@ def admin(vm, command):
 
 def poweroff(vm):
     vm.send_serial(admin(vm, "systemctl poweroff") + "\n")
-    vm.proc.wait(timeout=60)
+    deadline = time.monotonic() + 60
+    while vm.proc.poll() is None:
+        vm.pump()
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Guest did not power off. See {vm.log}")
+        time.sleep(.1)
+    if vm.proc.returncode != 0:
+        raise RuntimeError(f"QEMU exited with code {vm.proc.returncode}. See {vm.stderr_path}")
 
 
 def verify_desktop(vm, tag):
@@ -132,7 +141,9 @@ def main():
             "CONSOLE",
         )
         vm.shot("console-64")
-        poweroff(vm)
+        # The minimal target omits the services used for a desktop shutdown.
+        # Flush the user-data write before ending this QEMU instance.
+        vm.shell_check("sync", "SYNC")
     with boot(args, disk, "desktop-128-bios", 128, uefi=False) as vm:
         verify_desktop(vm, "desktop-128-bios")
         verify_slot(vm, "A", "A")
