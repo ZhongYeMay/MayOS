@@ -31,6 +31,10 @@ with ZipFile("Sample archive.zip", "w") as archive:
 PY
 )
 openbox --sm-disable > "$evidence/openbox.log" 2>&1 &
+for _ in $(seq 1 40); do
+    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
+    sleep .1
+done
 build/linux/mayos-desktop-installed > "$evidence/desktop.log" 2>&1 &
 for _ in $(seq 1 80); do
     if grep -q 'MayOS: desktop ready' "$evidence/desktop.log"; then break; fi
@@ -38,10 +42,12 @@ for _ in $(seq 1 80); do
 done
 grep -q 'MayOS: desktop ready' "$evidence/desktop.log"
 desk=$(timeout 8 xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -1)
-xdotool windowactivate --sync "$desk" key Super_L
-sleep .25
-xdotool type --clearmodifiers files
-xdotool key Return
+# The Files Dock slot is visible even before any optional applications open.
+xdotool mousemove --window "$desk" 574 712 click 1
+if ! timeout 4 xdotool search --sync --onlyvisible --class '^MayOSFiles$' > /dev/null; then
+    cat "$evidence/desktop.log" "$evidence/openbox.log"
+    exit 1
+fi
 files=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSFiles$' | head -1)
 xdotool windowactivate --sync "$files"
 sleep .2
@@ -62,7 +68,7 @@ from PIL import ImageGrab
 import sys
 ImageGrab.grab().save(sys.argv[1])
 PY
-xdotool mousemove --window "$files" 290 263 click --repeat 2 1
+xdotool mousemove --window "$files" 290 289 click --repeat 2 1
 archive=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
 xdotool windowactivate --sync "$archive" key Escape
 xdotool windowactivate --sync "$files"

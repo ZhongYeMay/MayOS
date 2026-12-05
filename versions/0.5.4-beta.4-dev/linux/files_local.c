@@ -21,7 +21,7 @@
 
 #include "x11_text.h"
 
-enum { SIDE = 182, TOP = 138, ROW = 36, LIMIT = 12000 };
+enum { SIDE = 182, TOP = 164, ROW = 36, LIMIT = 12000 };
 enum Edit { VIEW, FIND, ADDRESS, FOLDER, RENAME };
 enum Clipboard { NO_CLIP, COPY, CUT };
 typedef struct {
@@ -389,6 +389,20 @@ static void draw_sidebar(void) {
                hidden ? "Hidden files shown" : "Show hidden files", muted);
 }
 
+static int file_icon(const Entry *entry) {
+    if (S_ISDIR(entry->mode)) return LINUX_ICON_FOLDER;
+    const char *extension = strrchr(entry->name, '.');
+    if (extension) {
+        if (!strcasecmp(extension, ".png") || !strcasecmp(extension, ".jpg") ||
+            !strcasecmp(extension, ".jpeg") || !strcasecmp(extension, ".webp"))
+            return LINUX_ICON_PHOTOS;
+        if (!strcasecmp(extension, ".zip") || !strcasecmp(extension, ".7z") ||
+            !strcasecmp(extension, ".tar") || !strcasecmp(extension, ".gz"))
+            return LINUX_ICON_ARCHIVE;
+    }
+    return LINUX_ICON_DOCUMENT;
+}
+
 static void draw(void) {
     chrome_draw(LINUX_ICON_FOLDER, "Files");
     draw_sidebar();
@@ -402,19 +416,30 @@ static void draw(void) {
     int search_x = width - 204;
     rounded(SIDE + 14, 94, search_x - SIDE - 22, 32, 8, MAY_DARK_SURFACE);
     rounded(search_x, 94, 189, 32, 8, MAY_DARK_SURFACE);
+    char short_path[PATH_MAX + 1];
+    const char *address = current;
+    size_t home_length = strlen(home);
+    if (home_length > 1 && !strncmp(current, home, home_length) &&
+        (current[home_length] == '/' || !current[home_length])) {
+        snprintf(short_path, sizeof short_path, "~%s", current + home_length);
+        address = short_path;
+    }
     text_paint(&typography, typography.normal, SIDE + 25, 115, search_x - SIDE - 38,
-               edit == ADDRESS ? input : current, fg);
+               edit == ADDRESS ? input : address, fg);
     chrome_mask(search_x + 8, 101, 17, LINUX_ICON_SEARCH, MAY_DARK_SURFACE, MAY_DARK_MUTED);
     text_paint(&typography, typography.small, search_x + 31, 115, 149,
                query[0] ? query : "Search this folder", query[0] ? fg : muted);
 
-    fill(SIDE + 1, TOP - 2, width - SIDE - 2, 1, MAY_DARK_LINE);
+    text_paint(&typography, typography.small, SIDE + 24, TOP - 10, width - SIDE - 240, "Name", muted);
+    text_paint(&typography, typography.small, width - 201, TOP - 10, 80, "Size", muted);
+    text_paint(&typography, typography.small, width - 110, TOP - 10, 94, "Modified", muted);
+    fill(SIDE + 12, TOP - 3, width - SIDE - 25, 1, MAY_DARK_LINE);
     for (int i = 0; i < page_rows() && scroll + i < visible_count; i++) {
         int row = scroll + i, y = TOP + i * ROW;
         Entry *entry = &entries[visible[row]];
         unsigned background = row == selected ? MAY_DARK_SELECTION : (i % 2 ? MAY_DARK_SURFACE : MAY_DARK_PANEL);
         rounded(SIDE + 10, y, width - SIDE - 22, ROW - 2, 6, background);
-        int icon = S_ISDIR(entry->mode) ? LINUX_ICON_FOLDER : LINUX_ICON_DOCUMENT;
+        int icon = file_icon(entry);
         chrome_mask(SIDE + 20, y + 7, 21, icon, background, MAY_DARK_MUTED);
         text_paint(&typography, typography.normal, SIDE + 50, y + 22, width - SIDE - 260, entry->name, fg);
         char bytes[40], date[36];
