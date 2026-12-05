@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Archive Manager
+Name[zh_CN]=压缩包管理器
+Comment=Preview and extract archives
+Exec=mayos-archive %f
+TryExec=mayos-archive
+Icon=org.mayos.Archive
+Terminal=false
+Categories=Utility;Archiving;
+MimeType=application/zip;application/x-7z-compressed;application/x-compressed-tar;application/x-tar;
+StartupWMClass=MayOSArchive

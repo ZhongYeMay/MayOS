@@ -16,6 +16,7 @@ GENERATED = {
     "CALCULATOR": "calculator.png",
     "PHOTOS": "photos.png",
     "SCREENSHOT": "screenshot.png",
+    "ARCHIVE": "archive.png",
 }
 SIZE = 48
 

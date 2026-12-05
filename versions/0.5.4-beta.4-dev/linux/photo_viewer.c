@@ -45,7 +45,7 @@ static void label(int x,int y,const char *s,unsigned long color) {
     if(fonts) Xutf8DrawString(d,win,fonts,gc,x,y,s,(int)strlen(s));
     else XDrawString(d,win,gc,x,y,s,(int)strlen(s));
 }
-#include "photo_chrome.h"
+#include "app_chrome.h"
 static void title(void) {
     char s[160]; snprintf(s,sizeof(s),"MayOS Photos | %u x %u | %d%% | %d deg",photo.width,photo.height,zoom,rotation*90);
     XStoreName(d,win,s);
@@ -113,7 +113,7 @@ static void draw_photo(void) {
     XDestroyImage(image);
 }
 static void draw(void) {
-    chrome_draw();
+    chrome_draw(LINUX_ICON_PHOTOS, "Photos");
     rounded(12,TOOLBAR,width-24,height-TOOLBAR-FOOTER,12,bg);
     const char *buttons[]={"Open","Prev","Next","-","+","Fit","Rotate"};
     for(int i=0;i<7;i++){rounded(24+i*65,56,60,30,9,button);label(31+i*65,76,buttons[i],fg);}
@@ -139,7 +139,7 @@ int main(int argc,char **argv){
     win=XCreateSimpleWindow(d,RootWindow(d,screen),20,20,(unsigned)width,(unsigned)height,0,0,bg);
     XClassHint class_hint = {.res_name = "mayos-photos", .res_class = "MayOSPhotos"};
     XSetClassHint(d,win,&class_hint);
-    chrome_init();
+    chrome_init(LINUX_ICON_PHOTOS);
     gc=XCreateGC(d,win,0,NULL);char **missing=NULL,*def=NULL;int count=0;
     fonts=XCreateFontSet(d,"-*-*-medium-r-normal--14-*-*-*-*-*-*-*",&missing,&count,&def);if(missing)XFreeStringList(missing);
     im=XOpenIM(d,NULL,NULL,NULL);if(im)ic=XCreateIC(im,XNInputStyle,XIMPreeditNothing|XIMStatusNothing,XNClientWindow,win,XNFocusWindow,win,NULL);

@@ -2,3 +2,7 @@
 image/jpeg=org.mayos.Photos.desktop;
 image/png=org.mayos.Photos.desktop;
 image/webp=org.mayos.Photos.desktop;
+application/zip=org.mayos.Archive.desktop;
+application/x-7z-compressed=org.mayos.Archive.desktop;
+application/x-compressed-tar=org.mayos.Archive.desktop;
+application/x-tar=org.mayos.Archive.desktop;

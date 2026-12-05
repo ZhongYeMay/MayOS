@@ -39,7 +39,7 @@ static void chrome_message(Atom type,long a,long b,long c,long e,long f) {
     ev.xclient.data.l[0]=a;ev.xclient.data.l[1]=b;ev.xclient.data.l[2]=c;ev.xclient.data.l[3]=e;ev.xclient.data.l[4]=f;
     XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&ev);XFlush(d);
 }
-static void chrome_init(void) {
+static void chrome_init(int app_icon) {
     Atom motif=XInternAtom(d,"_MOTIF_WM_HINTS",False);unsigned long hints[]={2,0,0,0,0};
     XChangeProperty(d,win,motif,motif,32,PropModeReplace,(unsigned char *)hints,5);
     chrome_state=XInternAtom(d,"_NET_WM_STATE",False);
@@ -48,7 +48,7 @@ static void chrome_init(void) {
     chrome_move=XInternAtom(d,"_NET_WM_MOVERESIZE",False);
     unsigned long icon[2 + LINUX_ICON_SIZE * LINUX_ICON_SIZE] = {LINUX_ICON_SIZE, LINUX_ICON_SIZE};
     for (unsigned i = 0; i < LINUX_ICON_SIZE * LINUX_ICON_SIZE; i++)
-        icon[i + 2] = ((unsigned long)linux_icons[LINUX_ICON_PHOTOS][i] << 24) | 0xffffff;
+        icon[i + 2] = ((unsigned long)linux_icons[app_icon][i] << 24) | 0xffffff;
     Atom net_icon = XInternAtom(d, "_NET_WM_ICON", False);
     XChangeProperty(d, win, net_icon, XA_CARDINAL, 32, PropModeReplace,
                     (const unsigned char *)icon, 2 + LINUX_ICON_SIZE * LINUX_ICON_SIZE);
@@ -69,11 +69,11 @@ static void chrome_mask(int x,int y,int size,int icon,unsigned base,unsigned ink
         XSetForeground(d,gc,rgb(r,g,b));XDrawPoint(d,win,gc,x+i,y+j);
     }
 }
-static void chrome_draw(void) {
+static void chrome_draw(int app_icon, const char *app_title) {
     unsigned edge=chrome_focused?0x5b5c64:MAY_DARK_LINE;
     fill(0,0,width,height,from_hex(edge));fill(1,1,width-2,height-2,panel);
-    chrome_mask(18,11,22,LINUX_ICON_PHOTOS,MAY_DARK_PANEL,MAY_DARK_MUTED);
-    label(48,28,"Photos",chrome_focused?fg:muted);
+    chrome_mask(18,11,22,app_icon,MAY_DARK_PANEL,MAY_DARK_MUTED);
+    label(48,28,app_title,chrome_focused?fg:muted);
     fill(24,43,width-48,1,from_hex(MAY_DARK_LINE));
     int icons[]={LINUX_ICON_MINIMIZE,chrome_maximized?LINUX_ICON_RESTORE:LINUX_ICON_MAXIMIZE,LINUX_ICON_CLOSE};
     for(int i=0;i<3;i++){

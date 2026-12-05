@@ -149,3 +149,18 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 构建硬盘版前执行 `make linux-installed-desktop linux-installed-apps`，将照片查看器、截图工具构建在桌面二进制所在目录。package-root 检测到可执行程序时将其安装到 /usr/bin；照片查看器同时注册 org.mayos.Photos.desktop 和 MayOS 会话专用的 /etc/xdg/mayos-mimeapps.list。通过 xdg-open 打开实际 Linux 本地 JPEG（.jpg/.jpeg）、PNG、WebP 文件时默认启动照片查看器。用户自己的 mimeapps.list 可覆盖该默认值，不改变其他 MIME 类型的关联。
 
 当前内置 Files 使用 MayFS 虚拟文件系统，尚未接入真实 Linux 目录和双击分派。不要将 MayFS 虚拟名称直接作为主机绝对路径。应用最终图标、完整硬盘镜像构建和 QEMU 验收仍待完成；测试截图不是正式发布产物。
+
+## 压缩包管理器
+
+安装版构建时使用 `make linux-installed-desktop linux-installed-apps`，其中
+压缩包工具需要 `libarchive-dev` 和 `libxext-dev`。启动台可以搜索「压缩包」或
+`archive`。在路径栏输入本地 ZIP、7z、tar 或 tar.gz 文件可预览内容，解压时填写
+一个尚不存在的目标目录。创建 ZIP 页支持将一个本地文件打包，命令行可传入多个文件。
+
+    mayos-archive --list /home/mayos/example.7z
+    mayos-archive --extract /home/mayos/example.tar.gz /home/mayos/example
+    mayos-archive --zip /home/mayos/new.zip /home/mayos/a.txt /home/mayos/b.txt
+
+安装版在 MayOS X11 会话中注册相应 MIME 类型；系统文件关联允许通过
+`xdg-open` 调用。解压拒绝归档中的链接、越界路径和特殊文件，无覆盖写入，
+并限制条目数及总解压大小。MayOS 内置文件管理器的本地路径集成属于后续工作。

@@ -5,6 +5,7 @@ on:
     branches:
       - feat/linux64-photo-viewer
       - feat/linux64-ai-app-icons
+      - feat/linux64-archive-manager
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -101,7 +102,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -161,7 +162,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -183,3 +184,40 @@ jobs:
           git diff --check
           git diff --exit-code
           git status --short --branch
+
+  archive:
+    if: github.ref == 'refs/heads/feat/linux64-archive-manager'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare native archive and X11 tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libarchive-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev 7zip xvfb xauth xdotool openbox desktop-file-utils
+      - name: Build and validate archives
+        run: |
+          make linux-archive linux-installed-desktop
+          command -v 7zz || command -v 7z
+          python3 linux/test_archive.py build/linux/mayos-archive
+          desktop-file-validate linux/installed/org.mayos.Archive.desktop
+          bash -n linux/installed/package-root linux/installed/bootstrap-root
+          git diff --check
+      - name: Open Archive Manager from the MayOS launcher
+        run: |
+          sudo install -m 0755 build/linux/mayos-archive /usr/bin/mayos-archive
+          mkdir -p build/ci-archive
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' bash linux/ci_archive_window.sh
+      - name: Upload native archive evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-x11-${{ github.sha }}
+          path: versions/0.5.4-beta.4-dev/build/ci-archive/
+          retention-days: 7

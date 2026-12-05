@@ -459,7 +459,7 @@ build/linux/mayos-desktop-low-memory: build/font.h build/ime_data.h build/cat_im
 # Optional standalone installed-X11 photos application; does not affect Live/MayKernel builds.
 .PHONY: linux-photo-viewer
 linux-photo-viewer: build/linux/mayos-photos
-build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h linux/photo_chrome.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h linux/app_chrome.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild linux/photo_viewer.c linux/photo_image.c \
 		$(shell pkg-config --cflags --libs x11 xext libpng libjpeg libwebp) -o $@
@@ -474,4 +474,13 @@ build/linux/mayos-screenshot: linux/screenshot.c
 
 # Build optional installed Linux64 apps alongside the desktop before packaging.
 .PHONY: linux-installed-apps
-linux-installed-apps: linux-photo-viewer linux-screenshot
+linux-installed-apps: linux-photo-viewer linux-screenshot linux-archive
+
+.PHONY: linux-archive
+ARCHIVE_CFLAGS ?= $(shell pkg-config --cflags libarchive xext)
+ARCHIVE_LIBS ?= $(shell pkg-config --libs libarchive xext)
+linux-archive: build/linux/mayos-archive
+build/linux/mayos-archive: linux/archive_manager.c linux/archive_tool.c linux/archive_tool.h linux/app_chrome.h kernel/design_palette.h build/linux_icons.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild $(X11_CFLAGS) $(ARCHIVE_CFLAGS) \
+		linux/archive_manager.c linux/archive_tool.c $(X11_LIBS) $(ARCHIVE_LIBS) -o $@

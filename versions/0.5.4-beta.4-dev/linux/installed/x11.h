@@ -15,7 +15,7 @@ static Window x_firefox, x_photos, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
-static pid_t photos_child, screenshot_child;
+static pid_t photos_child, screenshot_child, archive_child;
 static int screenshot_pending;
 
 static int keycode(unsigned int code, int value);
@@ -202,6 +202,8 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
             firefox_children[i] = 0;
     if (photos_child && waitpid(photos_child, NULL, WNOHANG) == photos_child)
         photos_child = 0;
+    if (archive_child && waitpid(archive_child, NULL, WNOHANG) == archive_child)
+        archive_child = 0;
     if (screenshot_child && waitpid(screenshot_child, NULL, WNOHANG) == screenshot_child)
         screenshot_child = 0;
     static time_t last_check;
@@ -309,6 +311,24 @@ int platform_photos_open(void) {
         _exit(127);
     }
     photos_child = pid;
+    return 1;
+}
+
+int platform_archive_ready(void) {
+    return geteuid() != 0 && access("/usr/bin/mayos-archive", X_OK) == 0;
+}
+
+int platform_archive_open(void) {
+    if (!platform_archive_ready()) return 0;
+    if (archive_child) return 1;
+    pid_t pid = fork();
+    if (pid < 0) return 0;
+    if (!pid) {
+        execl("/usr/bin/mayos-archive", "mayos-archive", (char *)NULL);
+        _exit(127);
+    }
+    /* Reap in the event loop, as with the Photos viewer. */
+    archive_child = pid;
     return 1;
 }
 

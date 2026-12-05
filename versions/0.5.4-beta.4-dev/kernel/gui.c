@@ -3846,7 +3846,7 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_COUNT };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3872,6 +3872,7 @@ static int apps_list(AppEntry *result) {
 #ifdef MAYOS_INSTALLED_X11
         {APP_CALCULATOR, (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR), window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
         {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
+        {APP_ARCHIVE, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE, pointer_label("压缩包", "Archives"), "archive zip 7z tar 压缩包"},
         {APP_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, pointer_label("截图", "Screenshot"), "screenshot capture print 截图 截屏"},
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"}
@@ -3885,6 +3886,7 @@ static int apps_list(AppEntry *result) {
 #endif
 #ifdef MAYOS_INSTALLED_X11
         if (entry.id == APP_PHOTOS && !platform_photos_ready()) continue;
+        if (entry.id == APP_ARCHIVE && !platform_archive_ready()) continue;
         if (entry.id == APP_SCREENSHOT && !platform_screenshot_ready()) continue;
 #endif
         if (contains(entry.keywords, search) || contains(entry.name, search)) result[count++] = entry;
@@ -3955,6 +3957,11 @@ static void launch_app(enum AppId id) {
         if (!platform_photos_open()) notify(pointer_label("照片启动失败", "Could not launch Photos"));
 #endif
         break;
+    case APP_ARCHIVE:
+#ifdef MAYOS_INSTALLED_X11
+        if (!platform_archive_open()) notify(pointer_label("压缩包工具启动失败", "Could not launch Archive Manager"));
+#endif
+        break;
     case APP_SCREENSHOT:
 #ifdef MAYOS_INSTALLED_X11
         if (!platform_screenshot_open()) notify(pointer_label("截图启动失败", "Could not launch Screenshot"));
@@ -3982,13 +3989,14 @@ static void launch_app(enum AppId id) {
 }
 
 #define LAUNCHER_WIDTH 856
-#define LAUNCHER_HEIGHT 390
 #define LAUNCHER_X ((W - LAUNCHER_WIDTH) / 2)
 #define LAUNCHER_Y 112
 #ifdef MAYOS_INSTALLED_X11
+#define LAUNCHER_HEIGHT 450
 #define LAUNCHER_COLUMNS 5
 #define LAUNCHER_TILE_WIDTH 151
 #else
+#define LAUNCHER_HEIGHT 390
 #define LAUNCHER_COLUMNS 4
 #define LAUNCHER_TILE_WIDTH 194
 #endif
