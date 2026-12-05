@@ -59,6 +59,15 @@
 </div>
 </section>
 <section class="container updates-section">
+<div class="updates-unreleased" id="linux64-beta5-development" aria-labelledby="linux64-beta5-title">
+<div class="updates-unreleased-heading"><span class="updates-kicker">开发快照 · 2026-12-05 · X11 CI 4/4</span>
+<h2 id="linux64-beta5-title">Linux64 Beta 5：原生应用、真实文件与常驻 Dock</h2></div>
+<p>开发基线 <code>285fa35</code>（<code>feat/linux64-dock-apps</code>）。计算器、照片、截图和压缩包管理器在安装对应程序后可从 Dock 启动；照片窗口复用 MayOS 的圆角、标题栏及控制图标。照片支持 JPEG、PNG、静态 WebP、缩放、旋转、同目录浏览、拖动及路径粘贴。</p>
+<p>截图支持全屏、选区、PNG 保存及剪贴板复制；压缩包支持 ZIP、7z、tar、tar.gz 的预览和解压，以及 ZIP 创建。真实本地文件管理器已接入目录搜索、新建文件夹、复制、重命名、同文件系统移动和图片、归档的默认应用打开。原 MayFS 工作区保留。用户可覆盖默认 MIME 关联。</p>
+<p>Miku 主题色 <code>#88CED1</code> 已加入个性化选项，原黑白主题保留。支持导入至少 1920×1080 的 16:9 本地壁纸，当前内部画布仍为 1280×720；第三方壁纸不随系统内置。</p>
+<p><strong>验收范围：</strong> 最新提交的桌面构建、照片、截图和本地文件/Dock 四个 Job 全部成功；压缩包专项在前序提交通过，本次跳过。最新应用的低内存硬盘 QEMU、A/B 升级及实体机验收仍待完成。已有公开 Beta 5 安装预览 ISO 不包含这些后续应用改动，未新增发行版本或镜像。</p>
+<div class="actions"><a class="btn secondary" href="linux64-screenshots.html#desktop-tools-preview">查看真实运行截图</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47482278792">最新 CI</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47478415141">压缩包专项 CI</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/commit/285fa35f0148d15cc82178e5a2671d8bf39525f1">开发提交</a></div>
+</div>
 <div class="updates-unreleased" id="linux64-bing-development" aria-labelledby="linux64-bing-title">
 <div class="updates-unreleased-heading"><span class="updates-kicker">开发分支 · 2026-11-29 · QEMU 实测</span>
 <h2 id="linux64-bing-title">Linux64 硬盘版恢复必应每日壁纸</h2></div>
