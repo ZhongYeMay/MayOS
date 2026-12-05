@@ -12,13 +12,15 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+#include "x11_text.h"
+
 #define PATH_CAP 4096
 #define TOOLBAR 94
 #define FOOTER 30
 static Display *d;
 static Window win;
 static GC gc;
-static XFontSet fonts;
+static MayText typography;
 static XIM im;
 static XIC ic;
 static Atom wm_delete, clipboard, utf8, paste_property;
@@ -26,7 +28,7 @@ static XImage *preview;
 static int preview_dirty = 1;
 static int pan_x, pan_y, panning, mouse_x, mouse_y;
 enum PhotoAction { OPEN, PREVIOUS, NEXT, ZOOM_OUT, ZOOM_IN, FIT, ROTATE, ACTION_COUNT };
-static const char *const captions[] = {"Open", "Prev", "Next", "-", "+", "Fit", "Rotate"};
+static const char *const captions[] = {"Open", "Previous", "Next", "−", "+", "Fit", "Rotate"};
 static Visual *visual;
 static int depth, width = 900, height = 620, rotation, zoom = 100, editing, running = 1;
 static PhotoImage photo;
@@ -47,9 +49,7 @@ static void fill(int x,int y,int w,int h,unsigned long color) {
     XSetForeground(d,gc,color); XFillRectangle(d,win,gc,x,y,(unsigned)w,(unsigned)h);
 }
 static void label(int x,int y,const char *s,unsigned long color) {
-    XSetForeground(d,gc,color);
-    if(fonts) Xutf8DrawString(d,win,fonts,gc,x,y,s,(int)strlen(s));
-    else XDrawString(d,win,gc,x,y,s,(int)strlen(s));
+    text_paint(&typography, typography.normal, x, y, width - x - 10, s, color);
 }
 #include "app_chrome.h"
 static void title(void) {
@@ -159,23 +159,23 @@ static void render_preview(void) {
 }
 
 static void clipped_label(int x, int y, const char *text, unsigned long ink) {
-    XRectangle rectangle = {(short)x, (short)(y - 15), (unsigned short)(width - x - 18), 22};
-    XSetClipRectangles(d, gc, 0, 0, &rectangle, 1, Unsorted);
-    label(x, y, text, ink);
-    XSetClipMask(d, gc, None);
+    text_paint(&typography, typography.normal, x, y, width - x - 18, text, ink);
 }
 
 static void draw(void) {
     chrome_draw(LINUX_ICON_PHOTOS, "Photos");
     rounded(12, TOOLBAR, width - 24, height - TOOLBAR - FOOTER, 12, bg);
     for (int i = 0; i < ACTION_COUNT; i++) {
-        rounded(24 + i * 65, 56, 60, 30, 9, button);
-        label(31 + i * 65, 76, captions[i], i == OPEN || photo.rgba ? fg : muted);
+        unsigned fill = i == OPEN ? MAY_DARK_ACTION : MAY_DARK_SURFACE;
+        unsigned ink = i == OPEN ? MAY_DARK_ON_ACTION : photo.rgba ? MAY_DARK_INK : MAY_DARK_MUTED;
+        rounded(24 + i * 65, 56, 60, 30, 8, from_hex(fill));
+        text_paint(&typography, typography.small, 31 + i * 65, 76, 54, captions[i], from_hex(ink));
     }
     if (width > 620) {
         char detail[64];
         snprintf(detail, sizeof(detail), "%d%%  |  %d deg", zoom, rotation * 90);
-        label(width - 130, 76, detail, muted);
+        rounded(width - 151, 56, 127, 30, 8, button);
+        text_paint(&typography, typography.small, width - 139, 76, 111, detail, muted);
     }
     if (preview_dirty) render_preview();
     if (preview) {
@@ -183,9 +183,17 @@ static void draw(void) {
                   TOOLBAR + (height - TOOLBAR - FOOTER - preview->height) / 2,
                   (unsigned)preview->width, (unsigned)preview->height);
     } else if (!photo.rgba) {
-        label(26, 125, "Open a local JPG, PNG or WebP image.", muted);
+        chrome_mask(30, TOOLBAR + 26, 46, LINUX_ICON_PHOTOS, MAY_DARK_BACKGROUND, MAY_DARK_MUTED);
+        text_paint(&typography, typography.strong, 92, TOOLBAR + 47, width - 120, "Open a photo", fg);
+        label(92, TOOLBAR + 72, "JPG, PNG or WebP  ·  Ctrl+O", muted);
     } else label(26, 125, "Unable to draw the image.", muted);
-    clipped_label(24, height - 10, status, muted);
+    fill(24, height - 28, width - 48, 1, from_hex(MAY_DARK_LINE));
+    if (photo.rgba && !editing) {
+        const char *name = strrchr(path, '/');
+        text_paint(&typography, typography.small, 24, height - 10, (width - 48) / 2,
+                   name ? name + 1 : path, fg);
+        text_paint(&typography, typography.small, width / 2, height - 10, width / 2 - 24, status, muted);
+    } else clipped_label(24, height - 10, status, muted);
     if (editing) {
         rounded(24, TOOLBAR + 12, width - 48, 75, 12, panel);
         label(38, TOOLBAR + 37, "Local path   •   Enter: open   •   Esc: cancel", fg);
@@ -371,10 +379,7 @@ int main(int argc, char **argv) {
     XSetClassHint(d, win, &class_hint);
     chrome_init(LINUX_ICON_PHOTOS);
     gc = XCreateGC(d, win, 0, NULL);
-    char **missing = NULL, *fallback = NULL;
-    int count = 0;
-    fonts = XCreateFontSet(d, "-*-*-medium-r-normal--14-*-*-*-*-*-*-*", &missing, &count, &fallback);
-    if (missing) XFreeStringList(missing);
+    typography = text_open(d, win);
     im = XOpenIM(d, NULL, NULL, NULL);
     if (im) ic = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
                           XNClientWindow, win, XNFocusWindow, win, NULL);
@@ -400,7 +405,7 @@ int main(int argc, char **argv) {
     photo_free(&photo);
     if (ic) XDestroyIC(ic);
     if (im) XCloseIM(im);
-    if (fonts) XFreeFontSet(d, fonts);
+    text_close(d, &typography);
     XFreeGC(d, gc);
     XDestroyWindow(d, win);
     XCloseDisplay(d);

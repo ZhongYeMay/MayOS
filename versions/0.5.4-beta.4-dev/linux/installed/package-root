@@ -20,6 +20,9 @@ install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
 # Install optional native applications built alongside the desktop.
 app_dir=$(dirname "$desktop")
+if [[ -x "$app_dir/mayos-files" ]]; then
+    install -D -m 0755 "$app_dir/mayos-files" "$root/usr/bin/mayos-files"
+fi
 if [[ -x "$app_dir/mayos-photos" ]]; then
     install -D -m 0755 "$app_dir/mayos-photos" "$root/usr/bin/mayos-photos"
     install -D -m 0644 "$source_dir/org.mayos.Photos.desktop" \

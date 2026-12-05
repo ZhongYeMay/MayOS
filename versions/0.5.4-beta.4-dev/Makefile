@@ -459,22 +459,22 @@ build/linux/mayos-desktop-low-memory: build/font.h build/ime_data.h build/cat_im
 # Optional standalone installed-X11 photos application; does not affect Live/MayKernel builds.
 .PHONY: linux-photo-viewer
 linux-photo-viewer: build/linux/mayos-photos
-build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h linux/app_chrome.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h linux/app_chrome.h linux/x11_text.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild linux/photo_viewer.c linux/photo_image.c \
-		$(shell pkg-config --cflags --libs x11 xext libpng libjpeg libwebp) -o $@
+		$(shell pkg-config --cflags --libs x11 xext xft libpng libjpeg libwebp) -o $@
 
 # Optional X11 screenshot utility.
 .PHONY: linux-screenshot
 linux-screenshot: build/linux/mayos-screenshot
-build/linux/mayos-screenshot: linux/screenshot.c linux/screenshot_png.c linux/screenshot_png.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-screenshot: linux/screenshot.c linux/screenshot_png.c linux/screenshot_png.h linux/x11_text.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild linux/screenshot.c linux/screenshot_png.c \
-		$(shell pkg-config --cflags --libs x11 libpng) -o $@
+		$(shell pkg-config --cflags --libs x11 xft libpng) -o $@
 
 # Build optional installed Linux64 apps alongside the desktop before packaging.
 .PHONY: linux-installed-apps
-linux-installed-apps: linux-photo-viewer linux-screenshot linux-archive
+linux-installed-apps: linux-photo-viewer linux-screenshot linux-archive linux-files
 
 .PHONY: linux-archive
 ARCHIVE_CFLAGS ?= $(shell pkg-config --cflags libarchive xext)
@@ -484,3 +484,10 @@ build/linux/mayos-archive: linux/archive_manager.c linux/archive_tool.c linux/ar
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild $(X11_CFLAGS) $(ARCHIVE_CFLAGS) \
 		linux/archive_manager.c linux/archive_tool.c $(X11_LIBS) $(ARCHIVE_LIBS) -o $@
+
+.PHONY: linux-files
+linux-files: build/linux/mayos-files
+build/linux/mayos-files: linux/files_local.c linux/x11_text.h linux/app_chrome.h kernel/design_palette.h build/linux_icons.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild $< \
+		$(shell pkg-config --cflags --libs x11 xext xft) -o $@

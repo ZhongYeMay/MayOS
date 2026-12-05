@@ -7,6 +7,7 @@ on:
       - feat/linux64-ai-app-icons
       - feat/linux64-archive-manager
       - feat/linux64-photo-capture-refresh
+      - feat/linux64-native-files-ui
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -32,7 +33,7 @@ jobs:
       - name: Prepare native codecs and X11
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core xdg-utils shared-mime-info file x11-utils desktop-file-utils libxext-dev libxtst6 openbox xclip
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core xdg-utils shared-mime-info file x11-utils desktop-file-utils libxext-dev libxtst6 openbox xclip libxft-dev fonts-dejavu-core
       - name: Compile viewer and run decoder regression
         run: |
           make linux-photo-viewer
@@ -103,7 +104,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -163,7 +164,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -177,7 +178,7 @@ jobs:
       - name: Prepare X11 and PNG toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libxtst6 xvfb xauth x11-utils python3-pil xclip
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libxtst6 xvfb xauth x11-utils python3-pil xclip libxft-dev fonts-dejavu-core
       - name: Compile and verify screenshot output
         run: |
           make linux-screenshot
@@ -221,4 +222,35 @@ jobs:
         with:
           name: archive-x11-${{ github.sha }}
           path: versions/0.5.4-beta.4-dev/build/ci-archive/
+          retention-days: 7
+
+  native-files:
+    if: github.ref == 'refs/heads/feat/linux64-native-files-ui'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare file manager integration
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-dejavu-core fonts-noto-cjk libx11-dev libxext-dev libxft-dev libarchive-dev libpng-dev libwebp-dev libjpeg-dev libcurl4-openssl-dev libjson-c-dev openbox xvfb xauth xdotool xdg-utils shared-mime-info libglib2.0-bin
+          make linux-files linux-photo-viewer linux-archive linux-installed-desktop
+          sudo install -m 0755 build/linux/mayos-files build/linux/mayos-photos build/linux/mayos-archive /usr/bin/
+      - name: Verify local files through the MayOS dock
+        run: |
+          mkdir -p build/ci-files
+          xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' bash linux/ci_local_files.sh build/ci-files
+          bash -n linux/installed/package-root
+          git diff --check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-files-x11-${{ github.sha }}
+          path: versions/0.5.4-beta.4-dev/build/ci-files/
           retention-days: 7

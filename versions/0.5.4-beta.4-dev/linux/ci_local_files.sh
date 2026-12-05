@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+evidence=$(realpath "$1")
+work=$(mktemp -d)
+trap 'jobs -pr | xargs -r kill 2>/dev/null || true; rm -r -- "$work"' EXIT
+export HOME="$work"
+export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CURRENT_DESKTOP=MayOS
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/applications" "$work/Downloads" "$work/Documents"
+cp linux/installed/org.mayos.{Photos,Archive}.desktop "$XDG_DATA_HOME/applications/"
+cp linux/installed/mayos-mimeapps.list "$XDG_CONFIG_HOME/mimeapps.list"
+(
+    cd "$work/Downloads"
+    printf 'first file\n' > Alpha.txt
+    printf 'second file\n' > Bravo.txt
+    python3 - <<'PY'
+from PIL import Image, ImageDraw
+from zipfile import ZipFile
+image = Image.new("RGB", (320, 200), "#365a82")
+ImageDraw.Draw(image).rectangle((100, 60, 220, 140), fill="#88ced1")
+image.save("Local photo.png")
+with ZipFile("Sample archive.zip", "w") as archive:
+    archive.writestr("README.txt", "MayOS")
+PY
+)
+openbox --sm-disable > "$evidence/openbox.log" 2>&1 &
+build/linux/mayos-desktop-installed > "$evidence/desktop.log" 2>&1 &
+for _ in $(seq 1 80); do
+    if grep -q 'MayOS: desktop ready' "$evidence/desktop.log"; then break; fi
+    sleep .1
+done
+grep -q 'MayOS: desktop ready' "$evidence/desktop.log"
+desk=$(timeout 8 xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -1)
+xdotool windowactivate --sync "$desk" key Super_L
+sleep .25
+xdotool type --clearmodifiers files
+xdotool key Return
+files=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSFiles$' | head -1)
+xdotool windowactivate --sync "$files"
+sleep .2
+
+# Go to a real directory from the sidebar, search it, and open the result.
+xdotool mousemove --window "$files" 80 221 click 1 key ctrl+f
+xdotool type --clearmodifiers 'Local photo'
+xdotool key Return Down Return
+photo=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSPhotos$' | head -1)
+xdotool getwindowname "$photo" | grep '320 x 200'
+xdotool windowactivate --sync "$photo" key Escape
+xdotool windowactivate --sync "$files" key Escape
+sleep .2
+
+# Capture evidence before file mutations and open by actual double-click.
+python3 - "$evidence/native-files.png" <<'PY'
+from PIL import ImageGrab
+import sys
+ImageGrab.grab().save(sys.argv[1])
+PY
+xdotool mousemove --window "$files" 290 263 click --repeat 2 1
+archive=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
+xdotool windowactivate --sync "$archive" key Escape
+xdotool windowactivate --sync "$files"
+
+# Create a directory, copy a file, rename it, then move another file.
+xdotool key ctrl+n
+xdotool type --clearmodifiers 'Work'
+xdotool key Return
+test -d "$work/Downloads/Work"
+xdotool key ctrl+f
+xdotool type --clearmodifiers 'Alpha.txt'
+xdotool key Return Down ctrl+c Escape ctrl+l ctrl+a
+xdotool type --clearmodifiers "$work/Downloads/Work"
+xdotool key Return ctrl+v
+for _ in $(seq 1 40); do
+    if test -f "$work/Downloads/Work/Alpha.txt"; then break; fi
+    sleep .1
+done
+cmp "$work/Downloads/Alpha.txt" "$work/Downloads/Work/Alpha.txt"
+xdotool key Down F2 ctrl+a
+xdotool type --clearmodifiers 'Renamed.txt'
+xdotool key Return
+test -f "$work/Downloads/Work/Renamed.txt"
+xdotool key BackSpace ctrl+f
+xdotool type --clearmodifiers 'Bravo'
+xdotool key Return Down ctrl+x Escape ctrl+l ctrl+a
+xdotool type --clearmodifiers "$work/Downloads/Work"
+xdotool key Return ctrl+v
+test -f "$work/Downloads/Work/Bravo.txt"
+test ! -e "$work/Downloads/Bravo.txt"
+printf 'PASS MayOS Files real folders, search, image and archive handlers, mkdir, copy, rename and move\n'

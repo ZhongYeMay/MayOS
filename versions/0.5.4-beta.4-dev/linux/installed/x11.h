@@ -11,11 +11,11 @@ static Display *x_display;
 static Window x_window;
 static XImage *x_image;
 static Atom x_close, x_clients, x_active, x_request_close;
-static Window x_firefox, x_photos, x_focused;
+static Window x_firefox, x_photos, x_files, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
-static pid_t photos_child, screenshot_child, archive_child;
+static pid_t photos_child, screenshot_child, archive_child, files_child;
 static int screenshot_pending;
 
 static int keycode(unsigned int code, int value);
@@ -76,7 +76,7 @@ static void x11_refresh_apps(void) {
     Window *active = x11_windows(x_active, &count);
     x_focused = count ? active[0] : None;
     if (active) XFree(active);
-    x_firefox = x_photos = None;
+    x_firefox = x_photos = x_files = None;
     Window *clients = x11_windows(x_clients, &count);
     while (count > 0) {
         Window window = clients[--count];
@@ -85,9 +85,11 @@ static void x11_refresh_apps(void) {
         int firefox = hint.res_class && (!strcasecmp(hint.res_class, "firefox") ||
                                          !strcasecmp(hint.res_class, "firefox-esr"));
         int photos = hint.res_class && !strcasecmp(hint.res_class, "MayOSPhotos");
+        int files = hint.res_class && !strcasecmp(hint.res_class, "MayOSFiles");
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
         if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
+        if (files && (!x_files || window == x_focused)) x_files = window;
         if (photos && (!x_photos || window == x_focused)) x_photos = window;
     }
     if (clients) XFree(clients);
@@ -200,6 +202,8 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
     for (unsigned i = 0; i < sizeof(firefox_children) / sizeof(firefox_children[0]); i++)
         if (firefox_children[i] && waitpid(firefox_children[i], NULL, WNOHANG) == firefox_children[i])
             firefox_children[i] = 0;
+    if (files_child && waitpid(files_child, NULL, WNOHANG) == files_child)
+        files_child = 0;
     if (photos_child && waitpid(photos_child, NULL, WNOHANG) == photos_child)
         photos_child = 0;
     if (archive_child && waitpid(archive_child, NULL, WNOHANG) == archive_child)
@@ -279,6 +283,38 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
         }
     }
     return 0;
+}
+
+int platform_files_ready(void) {
+    return geteuid() != 0 && access("/usr/bin/mayos-files", X_OK) == 0;
+}
+
+int platform_files_state(void) {
+    return !x_files ? 0 : x_files == x_focused ? 2 : 1;
+}
+
+void platform_files_window_action(int close) {
+    if (!x_files) return;
+    if (close) x11_window_message(x_files, x_request_close, CurrentTime, 2, 0);
+    else XIconifyWindow(x_display, x_files, DefaultScreen(x_display));
+}
+
+int platform_files_open(void) {
+    x11_refresh_apps();
+    if (x_files) {
+        x11_window_message(x_files, x_active, 2, CurrentTime, x_focused);
+        return 1;
+    }
+    if (files_child) return 1;
+    if (!platform_files_ready()) return 0;
+    pid_t child = fork();
+    if (child < 0) return 0;
+    if (!child) {
+        execl("/usr/bin/mayos-files", "mayos-files", (char *)NULL);
+        _exit(127);
+    }
+    files_child = child;
+    return 1;
 }
 
 /* Only expose Photos when its optional executable has been installed. */

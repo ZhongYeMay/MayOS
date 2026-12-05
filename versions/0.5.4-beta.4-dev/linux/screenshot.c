@@ -18,6 +18,8 @@
 #include <spawn.h>
 #include <sys/wait.h>
 
+#include "x11_text.h"
+
 extern char **environ;
 
 /* One user-initiated capture. Never capture after the overlay is mapped. */
@@ -29,6 +31,8 @@ static int sw, sh, x0, y0, x1, y1, dragging, selected;
 enum CaptureAction { REGION, FULL, COPY, SAVE, CANCEL, ACTION_COUNT };
 static const char *const captions[] = {"Region", "Full screen", "Copy PNG", "Save PNG", "Cancel"};
 static Cursor crosshair;
+static MayText typography;
+static int hovered = -1;
 static const char *output;
 static char default_output[PATH_MAX];
 static char status[160] = "Drag an area, or capture the full screen.";
@@ -57,9 +61,19 @@ static void fill(int x, int y, int width, int height, unsigned hex) {
     XFillRectangle(d, win, gc, x, y, (unsigned)width, (unsigned)height);
 }
 
-static void label(int x, int y, const char *text, unsigned hex) {
+static void round_box(int x, int y, int width, int height, int radius, unsigned hex) {
+    fill(x + radius, y, width - radius * 2, height, hex);
+    fill(x, y + radius, width, height - radius * 2, hex);
     XSetForeground(d, gc, color(hex >> 16, (hex >> 8) & 255, hex & 255));
-    XDrawString(d, win, gc, x, y, text, (int)strlen(text));
+    for (int i = 0; i < 4; i++)
+        XFillArc(d, win, gc, x + (i & 1 ? width - radius * 2 : 0),
+                 y + (i & 2 ? height - radius * 2 : 0),
+                 (unsigned)(radius * 2), (unsigned)(radius * 2), 0, 360 * 64);
+}
+
+static void label(int x, int y, int width, const char *text, unsigned hex, XftFont *font) {
+    text_paint(&typography, font, x, y, width, text,
+               color(hex >> 16, (hex >> 8) & 255, hex & 255));
 }
 
 static int bar_width(void) { return sw > 656 ? 640 : sw - 16; }
@@ -77,29 +91,33 @@ static void draw(void) {
         char dimensions[40];
         snprintf(dimensions, sizeof(dimensions), "%d x %d", box.width, box.height);
         int x = bound(box.x, sw - 95), y = bound(box.y + box.height + 6, sh - 23);
-        fill(x, y, 94, 22, MAY_DARK_PANEL);
-        label(x + 7, y + 15, dimensions, MAY_DARK_INK);
+        round_box(x, y, 94, 22, 7, MAY_DARK_PANEL);
+        label(x + 7, y + 15, 80, dimensions, MAY_DARK_INK, typography.small);
     }
     if (!dragging) {
         int left = bar_left(), span = bar_width(), step = button_width();
-        fill(left, 8, span, 81, MAY_DARK_LINE);
-        fill(left + 1, 9, span - 2, 79, MAY_DARK_PANEL);
+        round_box(left, 8, span, 81, 13, MAY_DARK_LINE);
+        round_box(left + 1, 9, span - 2, 79, 12, MAY_DARK_PANEL);
         for (int y = 0; y < 18; y++)
             for (int x = 0; x < 18; x++)
                 if (linux_icons[LINUX_ICON_SCREENSHOT][y * LINUX_ICON_SIZE / 18 * LINUX_ICON_SIZE +
                                                        x * LINUX_ICON_SIZE / 18] > 110)
                     fill(left + 9 + x, 13 + y, 1, 1, MAY_DARK_INK);
-        label(left + 34, 26, "MayOS Screenshot", MAY_DARK_INK);
+        label(left + 34, 27, span - 50, "MayOS Screenshot", MAY_DARK_INK, typography.normal);
         for (int i = 0; i < ACTION_COUNT; i++) {
             int x = left + 9 + step * i;
-            fill(x, 35, step - 4, 23, i == SAVE && selected ? MAY_DARK_SELECTION : MAY_DARK_SURFACE);
-            label(x + 4, 50, sw < 420 && i == FULL ? "Full" : captions[i],
-                  (i == SAVE || i == COPY) && !selected ? MAY_DARK_MUTED : MAY_DARK_INK);
+            int available = (i != SAVE && i != COPY) || selected;
+            unsigned fill_color = i == SAVE && selected ? MAY_DARK_ACTION :
+                                  i == hovered && available ? MAY_DARK_SELECTION : MAY_DARK_SURFACE;
+            unsigned ink = i == SAVE && selected ? MAY_DARK_ON_ACTION : available ? MAY_DARK_INK : MAY_DARK_MUTED;
+            const char *caption = captions[i];
+            if (sw < 420 && i == FULL) caption = "Full";
+            if (sw < 420 && i == COPY) caption = "Copy";
+            if (sw < 420 && i == SAVE) caption = "Save";
+            round_box(x, 35, step - 4, 24, 7, fill_color);
+            label(x + 7, 51, step - 12, caption, ink, typography.small);
         }
-        XRectangle clip = {(short)(left + 8), 61, (unsigned short)(span - 16), 23};
-        XSetClipRectangles(d, gc, 0, 0, &clip, 1, Unsorted);
-        label(left + 10, 76, status, MAY_DARK_MUTED);
-        XSetClipMask(d, gc, None);
+        label(left + 10, 77, span - 20, status, MAY_DARK_MUTED, typography.small);
     }
     XFlush(d);
 }
@@ -189,12 +207,19 @@ static int choose_default_output(void) {
     output=default_output;
     return 1;
 }
+static int button_at(int x, int y) {
+    int offset = x - bar_left() - 9, step = button_width();
+    if (y < 35 || y >= 59 || offset < 0 || offset / step >= ACTION_COUNT || offset % step >= step - 4)
+        return -1;
+    return offset / step;
+}
+
 static void capture_event(XEvent *event, int *done) {
     if (event->type == ButtonPress && event->xbutton.button == Button1) {
         int x = event->xbutton.x, y = event->xbutton.y;
         if (y >= 8 && y < 89 && x >= bar_left() && x < bar_left() + bar_width()) {
-            int button = (x - bar_left() - 9) / button_width();
-            if (y >= 35 && y < 58 && x >= bar_left() + 9 && button < ACTION_COUNT)
+            int button = button_at(x, y);
+            if (button >= 0)
                 *done = perform((enum CaptureAction)button);
             return;
         }
@@ -256,6 +281,7 @@ int main(int argc, char **argv) {
     win = XCreateWindow(d, root, 0, 0, (unsigned)sw, (unsigned)sh, 0, CopyFromParent,
                         InputOutput, CopyFromParent, CWOverrideRedirect, &attr);
     gc = XCreateGC(d, win, 0, NULL);
+    typography = text_open(d, win);
     crosshair = XCreateFontCursor(d, XC_crosshair);
     XStoreName(d, win, "MayOS Screenshot");
     XClassHint hint = {.res_name = "mayos-screenshot", .res_class = "MayOSScreenshot"};
@@ -279,7 +305,11 @@ int main(int argc, char **argv) {
                 if (next.type != MotionNotify) break;
                 XNextEvent(d, &event);
             }
-            if (!dragging) continue;
+            if (!dragging) {
+                int button = button_at(event.xmotion.x, event.xmotion.y);
+                if (hovered == button) continue;
+                hovered = button;
+            }
         }
         capture_event(&event, &done);
         if (!done && (event.type != Expose || event.xexpose.count == 0)) draw();
@@ -287,6 +317,7 @@ int main(int argc, char **argv) {
     if (pointer == GrabSuccess) XUngrabPointer(d, CurrentTime);
     if (keyboard == GrabSuccess) XUngrabKeyboard(d, CurrentTime);
     XFreeCursor(d, crosshair);
+    text_close(d, &typography);
     XFreeGC(d, gc);
     XDestroyWindow(d, win);
     XDestroyImage(shot);

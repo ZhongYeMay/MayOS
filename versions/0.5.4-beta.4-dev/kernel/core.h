@@ -68,6 +68,10 @@ int platform_browser_open(void);
 int platform_browser_state(void);
 void platform_browser_window_action(int close);
 #ifdef MAYOS_INSTALLED_X11
+int platform_files_ready(void);
+int platform_files_open(void);
+int platform_files_state(void);
+void platform_files_window_action(int close);
 int platform_photos_ready(void);
 int platform_photos_open(void);
 int platform_photos_state(void);

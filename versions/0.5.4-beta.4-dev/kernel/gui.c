@@ -3741,6 +3741,11 @@ static void taskbar(void) {
         }
 #endif
 #ifdef MAYOS_INSTALLED_X11
+        if (i == DOCK_FILES && platform_files_ready()) {
+            int state = platform_files_state();
+            open = state != 0;
+            active = state == 2;
+        }
         if (i == DOCK_PHOTOS) {
             int state = platform_photos_state();
             open = state != 0;
@@ -3776,6 +3781,8 @@ static void taskbar(void) {
                           (row == 1 && platform_browser_state());
 #endif
 #ifdef MAYOS_INSTALLED_X11
+            if (dock_popup == DOCK_FILES && platform_files_ready())
+                enabled = row == 0 || platform_files_state() != 0;
             if (dock_popup == DOCK_PHOTOS) enabled = platform_photos_state() != 0;
 #endif
             if (enabled && inside(mx, my, popup + 4, y, 174, 29))
@@ -3908,6 +3915,13 @@ static void launch_app(enum AppId id) {
     switch (id) {
     case APP_COUNT: return;
     case APP_FILES:
+#ifdef MAYOS_INSTALLED_X11
+        if (platform_files_ready()) {
+            if (!platform_files_open())
+                notify(pointer_label("文件管理器启动失败", "Could not launch Files"));
+            break;
+        }
+#endif
         if (folder == 3) {
             folder = 1;
             file_scroll = 0;
@@ -4714,6 +4728,11 @@ static void left_click(void) {
             }
 #endif
 #ifdef MAYOS_INSTALLED_X11
+            if (item == DOCK_FILES && platform_files_ready()) {
+                if (row == 0) launch_app(APP_FILES);
+                else platform_files_window_action(row == 2);
+                return;
+            }
             if (item == DOCK_PHOTOS) {
                 if (row == 0) launch_app(APP_PHOTOS);
                 else platform_photos_window_action(row == 2);
