@@ -467,9 +467,9 @@ build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_i
 # Optional X11 screenshot utility.
 .PHONY: linux-screenshot
 linux-screenshot: build/linux/mayos-screenshot
-build/linux/mayos-screenshot: linux/screenshot.c
+build/linux/mayos-screenshot: linux/screenshot.c linux/screenshot_png.c linux/screenshot_png.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $< \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild linux/screenshot.c linux/screenshot_png.c \
 		$(shell pkg-config --cflags --libs x11 libpng) -o $@
 
 # Build optional installed Linux64 apps alongside the desktop before packaging.

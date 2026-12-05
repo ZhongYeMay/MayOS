@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "photo_image.h"
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include <dirent.h>
@@ -20,7 +21,12 @@ static GC gc;
 static XFontSet fonts;
 static XIM im;
 static XIC ic;
-static Atom wm_delete;
+static Atom wm_delete, clipboard, utf8, paste_property;
+static XImage *preview;
+static int preview_dirty = 1;
+static int pan_x, pan_y, panning, mouse_x, mouse_y;
+enum PhotoAction { OPEN, PREVIOUS, NEXT, ZOOM_OUT, ZOOM_IN, FIT, ROTATE, ACTION_COUNT };
+static const char *const captions[] = {"Open", "Prev", "Next", "-", "+", "Fit", "Rotate"};
 static Visual *visual;
 static int depth, width = 900, height = 620, rotation, zoom = 100, editing, running = 1;
 static PhotoImage photo;
@@ -51,14 +57,20 @@ static void title(void) {
     XStoreName(d,win,s);
 }
 static int load(const char *name) {
-    if (!name || !*name || strlen(name)>=sizeof(path)) return 0;
+    if (!name || !*name || strlen(name) >= sizeof(path)) {
+        snprintf(status, sizeof(status), "Enter a valid local image path.");
+        return 0;
+    }
     PhotoResult r=photo_load(name,&photo);
     if(r!=PHOTO_OK) {
         const char *errors[]={"","Cannot open file","Invalid or unsupported image","Image exceeds memory limit","Not enough memory"};
         snprintf(status,sizeof(status),"%s",errors[r]); return 0;
     }
-    snprintf(path,sizeof(path),"%s",name); rotation=0; zoom=100;
-    snprintf(status,sizeof(status),"%u x %u  |  JPG / PNG / WebP  |  arrows: browse",photo.width,photo.height);
+    snprintf(path, sizeof(path), "%s", name);
+    rotation = pan_x = pan_y = 0;
+    zoom = 100;
+    preview_dirty = 1;
+    snprintf(status,sizeof(status),"%u x %u  |  Arrow keys: browse  |  Drag: pan",photo.width,photo.height);
     title(); return 1;
 }
 static int supported(const char *s) {
@@ -87,83 +99,310 @@ static void browse(int direction) {
     int len=snprintf(candidate,sizeof(candidate),"%s/%s",folder,name);
     if(len>0&&len<(int)sizeof(candidate))load(candidate);
 }
-static void draw_photo(void) {
-    if(!photo.rgba)return;
-    int aw=width-26, ah=height-TOOLBAR-FOOTER-12;
-    if(aw>1600)aw=1600;
-    if(ah>1000)ah=1000;
-    if(aw<1||ah<1)return;
-    int sw=(int)(rotation%2?photo.height:photo.width), sh=(int)(rotation%2?photo.width:photo.height);
-    double scale=(double)aw/sw; if((double)ah/sh<scale)scale=(double)ah/sh;
-    scale*=zoom/100.0;
-    int dw=(int)(sw*scale),dh=(int)(sh*scale); if(dw<1)dw=1;if(dh<1)dh=1;
-    int vw=dw<aw?dw:aw,vh=dh<ah?dh:ah;
-    XImage *image=XCreateImage(d,visual,(unsigned)depth,ZPixmap,0,NULL,(unsigned)vw,(unsigned)vh,32,0);
-    if(!image)return;
-    image->data=calloc((size_t)image->bytes_per_line,(size_t)vh);
-    if(!image->data){XDestroyImage(image);return;}
-    for(int y=0;y<vh;y++)for(int x=0;x<vw;x++){
-        int sx=(int)((long long)(x+(dw-vw)/2)*sw/dw), sy=(int)((long long)(y+(dh-vh)/2)*sh/dh),ix=sx,iy=sy;
-        switch(rotation){case 1:ix=sy;iy=(int)photo.height-1-sx;break;case 2:ix=(int)photo.width-1-sx;iy=(int)photo.height-1-sy;break;case 3:ix=(int)photo.width-1-sy;iy=sx;break;}
-        const unsigned char *p=photo.rgba+((size_t)iy*photo.width+(unsigned)ix)*4;
-        unsigned a=p[3], back=((x/12+y/12)%2)?72:48;
-        XPutPixel(image,x,y,rgb((p[0]*a+back*(255-a))/255,(p[1]*a+back*(255-a))/255,(p[2]*a+back*(255-a))/255));
+static int clamp(int value, int low, int high) {
+    return value < low ? low : value > high ? high : value;
+}
+
+static void render_preview(void) {
+    if (preview) {
+        XDestroyImage(preview);
+        preview = NULL;
     }
-    XPutImage(d,win,gc,image,0,0,(width-vw)/2,TOOLBAR+(height-TOOLBAR-FOOTER-vh)/2,(unsigned)vw,(unsigned)vh);
-    XDestroyImage(image);
-}
-static void draw(void) {
-    chrome_draw(LINUX_ICON_PHOTOS, "Photos");
-    rounded(12,TOOLBAR,width-24,height-TOOLBAR-FOOTER,12,bg);
-    const char *buttons[]={"Open","Prev","Next","-","+","Fit","Rotate"};
-    for(int i=0;i<7;i++){rounded(24+i*65,56,60,30,9,button);label(31+i*65,76,buttons[i],fg);}
-    char detail[64];snprintf(detail,sizeof(detail),"%d%%  |  %d deg",zoom,rotation*90);
-    if(width>620)label(width-130,76,detail,muted);
-    if(!photo.rgba)label(24,110,"Open an image with Ctrl+O or pass a local path.",muted);else draw_photo();
-    label(24,height-10,status,muted);
-    if(editing){fill(12,TOOLBAR+12,width-24,64,panel);label(22,TOOLBAR+32,"Local path (Enter: open, Esc: cancel)",fg);label(22,TOOLBAR+57,entry,fg);}
-    XFlush(d);
-}
-static void action(int k){
-    switch(k){case 0: editing=1;entry[0]=0;break;case 1:browse(-1);break;case 2:browse(1);break;
-    case 3:if(zoom>25)zoom-=25;break;case 4:if(zoom<400)zoom+=25;break;case 5:zoom=100;break;case 6:rotation=(rotation+1)%4;break;}
-    title();draw();
-}
-int main(int argc,char **argv){
-    if(argc>2){fprintf(stderr,"Usage: %s [local-image]\n",argv[0]);return 2;}
-    setlocale(LC_CTYPE, ""); XSetLocaleModifiers("");
-    d=XOpenDisplay(NULL);if(!d){fputs("Cannot open X11 display\n",stderr);return 1;}
-    int screen=DefaultScreen(d);visual=DefaultVisual(d,screen);depth=DefaultDepth(d,screen);
-    if(visual->class!=TrueColor){XCloseDisplay(d);return 1;}
-    bg=from_hex(MAY_DARK_BACKGROUND);panel=from_hex(MAY_DARK_PANEL);button=from_hex(MAY_DARK_SURFACE);fg=from_hex(MAY_DARK_INK);muted=from_hex(MAY_DARK_MUTED);
-    win=XCreateSimpleWindow(d,RootWindow(d,screen),20,20,(unsigned)width,(unsigned)height,0,0,bg);
-    XClassHint class_hint = {.res_name = "mayos-photos", .res_class = "MayOSPhotos"};
-    XSetClassHint(d,win,&class_hint);
-    chrome_init(LINUX_ICON_PHOTOS);
-    gc=XCreateGC(d,win,0,NULL);char **missing=NULL,*def=NULL;int count=0;
-    fonts=XCreateFontSet(d,"-*-*-medium-r-normal--14-*-*-*-*-*-*-*",&missing,&count,&def);if(missing)XFreeStringList(missing);
-    im=XOpenIM(d,NULL,NULL,NULL);if(im)ic=XCreateIC(im,XNInputStyle,XIMPreeditNothing|XIMStatusNothing,XNClientWindow,win,XNFocusWindow,win,NULL);
-    wm_delete=XInternAtom(d,"WM_DELETE_WINDOW",False);XSetWMProtocols(d,win,&wm_delete,1);
-    XSizeHints hints={0};hints.flags=PMinSize;hints.min_width=500;hints.min_height=240;XSetWMNormalHints(d,win,&hints);
-    XSelectInput(d,win,ExposureMask|StructureNotifyMask|KeyPressMask|ButtonPressMask|FocusChangeMask|PointerMotionMask|LeaveWindowMask|PropertyChangeMask);XMapWindow(d,win);
-    if(argc==2)load(argv[1]);
-    title();
-    while(running){XEvent ev;XNextEvent(d,&ev);if(XFilterEvent(&ev,win))continue;
-        if(ev.type==Expose&&ev.xexpose.count==0)draw();
-        else if(ev.type==ConfigureNotify){width=ev.xconfigure.width;height=ev.xconfigure.height;chrome_shape();draw();}
-        else if(ev.type==PropertyNotify&&ev.xproperty.atom==chrome_state){chrome_update_state();draw();}
-        else if(ev.type==MotionNotify){int h=chrome_hit(ev.xmotion.x,ev.xmotion.y);if(h!=chrome_hover){chrome_hover=h;draw();}}
-        else if(ev.type==LeaveNotify&&chrome_hover!=-1){chrome_hover=-1;draw();}
-        else if(ev.type==FocusIn){chrome_focused=1;if(ic)XSetICFocus(ic);draw();}else if(ev.type==FocusOut){chrome_focused=0;if(ic)XUnsetICFocus(ic);draw();}
-        else if(ev.type==ClientMessage&&(Atom)ev.xclient.data.l[0]==wm_delete)running=0;
-        else if(ev.type==ButtonPress){int x=ev.xbutton.x,y=ev.xbutton.y;if(chrome_click(&ev.xbutton))continue;if(ev.xbutton.button==Button1&&y>=56&&y<86&&x>=24&&x<479&&(x-24)%65<60)action((x-24)/65);else if(ev.xbutton.button==4)action(4);else if(ev.xbutton.button==5)action(3);}
-        else if(ev.type==KeyPress){KeySym key=NoSymbol;char buf[128];int n;Status s=0;
-            if(ic){n=Xutf8LookupString(ic,&ev.xkey,buf,sizeof(buf),&key,&s);if(s==XBufferOverflow)n=0;}else n=XLookupString(&ev.xkey,buf,sizeof(buf),&key,NULL);
-            if(editing){size_t len=strlen(entry);if(key==XK_Escape)editing=0;else if(key==XK_Return){editing=0;load(entry);}else if(key==XK_BackSpace&&len){do{--len;}while(len&&((unsigned char)entry[len]&0xc0)==0x80);entry[len]=0;}
-                else if(n>0&&len+(size_t)n<sizeof(entry)&&(unsigned char)buf[0]>=32){memcpy(entry+len,buf,(size_t)n);entry[len+n]=0;}
-                draw();}
-            else if(key==XK_Escape)running=0;else if(key==XK_o&&(ev.xkey.state&ControlMask))action(0);else if(key==XK_Left)action(1);else if(key==XK_Right)action(2);else if(key==XK_minus)action(3);else if(key==XK_plus||key==XK_equal)action(4);else if(key==XK_0)action(5);else if(key==XK_r)action(6);
+    preview_dirty = 0;
+    if (!photo.rgba) return;
+
+    int available_width = clamp(width - 26, 1, 1600);
+    int available_height = clamp(height - TOOLBAR - FOOTER - 12, 1, 1000);
+    int source_width = (int)(rotation % 2 ? photo.height : photo.width);
+    int source_height = (int)(rotation % 2 ? photo.width : photo.height);
+    double scale = (double)available_width / source_width;
+    if ((double)available_height / source_height < scale)
+        scale = (double)available_height / source_height;
+    scale *= zoom / 100.0;
+    int image_width = clamp((int)(source_width * scale), 1, 6400);
+    int image_height = clamp((int)(source_height * scale), 1, 4000);
+    int view_width = clamp(image_width, 1, available_width);
+    int view_height = clamp(image_height, 1, available_height);
+    int midpoint_x = (image_width - view_width) / 2;
+    int midpoint_y = (image_height - view_height) / 2;
+    pan_x = clamp(pan_x, -midpoint_x, image_width - view_width - midpoint_x);
+    pan_y = clamp(pan_y, -midpoint_y, image_height - view_height - midpoint_y);
+    int origin_x = midpoint_x + pan_x, origin_y = midpoint_y + pan_y;
+
+    XImage *image = XCreateImage(d, visual, (unsigned)depth, ZPixmap, 0, NULL,
+                                 (unsigned)view_width, (unsigned)view_height, 32, 0);
+    if (!image) return;
+    image->data = calloc((size_t)image->bytes_per_line, (size_t)view_height);
+    if (!image->data) {
+        XDestroyImage(image);
+        return;
+    }
+
+    for (int y = 0; y < view_height; y++) {
+        int sy = (y + origin_y) * source_height / image_height;
+        for (int x = 0; x < view_width; x++) {
+            int sx = (x + origin_x) * source_width / image_width;
+            int ix = sx, iy = sy;
+            switch (rotation) {
+            case 1: ix = sy; iy = (int)photo.height - 1 - sx; break;
+            case 2: ix = (int)photo.width - 1 - sx; iy = (int)photo.height - 1 - sy; break;
+            case 3: ix = (int)photo.width - 1 - sy; iy = sx; break;
+            }
+            const unsigned char *pixel = photo.rgba + ((size_t)iy * photo.width + (unsigned)ix) * 4;
+            unsigned alpha = pixel[3], shade = ((x / 12 + y / 12) % 2) ? 72 : 48;
+            XPutPixel(image, x, y, rgb((pixel[0] * alpha + shade * (255 - alpha)) / 255,
+                                      (pixel[1] * alpha + shade * (255 - alpha)) / 255,
+                                      (pixel[2] * alpha + shade * (255 - alpha)) / 255));
         }
     }
-    photo_free(&photo);if(ic)XDestroyIC(ic);if(im)XCloseIM(im);if(fonts)XFreeFontSet(d,fonts);XFreeGC(d,gc);XDestroyWindow(d,win);XCloseDisplay(d);return 0;
+    preview = image;
+}
+
+static void clipped_label(int x, int y, const char *text, unsigned long ink) {
+    XRectangle rectangle = {(short)x, (short)(y - 15), (unsigned short)(width - x - 18), 22};
+    XSetClipRectangles(d, gc, 0, 0, &rectangle, 1, Unsorted);
+    label(x, y, text, ink);
+    XSetClipMask(d, gc, None);
+}
+
+static void draw(void) {
+    chrome_draw(LINUX_ICON_PHOTOS, "Photos");
+    rounded(12, TOOLBAR, width - 24, height - TOOLBAR - FOOTER, 12, bg);
+    for (int i = 0; i < ACTION_COUNT; i++) {
+        rounded(24 + i * 65, 56, 60, 30, 9, button);
+        label(31 + i * 65, 76, captions[i], i == OPEN || photo.rgba ? fg : muted);
+    }
+    if (width > 620) {
+        char detail[64];
+        snprintf(detail, sizeof(detail), "%d%%  |  %d deg", zoom, rotation * 90);
+        label(width - 130, 76, detail, muted);
+    }
+    if (preview_dirty) render_preview();
+    if (preview) {
+        XPutImage(d, win, gc, preview, 0, 0, (width - preview->width) / 2,
+                  TOOLBAR + (height - TOOLBAR - FOOTER - preview->height) / 2,
+                  (unsigned)preview->width, (unsigned)preview->height);
+    } else if (!photo.rgba) {
+        label(26, 125, "Open a local JPG, PNG or WebP image.", muted);
+    } else label(26, 125, "Unable to draw the image.", muted);
+    clipped_label(24, height - 10, status, muted);
+    if (editing) {
+        rounded(24, TOOLBAR + 12, width - 48, 75, 12, panel);
+        label(38, TOOLBAR + 37, "Local path   •   Enter: open   •   Esc: cancel", fg);
+        clipped_label(38, TOOLBAR + 64, entry[0] ? entry : "Paste or type a file path", entry[0] ? fg : muted);
+    }
+    XFlush(d);
+}
+
+static void action(enum PhotoAction action) {
+    if (action != OPEN && !photo.rgba) return;
+    switch (action) {
+    case OPEN:
+        editing = 1;
+        entry[0] = 0;
+        break;
+    case PREVIOUS: browse(-1); break;
+    case NEXT: browse(1); break;
+    case ZOOM_OUT: zoom = clamp(zoom - 25, 25, 400); preview_dirty = 1; break;
+    case ZOOM_IN: zoom = clamp(zoom + 25, 25, 400); preview_dirty = 1; break;
+    case FIT:
+        zoom = 100;
+        pan_x = pan_y = 0;
+        preview_dirty = 1;
+        break;
+    case ROTATE:
+        rotation = (rotation + 1) % 4;
+        pan_x = pan_y = 0;
+        preview_dirty = 1;
+        break;
+    case ACTION_COUNT: break;
+    }
+    title();
+}
+
+static void paste_path(const XSelectionEvent *event) {
+    if (!editing || event->property != paste_property) return;
+    Atom type;
+    int format;
+    unsigned long count, remaining;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(d, win, paste_property, 0, PATH_CAP / 4, True, utf8,
+                           &type, &format, &count, &remaining, &data) == Success &&
+        type == utf8 && format == 8 && !remaining && count < sizeof(entry)) {
+        size_t length = 0;
+        while (length < count && data[length] >= 32 && data[length] != 127) length++;
+        memcpy(entry, data, length);
+        entry[length] = 0;
+    }
+    if (data) XFree(data);
+    XDeleteProperty(d, win, paste_property);
+}
+
+static void key_press(XKeyEvent *event) {
+    KeySym key = NoSymbol;
+    char bytes[128];
+    Status status_code = 0;
+    int count = ic ? Xutf8LookupString(ic, event, bytes, sizeof(bytes), &key, &status_code) :
+                     XLookupString(event, bytes, sizeof(bytes), &key, NULL);
+    if (editing) {
+        size_t length = strlen(entry);
+        if (key == XK_Escape) editing = 0;
+        else if (key == XK_Return || key == XK_KP_Enter) {
+            if (load(entry)) editing = 0;
+        } else if ((key == XK_v || key == XK_V) && (event->state & ControlMask)) {
+            XConvertSelection(d, clipboard, utf8, paste_property, win, event->time);
+        } else if (key == XK_BackSpace && length) {
+            do { length--; } while (length && ((unsigned char)entry[length] & 0xc0) == 0x80);
+            entry[length] = 0;
+        } else if (count > 0 && status_code != XBufferOverflow &&
+                   length + (size_t)count < sizeof(entry) && (unsigned char)bytes[0] >= 32) {
+            memcpy(entry + length, bytes, (size_t)count);
+            entry[length + count] = 0;
+        }
+        return;
+    }
+    switch (key) {
+    case XK_Escape: running = 0; break;
+    case XK_o: if (event->state & ControlMask) action(OPEN); break;
+    case XK_Left: action(PREVIOUS); break;
+    case XK_Right: action(NEXT); break;
+    case XK_minus: action(ZOOM_OUT); break;
+    case XK_plus: case XK_equal: action(ZOOM_IN); break;
+    case XK_0: action(FIT); break;
+    case XK_r: action(ROTATE); break;
+    }
+}
+
+static void mouse_press(XButtonEvent *event) {
+    if (chrome_click(event)) return;
+    int x = event->x, y = event->y;
+    if (event->button == Button1 && y >= 56 && y < 86 &&
+        x >= 24 && x < 24 + ACTION_COUNT * 65 && (x - 24) % 65 < 60)
+        action((enum PhotoAction)((x - 24) / 65));
+    else if (editing) return;
+    else if (event->button == Button4) action(ZOOM_IN);
+    else if (event->button == Button5) action(ZOOM_OUT);
+    else if (event->button == Button1 && photo.rgba && zoom > 100 &&
+             y >= TOOLBAR && y < height - FOOTER) {
+        panning = 1;
+        mouse_x = x;
+        mouse_y = y;
+    }
+}
+
+static int handle_event(XEvent *event) {
+    switch (event->type) {
+    case Expose: return event->xexpose.count == 0;
+    case ConfigureNotify:
+        if (width != event->xconfigure.width || height != event->xconfigure.height) {
+            width = event->xconfigure.width;
+            height = event->xconfigure.height;
+            preview_dirty = 1;
+            chrome_shape();
+        }
+        break;
+    case PropertyNotify:
+        if (event->xproperty.atom != chrome_state) return 0;
+        chrome_update_state();
+        break;
+    case MotionNotify:
+        if (panning) {
+            pan_x -= event->xmotion.x - mouse_x;
+            pan_y -= event->xmotion.y - mouse_y;
+            mouse_x = event->xmotion.x;
+            mouse_y = event->xmotion.y;
+            preview_dirty = 1;
+        } else {
+            int hover = chrome_hit(event->xmotion.x, event->xmotion.y);
+            if (hover == chrome_hover) return 0;
+            chrome_hover = hover;
+        }
+        break;
+    case LeaveNotify:
+        if (chrome_hover == -1) return 0;
+        chrome_hover = -1;
+        break;
+    case FocusIn: case FocusOut:
+        chrome_focused = event->type == FocusIn;
+        if (ic && chrome_focused) XSetICFocus(ic);
+        if (ic && !chrome_focused) XUnsetICFocus(ic);
+        if (!chrome_focused) panning = 0;
+        break;
+    case ClientMessage:
+        if ((Atom)event->xclient.data.l[0] == wm_delete) running = 0;
+        break;
+    case ButtonPress: mouse_press(&event->xbutton); break;
+    case ButtonRelease:
+        if (event->xbutton.button == Button1) panning = 0;
+        return 0;
+    case KeyPress: key_press(&event->xkey); break;
+    case SelectionNotify: paste_path(&event->xselection); break;
+    default: return 0;
+    }
+    return 1;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 2) {
+        fprintf(stderr, "Usage: %s [local-image]\n", argv[0]);
+        return 2;
+    }
+    setlocale(LC_CTYPE, "");
+    XSetLocaleModifiers("");
+    d = XOpenDisplay(NULL);
+    if (!d) {
+        fputs("Cannot open X11 display\n", stderr);
+        return 1;
+    }
+    int screen = DefaultScreen(d);
+    visual = DefaultVisual(d, screen);
+    depth = DefaultDepth(d, screen);
+    if (visual->class != TrueColor) {
+        XCloseDisplay(d);
+        return 1;
+    }
+    bg = from_hex(MAY_DARK_BACKGROUND);
+    panel = from_hex(MAY_DARK_PANEL);
+    button = from_hex(MAY_DARK_SURFACE);
+    fg = from_hex(MAY_DARK_INK);
+    muted = from_hex(MAY_DARK_MUTED);
+    win = XCreateSimpleWindow(d, RootWindow(d, screen), 20, 20, (unsigned)width, (unsigned)height, 0, 0, bg);
+    XClassHint class_hint = {.res_name = "mayos-photos", .res_class = "MayOSPhotos"};
+    XSetClassHint(d, win, &class_hint);
+    chrome_init(LINUX_ICON_PHOTOS);
+    gc = XCreateGC(d, win, 0, NULL);
+    char **missing = NULL, *fallback = NULL;
+    int count = 0;
+    fonts = XCreateFontSet(d, "-*-*-medium-r-normal--14-*-*-*-*-*-*-*", &missing, &count, &fallback);
+    if (missing) XFreeStringList(missing);
+    im = XOpenIM(d, NULL, NULL, NULL);
+    if (im) ic = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
+                          XNClientWindow, win, XNFocusWindow, win, NULL);
+    wm_delete = XInternAtom(d, "WM_DELETE_WINDOW", False);
+    clipboard = XInternAtom(d, "CLIPBOARD", False);
+    utf8 = XInternAtom(d, "UTF8_STRING", False);
+    paste_property = XInternAtom(d, "_MAYOS_PHOTO_PATH", False);
+    XSetWMProtocols(d, win, &wm_delete, 1);
+    XSizeHints hints = {.flags = PMinSize, .min_width = 500, .min_height = 240};
+    XSetWMNormalHints(d, win, &hints);
+    XSelectInput(d, win, ExposureMask | StructureNotifyMask | KeyPressMask | ButtonPressMask |
+                        ButtonReleaseMask | FocusChangeMask | PointerMotionMask | LeaveWindowMask |
+                        PropertyChangeMask);
+    if (argc == 2) load(argv[1]);
+    title();
+    XMapWindow(d, win);
+    while (running) {
+        XEvent event;
+        XNextEvent(d, &event);
+        if (!XFilterEvent(&event, win) && handle_event(&event) && running) draw();
+    }
+    if (preview) XDestroyImage(preview);
+    photo_free(&photo);
+    if (ic) XDestroyIC(ic);
+    if (im) XCloseIM(im);
+    if (fonts) XFreeFontSet(d, fonts);
+    XFreeGC(d, gc);
+    XDestroyWindow(d, win);
+    XCloseDisplay(d);
+    return 0;
 }

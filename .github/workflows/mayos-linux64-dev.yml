@@ -6,6 +6,7 @@ on:
       - feat/linux64-photo-viewer
       - feat/linux64-ai-app-icons
       - feat/linux64-archive-manager
+      - feat/linux64-photo-capture-refresh
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -31,7 +32,7 @@ jobs:
       - name: Prepare native codecs and X11
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core xdg-utils shared-mime-info file x11-utils desktop-file-utils libxext-dev libxtst6 openbox
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libjpeg-dev libwebp-dev python3-pil xvfb xauth xdotool ffmpeg fonts-dejavu-core xdg-utils shared-mime-info file x11-utils desktop-file-utils libxext-dev libxtst6 openbox xclip
       - name: Compile viewer and run decoder regression
         run: |
           make linux-photo-viewer
@@ -102,7 +103,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -162,7 +163,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -176,7 +177,7 @@ jobs:
       - name: Prepare X11 and PNG toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libxtst6 xvfb xauth x11-utils python3-pil
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libpng-dev libxtst6 xvfb xauth x11-utils python3-pil xclip
       - name: Compile and verify screenshot output
         run: |
           make linux-screenshot

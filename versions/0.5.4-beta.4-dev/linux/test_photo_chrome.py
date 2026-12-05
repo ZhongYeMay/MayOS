@@ -123,6 +123,22 @@ with tempfile.TemporaryDirectory(prefix="mayos-chrome-") as tmp:
         key("0")
         until(lambda: "100% | 90 deg" in title(w))
         print("PASS zoom and rotate")
+        pasted = root / "第二张 image.png"
+        Image.new("RGB", (137, 83), "navy").save(pasted)
+        S.run(["xclip", "-selection", "clipboard", "-t", "UTF8_STRING"],
+              input=os.fsencode(pasted), stdout=S.DEVNULL, stderr=S.DEVNULL, check=True)
+        control = X.XKeysymToKeycode(display, X.XStringToKeysym(b"Control_L"))
+        for shortcut in ("o", "v"):
+            T.XTestFakeKeyEvent(display, control, 1, 0)
+            key(shortcut)
+            T.XTestFakeKeyEvent(display, control, 0, 0)
+            sync()
+        key("Return")
+        until(lambda: "137 x 83 | 100% | 0 deg" in title(w))
+        key("Left")
+        until(lambda: "960 x 540 | 100% | 0 deg" in title(w))
+        print("PASS Unicode path paste and folder navigation")
+
         click(x + a - 67, y + 20)
         until(lambda: "_NET_WM_STATE_MAXIMIZED_HORZ" in state(w) and "_NET_WM_STATE_MAXIMIZED_VERT" in state(w))
         x2, y2, a2, b2 = geometry(w)

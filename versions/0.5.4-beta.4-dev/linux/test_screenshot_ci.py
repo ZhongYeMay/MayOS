@@ -1,5 +1,6 @@
 """Run inside a disposable Xvfb session, with an already compiled binary."""
 import ctypes as C
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -80,7 +81,7 @@ try:
     x.XClearWindow(d, window)
     sync()
     expected = ImageGrab.grab().convert('RGB')
-    assert expected.size == (1920, 1080)
+    assert expected.width >= 1280 and expected.height >= 800
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         region = root / 'region.png'
@@ -101,6 +102,24 @@ try:
             assert im.size == expected.size
             assert not ImageChops.difference(im.convert('RGB'), expected).getbbox()
         print('PASS full screen pixels; overlay excluded')
+        start(root / 'clipboard-only.png')
+        drag(100, 200, 320, 360)
+        button_x = (expected.width - 640) // 2 + 9 + 2 * ((640 - 18) // 5) + 15
+        move(button_x, 45)
+        t.XTestFakeButtonEvent(d, 1, 1, 0)
+        t.XTestFakeButtonEvent(d, 1, 0, 0)
+        sync()
+        finish()
+        data = subprocess.check_output(
+            ['xclip', '-selection', 'clipboard', '-t', 'image/png', '-o'], timeout=5)
+        with Image.open(io.BytesIO(data)) as image:
+            assert image.size == (220, 160)
+            assert not ImageChops.difference(image.convert('RGB'), expected.crop((100, 200, 320, 360))).getbbox()
+        assert not (root / 'clipboard-only.png').exists()
+        subprocess.run(['xclip', '-selection', 'clipboard', '-loops', '1'],
+                       input=b'', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        print('PASS toolbar clipboard PNG and exact region pixels')
+
         cancelled = root / 'cancel.png'
         start(cancelled)
         drag(20,20,100,100)
