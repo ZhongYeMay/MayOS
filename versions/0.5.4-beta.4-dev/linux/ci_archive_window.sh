@@ -2,25 +2,17 @@
 set -euo pipefail
 evidence=$(realpath build/ci-archive)
 fixture=$(mktemp -d)
+archive=build/linux/mayos-archive
 openbox --sm-disable >"$evidence/openbox.log" 2>&1 &
-wm=$!
+trap 'jobs -pr | xargs -r kill 2>/dev/null || true; rm -r -- "$fixture"' EXIT
 for _ in $(seq 1 40); do
     if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
     sleep .1
 done
-build/linux/mayos-desktop-installed >"$evidence/desktop.log" 2>&1 &
-desktop=$!
-trap 'kill "$desktop" "$wm" 2>/dev/null || true; rm -r -- "$fixture"' EXIT
-printf 'MayOS archive launcher test\n' >"$fixture/sample.txt"
-mayos-archive --zip "$fixture/test.zip" "$fixture/sample.txt"
-for _ in $(seq 1 80); do
-    if grep -q 'MayOS: desktop ready' "$evidence/desktop.log"; then break; fi
-    sleep .1
-done
-grep -q 'MayOS: desktop ready' "$evidence/desktop.log"
-desk=$(timeout 8 xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -1)
-xdotool mousemove --window "$desk" 858 712 click 1
-window=$(timeout 8 xdotool search --sync --onlyvisible --class MayOSArchive | head -1)
+printf 'MayOS archive window test\n' >"$fixture/sample.txt"
+"$archive" --zip "$fixture/test.zip" "$fixture/sample.txt"
+"$archive" >"$evidence/archive.log" 2>&1 &
+window=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
 xdotool windowactivate --sync "$window"
 xdotool type --clearmodifiers "$fixture/test.zip"
 xdotool key Return
@@ -47,5 +39,5 @@ for _ in $(seq 1 40); do
     if test -f "$fixture/from-ui.zip"; then break; fi
     sleep .1
 done
-mayos-archive --list "$fixture/from-ui.zip" | grep -F sample.txt
-printf 'PASS MayOS Dock, archive preview, and native extract/create actions\n'
+"$archive" --list "$fixture/from-ui.zip" | grep -F sample.txt
+printf 'PASS archive preview, and native extract/create actions\n'

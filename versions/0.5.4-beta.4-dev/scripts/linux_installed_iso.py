@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the offline UEFI installer from a packaged Firefox-free Linux64 system."""
 import argparse
+import errno
 import gzip
 import io
 import lzma
@@ -172,11 +173,14 @@ def main():
         shutil.copy2(ROOT / "docs/third-party/dual-boot-licenses/busybox-static-packaging-copyright.txt",
                      stage / "licenses")
         print("Compressing the Firefox-free system image", flush=True)
-        if source.stat().st_dev == work.stat().st_dev:
-            os.link(source, work / "root.img")
-        else:
-            run("cp", "--sparse=always", source, work / "root.img")
-        run("mksquashfs", work / "root.img", stage / "system.squashfs",
+        staged_root = work / "root.img"
+        try:
+            os.link(source, staged_root)
+        except OSError as error:
+            if error.errno not in (errno.EXDEV, errno.EPERM, errno.EACCES, errno.EOPNOTSUPP):
+                raise
+            run("cp", "--sparse=always", source, staged_root)
+        run("mksquashfs", staged_root, stage / "system.squashfs",
             "-noappend", "-one-file-system", "-all-root", "-comp", "zstd", "-processors", "4",
             "-b", "256K", "-no-progress")
         (grub / "grub.cfg").write_text(
