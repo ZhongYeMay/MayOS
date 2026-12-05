@@ -4,6 +4,10 @@ evidence=$(realpath build/ci-archive)
 fixture=$(mktemp -d)
 openbox --sm-disable >"$evidence/openbox.log" 2>&1 &
 wm=$!
+for _ in $(seq 1 40); do
+    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
+    sleep .1
+done
 build/linux/mayos-desktop-installed >"$evidence/desktop.log" 2>&1 &
 desktop=$!
 trap 'kill "$desktop" "$wm" 2>/dev/null || true; rm -r -- "$fixture"' EXIT
@@ -15,10 +19,7 @@ for _ in $(seq 1 80); do
 done
 grep -q 'MayOS: desktop ready' "$evidence/desktop.log"
 desk=$(timeout 8 xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -1)
-xdotool windowactivate --sync "$desk" key Super_L
-sleep .25
-xdotool type --clearmodifiers archive
-xdotool key Return
+xdotool mousemove --window "$desk" 858 712 click 1
 window=$(timeout 8 xdotool search --sync --onlyvisible --class MayOSArchive | head -1)
 xdotool windowactivate --sync "$window"
 xdotool type --clearmodifiers "$fixture/test.zip"
@@ -47,4 +48,4 @@ for _ in $(seq 1 40); do
     sleep .1
 done
 mayos-archive --list "$fixture/from-ui.zip" | grep -F sample.txt
-printf 'PASS MayOS launcher, archive preview, and native extract/create actions\n'
+printf 'PASS MayOS Dock, archive preview, and native extract/create actions\n'

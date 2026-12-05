@@ -87,6 +87,16 @@ def verify_desktop(vm, tag):
         "APPS",
     )
     vm.shot(tag)
+    for app in ("files", "photos", "archive", "screenshot"):
+        vm.shell_check(
+            "env DISPLAY=:0 XAUTHORITY=/run/mayos-x11/Xauthority "
+            f"/usr/bin/mayos-{app} >/tmp/mayos-app.log 2>&1 & "
+            "app_pid=$!; sleep 1; "
+            "if kill -0 \"$app_pid\" 2>/dev/null; then "
+            "kill \"$app_pid\"; wait \"$app_pid\" 2>/dev/null || true; "
+            "else cat /tmp/mayos-app.log; false; fi",
+            f"LAUNCH_{app}",
+        )
 
 
 def verify_slot(vm, running, confirmed, attempted="-"):

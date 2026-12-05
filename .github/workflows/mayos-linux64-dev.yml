@@ -203,7 +203,7 @@ jobs:
       - name: Prepare native archive and X11 tooling
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libarchive-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev 7zip xvfb xauth xdotool openbox desktop-file-utils
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libarchive-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev 7zip xvfb xauth xdotool openbox desktop-file-utils x11-utils
       - name: Build and validate archives
         run: |
           make linux-archive linux-installed-desktop
@@ -212,11 +212,11 @@ jobs:
           desktop-file-validate linux/installed/org.mayos.Archive.desktop
           bash -n linux/installed/package-root linux/installed/bootstrap-root
           git diff --check
-      - name: Open Archive Manager from the MayOS launcher
+      - name: Open Archive Manager from the MayOS Dock
         run: |
           sudo install -m 0755 build/linux/mayos-archive /usr/bin/mayos-archive
           mkdir -p build/ci-archive
-          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' bash linux/ci_archive_window.sh
+          xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' bash linux/ci_archive_window.sh
       - name: Upload native archive evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -43,6 +43,12 @@ jobs:
           rm build/qa/base.iso
       - name: Build the test-only offline installer
         run: |
+          keyring=build/qa/debian-archive-keyring_2025.1_all.deb
+          curl -fSL --retry 3 --max-time 90 \
+            https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb \
+            -o "$keyring"
+          printf '%s  %s\n' 9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac "$keyring" | sha256sum -c
+          sudo dpkg -i "$keyring"
           sudo env MAYOS_KERNEL=mayos linux/installed/bootstrap-root build/qa/root
           sudo linux/installed/package-root build/qa/root "$(cat VERSION)" \
             build/linux/mayos-desktop-installed build/qa/root.img build/qa/mayos-linux
