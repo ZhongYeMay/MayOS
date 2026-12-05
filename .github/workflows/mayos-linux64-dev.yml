@@ -256,6 +256,15 @@ jobs:
           sudo install -m 0755 linux/apps/mayos_{pdf,clock,paint}.py /usr/lib/mayos/apps/
           sudo install -m 0644 linux/apps/mayos_ui.py /usr/lib/mayos/apps/
           xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash -euo pipefail -c '
+            timeout 25 mayos-screenshot "$PWD/build/ci-files/paint-source.png" &
+            screenshot=$!
+            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Screenshot"
+            sleep .3
+            xdotool key f Return
+            wait "$screenshot"
+            python3 -B linux/apps/test_system_apps.py build/ci-files build/ci-files/paint-source.png
+          '
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash -euo pipefail -c '
             openbox --sm-disable > build/ci-files/system-apps-openbox.log 2>&1 &
             wm=$!
             build/linux/mayos-desktop-installed > build/ci-files/system-apps-desktop.log 2>&1 &
@@ -281,14 +290,7 @@ jobs:
             sleep .2
             xdotool type --clearmodifiers paint
             xdotool key Return
-            paint=$(timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Paint$")
-            xdotool windowclose "$paint"
-            mayos-screenshot "$PWD/build/ci-files/paint-source.png" &
-            screenshot=$!
-            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Screenshot"
-            xdotool key f Return
-            wait "$screenshot"
-            python3 -B linux/apps/test_system_apps.py build/ci-files build/ci-files/paint-source.png
+            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Paint$"
           '
       - uses: actions/upload-artifact@v4
         if: always()
