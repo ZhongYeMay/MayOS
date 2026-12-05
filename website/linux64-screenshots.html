@@ -6,8 +6,23 @@
 <body><a class="skip" href="#main">跳到主要内容</a><header class="site-header"><div class="container nav-inner"><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a><nav id="nav" class="nav-links" aria-label="主导航"><a href="index.html">概览</a><a href="download.html">下载</a><a href="deployment.html">部署指南</a><a href="requirements.html">硬件要求</a><a href="demos.html">运行演示</a><a href="changelog.html">更新日志</a><a href="https://github.com/ZhongYeMay/MayOS">GitHub</a></nav><div class="nav-actions"><button type="button" id="theme" class="icon-btn" aria-label="切换主题">◐</button><button type="button" id="menu" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航">☰</button></div></div></header>
 <main id="main">
 <section class="page-hero container"><h1>Linux64 实测截图</h1>
-<p class="lead">这些画面来自 QEMU。除单独标注的开发预览与 Beta 4 既往截图外，其余均来自 0.5.4 Beta 5。</p>
+<p class="lead">桌面工具开发预览来自 X11 实测。安装、升级与低内存画面来自 QEMU，各组标明对应版本。</p>
 <div class="actions"><a class="btn secondary" href="linux64-installed.html">返回 Linux64 下载与安装指南</a></div></section>
+<section class="container" id="desktop-tools-preview">
+<h2>Linux64 桌面工具开发预览</h2>
+<p>2026 年 12 月 5 日 · MayOS 桌面 X11 实测。随系统安装的计算器、照片、截图和压缩包工具在进入桌面时就出现在 Dock。测试覆盖从 Dock 启动这些工具，以及最小化和恢复压缩包窗口。</p>
+<p>文件管理器可浏览真实硬盘目录、搜索文件、复制和重命名。双击图片或压缩包可打开对应应用。截图工具支持选区、全屏、复制 PNG 到剪贴板和保存。</p>
+<p>这些改动在开发分支中，等待打包进公开 ISO。公开的 Linux64 硬盘镜像仍是 0.5.4 Beta 5 低内存安装预览。</p>
+<div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-dock-apps">查看开发分支</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47482278792">查看测试结果</a><a class="link" href="download.html#linux64-low-memory-installed">下载当前硬盘安装 ISO</a></div>
+<div class="image-gallery">
+<a href="media/linux64-tools-dock.png"><img src="media/linux64-tools-dock.png" alt="桌面启动后，计算器、照片、截图和压缩包工具的图标在 Dock 上可见" width="1280" height="720" loading="lazy"><span>常驻应用 Dock</span></a>
+<a href="media/linux64-tools-files.png"><img src="media/linux64-tools-files.png" alt="文件管理器浏览真实下载目录，显示文件类型、大小和修改日期" width="1440" height="810" loading="lazy"><span>本地文件管理器</span></a>
+<a href="media/linux64-tools-photos.png"><img src="media/linux64-tools-photos.png" alt="照片查看器展示本地图片与缩放、旋转工具栏" width="1440" height="810" loading="lazy"><span>照片查看器</span></a>
+<a href="media/linux64-tools-screenshot.png"><img src="media/linux64-tools-screenshot.png" alt="截图工具显示区域选框、尺寸以及复制和保存按钮" width="1440" height="810" loading="lazy"><span>截图工具</span></a>
+<a href="media/linux64-tools-archive.png"><img src="media/linux64-tools-archive.png" alt="压缩包管理器展示 ZIP 内的文件列表和解压入口" width="1280" height="720" loading="lazy"><span>压缩包管理器</span></a>
+<a href="media/linux64-tools-calculator.png"><img src="media/linux64-tools-calculator.png" alt="计算器显示运算结果、历史与更新后的 Dock 图标" width="1280" height="720" loading="lazy"><span>计算器</span></a>
+</div>
+</section>
 <section class="container"><h2>安装与升级</h2><div class="image-gallery">
 <a href="media/linux64-beta5-menu.png"><img src="media/linux64-beta5-menu.png" alt="Beta 5 启动菜单" width="800" height="600" loading="lazy"><span>Beta 5 启动菜单</span></a>
 <a href="media/linux64-installation-disk.png"><img src="media/linux64-installation-disk.png" alt="全新安装选盘" width="1280" height="800" loading="lazy"><span>全新安装选盘</span></a>

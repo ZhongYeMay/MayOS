@@ -32,6 +32,7 @@
 <h1>MayOS Linux64 硬盘版</h1>
 <p class="lead">可从 ISO 离线安装到硬盘，再从 ext4 系统分区启动。Firefox ESR 可按需安装。</p>
 <p><a class="link" href="development-guide.html">Linux64 开发指导与 AI 交接</a></p>
+<p><a class="link" href="linux64-screenshots.html#desktop-tools-preview">查看新 Dock、文件管理器及工具实测</a></p>
 <div class="specs"><span class="chip">x86_64 BIOS / UEFI</span><span class="chip">Linux 7.3.1</span><span class="chip">Firefox ESR 按需安装</span><span class="chip">A/B 原地升级</span></div>
 <div class="actions"><a class="btn blue" href="#low-memory-install">下载硬盘安装预览 ISO</a><a class="btn secondary" href="#desktop-preview">查看最新桌面实测</a><a class="btn secondary" href="#firefox">安装 Firefox ESR</a><a class="btn secondary" href="#recording">观看 QEMU 实录</a></div>
 </section>
@@ -151,7 +152,7 @@ qemu-system-x86_64 -machine pc -m 2048 -smp 4 -vga std -boot c \
 sudo mayos-linux-update stage --bundle /path/to/new-root.img.gz --sha256 &lt;发布页的 SHA-256&gt;
 sudo reboot
 sudo mayos-linux-update confirm</code></pre>
-<p>在试启动的新系统中确认后，才会切换默认启动槽。试用后直接重启会返回旧槽。Beta 4 是当前公开的安装镜像，原地升级实录中的 Beta 5 仅用于验收。</p>
+<p>在试启动的新系统中确认后，才会切换默认启动槽。试用后直接重启会返回旧槽。当前公开的 Linux64 硬盘镜像见上方低内存安装预览。</p>
 </article>
 </section>
 
