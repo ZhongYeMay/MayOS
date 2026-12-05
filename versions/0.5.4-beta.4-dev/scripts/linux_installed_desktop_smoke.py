@@ -21,7 +21,7 @@ def boot(args, disk, tag, memory, *, iso=False, uefi=True):
         variables = args.evidence / f"{tag}.fd"
         shutil.copyfile(args.ovmf_vars, variables)
     vm = qemu.BootVM(
-        iso=args.iso if iso else None, disk=None, tag=tag,
+        iso=(args.iso if iso is True else iso) if iso else None, disk=None, tag=tag,
         qemu="qemu-system-x86_64", memory=memory, timeout=180, nic="none",
         ovmf_code=code, ovmf_vars=variables,
         extra_args=("-smp", "1", "-drive",
@@ -127,6 +127,7 @@ def verify_slot(vm, running, confirmed, attempted="-"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
+    parser.add_argument("--previous-iso", type=Path, help="Install a released ISO as the A/B upgrade source")
     parser.add_argument("--ovmf-code", type=Path, required=True)
     parser.add_argument("--ovmf-vars", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
@@ -158,10 +159,24 @@ def main():
     with boot(args, disk, "desktop-256-uefi", 256) as vm:
         verify_desktop(vm, "desktop-256-uefi")
         verify_slot(vm, "A", "A")
-        # Give only the disposable test disk an older release marker to exercise
-        # the normal newer-version guard without changing the published version.
-        vm.shell_check(admin(vm, "sh -c 'echo 0.5.4-beta.4 > /etc/mayos-linux-release'"), "BASE")
+        if not args.previous_iso:
+            # Development runs can exercise the trial path with a local version fixture.
+            vm.shell_check(admin(vm, "sh -c 'echo 0.5.4-beta.4 > /etc/mayos-linux-release'"), "BASE")
         poweroff(vm)
+    if args.previous_iso:
+        disk.unlink()
+        with disk.open("xb") as target:
+            target.truncate(5 * 1024**3)
+        with boot(args, disk, "install-previous", 512, iso=args.previous_iso) as vm:
+            installer(vm)
+        with boot(args, disk, "previous-before-upgrade", 256) as vm:
+            login(vm, desktop=True)
+            vm.shell_check(
+                "mountpoint -q /home && grep -Fx '0.5.4-beta.5' /etc/mayos-linux-release && "
+                f"printf '%s\\n' '{SENTINEL}' > ~/mayos-acceptance.txt",
+                "PREVIOUS",
+            )
+            poweroff(vm)
     with boot(args, disk, "upgrade-uefi", 512, iso=True) as vm:
         installer(vm, upgrade=True)
     with boot(args, disk, "upgrade-trial", 256) as vm:
@@ -183,6 +198,8 @@ def main():
     with boot(args, disk, "upgrade-persisted", 256) as vm:
         login(vm, desktop=True)
         verify_slot(vm, "B", "B")
+        release = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+        vm.shell_check(f"grep -Fx '{release}' /etc/mayos-linux-release", "RELEASE")
         poweroff(vm)
     disk.unlink()
     print("PASS: local install, low-memory boots, application dependencies, A/B rollback and confirmation")

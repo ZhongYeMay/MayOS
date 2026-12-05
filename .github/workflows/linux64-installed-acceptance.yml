@@ -2,11 +2,19 @@ name: MayOS Linux64 installed desktop acceptance
 
 on:
   push:
-    branches: [feat/linux64-dock-apps]
+    branches: [feat/linux64-dock-apps, release/linux64-0.5.4-beta.6]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: linux64-installed-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: v0.5.4-beta.6
+  RELEASE_ISO: MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso
 
 jobs:
   installed:
@@ -47,8 +55,10 @@ jobs:
             -o build/qa/base.iso
           printf '%s  %s\n' "$BASE_SHA256" build/qa/base.iso | sha256sum -c
           xorriso -osirrox on -indev build/qa/base.iso -extract /boot/mayos-linux build/qa/mayos-linux
-          rm build/qa/base.iso
-      - name: Build the test-only offline installer
+          if [[ "$GITHUB_REF" != refs/heads/release/linux64-0.5.4-beta.6 ]]; then
+            unlink build/qa/base.iso
+          fi
+      - name: Build and checksum the offline installer
         run: |
           keyring=build/qa/debian-archive-keyring_2025.1_all.deb
           curl -fSL --retry 3 --max-time 90 \
@@ -64,11 +74,13 @@ jobs:
             sudo test -x "build/qa/root/usr/bin/mayos-$app"
           done
           python3 scripts/linux_installed_iso.py --root-image build/qa/root.img \
-            --busybox /usr/bin/busybox --output build/qa/linux64-test.iso
-          (cd build/qa && sha256sum -c linux64-test.iso.sha256)
+            --busybox /usr/bin/busybox --output "build/qa/$RELEASE_ISO"
+          (cd build/qa && sha256sum -c "$RELEASE_ISO.sha256")
       - name: Boot from the local disk and verify the offline upgrade
         run: |
-          python3 scripts/linux_installed_desktop_smoke.py build/qa/linux64-test.iso \
+          previous=()
+          if [[ -f build/qa/base.iso ]]; then previous=(--previous-iso build/qa/base.iso); fi
+          python3 scripts/linux_installed_desktop_smoke.py "build/qa/$RELEASE_ISO" "${previous[@]}" \
             --ovmf-code /usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
             --evidence build/qa/evidence
       - uses: actions/upload-artifact@v4
@@ -80,3 +92,45 @@ jobs:
             versions/0.5.4-beta.4-dev/build/qa/evidence/*.png
           if-no-files-found: warn
           retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/release/linux64-0.5.4-beta.6'
+        with:
+          name: linux64-release-iso
+          path: versions/0.5.4-beta.4-dev/build/qa/MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    if: github.repository == 'ZhongYeMay/MayOS' && github.ref == 'refs/heads/release/linux64-0.5.4-beta.6'
+    needs: installed
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux64-release-iso
+      - name: Publish the exact tested ISO as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c "$RELEASE_ISO.sha256"
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --title 'MayOS 0.5.4 Beta 6 · Linux64 桌面应用与硬盘安装' \
+            --notes-file - <<'NOTES'
+          ## Linux64 硬盘安装预览
+
+          - 新增 PDF 阅读器、时钟和画图，支持从 MayOS 启动台打开。
+          - Dock 包含计算器、照片、截图和压缩包工具。文件管理器支持本地目录、搜索、复制、移动与重命名。
+          - Linux x86_64 单内核镜像，可从安装介质写入空白目标盘，也可对现有 MayOS Linux64 A/B 安装进行离线升级。
+          - QEMU 验证 64 MiB 命令行、128 MiB BIOS 桌面、256 MiB UEFI 桌面、从公开 Beta 5 升级、自动回退及确认升级后保留用户文件。
+          - PDF 渲染与搜索按需安装 `poppler-utils`。Firefox ESR 可按需安装。时钟闹钟需要保持应用运行。
+          - 64 MiB 正常关机仍待修复。本次验证覆盖 QEMU 环境。
+
+          [官网安装及升级指南](https://zhongyemay.github.io/MayOS/linux64-installed.html)
+          NOTES
+          gh release upload "$RELEASE_TAG" "$RELEASE_ISO" "$RELEASE_ISO.sha256" --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
