@@ -169,7 +169,7 @@ def main():
             target.truncate(5 * 1024**3)
         with boot(args, disk, "install-previous", 512, iso=args.previous_iso) as vm:
             installer(vm)
-        with boot(args, disk, "previous-before-upgrade", 256) as vm:
+        with boot(args, disk, "base-beta5", 256) as vm:
             login(vm, desktop=True)
             vm.shell_check(
                 "mountpoint -q /home && grep -Fx '0.5.4-beta.5' /etc/mayos-linux-release && "
