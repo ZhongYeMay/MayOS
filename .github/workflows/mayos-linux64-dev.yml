@@ -82,17 +82,17 @@ jobs:
               im.save(p / name)
           PY
           bash -n linux/ci_photo_window.sh
-          xvfb-run -a -s "-screen 0 1920x1080x24" bash linux/ci_photo_window.sh
+          xvfb-run -a -s "-noreset -screen 0 1920x1080x24" bash linux/ci_photo_window.sh
       - name: Verify installed image associations
         run: |
           desktop-file-validate linux/installed/org.mayos.Photos.desktop
-          xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_file_association.py build/linux/mayos-photos build/ci/association.png
+          xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_file_association.py build/linux/mayos-photos build/ci/association.png
           bash -n linux/installed/package-root
           bash -n linux/installed/bootstrap-root
           sh -n linux/installed/desktop-session
       - name: Verify native MayOS window controls
         run: |
-          xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_photo_chrome.py build/linux/mayos-photos build/ci
+          xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_photo_chrome.py build/linux/mayos-photos build/ci
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -152,7 +152,7 @@ jobs:
           PY
           python3 linux/import_miku_wallpaper.py build/ci-desktop/test-swatch.png
           bash -n linux/ci_miku_desktop.sh
-          xvfb-run -a -s "-screen 0 1920x1080x24" bash linux/ci_miku_desktop.sh
+          xvfb-run -a -s "-noreset -screen 0 1920x1080x24" bash linux/ci_miku_desktop.sh
       - name: Upload actual desktop screenshot evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -183,7 +183,7 @@ jobs:
       - name: Compile and verify screenshot output
         run: |
           make linux-screenshot
-          xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_screenshot_ci.py build/linux/mayos-screenshot
+          xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' python3 linux/test_screenshot_ci.py build/linux/mayos-screenshot
           git diff --check
           git diff --exit-code
           git status --short --branch
@@ -215,7 +215,7 @@ jobs:
       - name: Verify native Archive Manager preview, extraction and creation
         run: |
           mkdir -p build/ci-archive
-          xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' bash linux/ci_archive_window.sh
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/ci_archive_window.sh
       - name: Upload native archive evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -245,7 +245,7 @@ jobs:
       - name: Verify local files through the MayOS dock
         run: |
           mkdir -p build/ci-files
-          xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' bash linux/ci_local_files.sh build/ci-files
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/ci_local_files.sh build/ci-files
           bash -n linux/installed/package-root
           git diff --check
       - uses: actions/upload-artifact@v4
