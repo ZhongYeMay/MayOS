@@ -42,8 +42,51 @@ for _ in $(seq 1 80); do
 done
 grep -q 'MayOS: desktop ready' "$evidence/desktop.log"
 desk=$(timeout 8 xdotool search --sync --onlyvisible --name '^MayOS Desktop$' | head -1)
-# The Files Dock slot is visible even before any optional applications open.
-xdotool mousemove --window "$desk" 574 712 click 1
+# All four standalone utilities are installed in this test image. Before any
+# of them is started, the Dock must offer launchable shortcuts.
+capture_dock() {
+    python3 - "$evidence/pinned-dock.png" <<'PY2'
+from PIL import ImageGrab
+import sys
+ImageGrab.grab().save(sys.argv[1])
+PY2
+}
+capture_dock
+xdotool mousemove --window "$desk" 687 712 click 1
+for _ in $(seq 1 40); do
+    if grep -q 'active application menu: calculator' "$evidence/desktop.log"; then break; fi
+    sleep .1
+done
+grep -q 'active application menu: calculator' "$evidence/desktop.log"
+xdotool mousemove --window "$desk" 744 712 click 1
+photo=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSPhotos$' | head -1)
+xdotool windowactivate --sync "$photo" key Escape
+xdotool windowactivate --sync "$desk"
+xdotool mousemove --window "$desk" 801 712 click 1
+timeout 8 xdotool search --sync --onlyvisible --class '^MayOSScreenshot$' > /dev/null
+xdotool key Escape
+sleep .2
+xdotool mousemove --window "$desk" 858 712 click 1
+archive=$(timeout 8 xdotool search --sync --onlyvisible --class '^MayOSArchive$' | head -1)
+xdotool windowactivate --sync "$desk"
+xdotool mousemove --window "$desk" 858 712 click 3
+xdotool mousemove --window "$desk" 858 621 click 1
+for _ in $(seq 1 40); do
+    if xprop -id "$archive" WM_STATE | grep -q 'Iconic'; then break; fi
+    sleep .1
+done
+xprop -id "$archive" WM_STATE | grep 'Iconic'
+xdotool mousemove --window "$desk" 858 712 click 1
+for _ in $(seq 1 40); do
+    if xprop -id "$archive" WM_STATE | grep -q 'Normal'; then break; fi
+    sleep .1
+done
+xprop -id "$archive" WM_STATE | grep 'Normal'
+xdotool windowactivate --sync "$archive" key Escape
+xdotool windowactivate --sync "$desk"
+printf 'PASS pinned Calculator, Photos, Screenshot and Archive launch, minimize and restore\n'
+
+xdotool mousemove --window "$desk" 402 712 click 1
 if ! timeout 4 xdotool search --sync --onlyvisible --class '^MayOSFiles$' > /dev/null; then
     cat "$evidence/desktop.log" "$evidence/openbox.log"
     exit 1

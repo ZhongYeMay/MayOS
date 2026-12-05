@@ -1142,7 +1142,7 @@ enum DockItem {
     DOCK_LAUNCHER, DOCK_FILES, DOCK_SETTINGS, DOCK_TERMINAL,
     DOCK_EDITOR, DOCK_EXPLORER, DOCK_TASK, DOCK_TRASH, DOCK_FIREFOX,
 #ifdef MAYOS_INSTALLED_X11
-    DOCK_CALCULATOR, DOCK_PHOTOS,
+    DOCK_CALCULATOR, DOCK_PHOTOS, DOCK_SCREENSHOT, DOCK_ARCHIVE,
 #endif
     DOCK_COUNT
 };
@@ -3665,7 +3665,7 @@ static void calculator_click(Window *w) {
 static int dock_window(int item) {
 #ifdef MAYOS_INSTALLED_X11
     if (item == DOCK_CALCULATOR) return CALCULATOR_WINDOW;
-    if (item == DOCK_PHOTOS) return 0;
+    if (item == DOCK_PHOTOS || item == DOCK_SCREENSHOT || item == DOCK_ARCHIVE) return 0;
 #endif
     return item == DOCK_TRASH || item == DOCK_FIREFOX ? 0 : item - 1;
 }
@@ -3673,11 +3673,19 @@ static int dock_window(int item) {
 static int dock_layout(int items[DOCK_SLOT_COUNT]) {
     int count = 0;
     for (int i = DOCK_LAUNCHER; i <= DOCK_TERMINAL; i++) items[count++] = i;
+#ifdef MAYOS_INSTALLED_X11
+    items[count++] = DOCK_EDITOR;
+    if (windows[4].open) items[count++] = DOCK_EXPLORER;
+#ifdef MAYOS_TASK_MANAGER
+    items[count++] = DOCK_TASK;
+#endif
+    items[count++] = DOCK_CALCULATOR;
+    if (platform_photos_ready() || platform_photos_state()) items[count++] = DOCK_PHOTOS;
+    if (platform_screenshot_ready()) items[count++] = DOCK_SCREENSHOT;
+    if (platform_archive_ready() || platform_archive_state()) items[count++] = DOCK_ARCHIVE;
+#else
     for (int id = 3; id < BASE_WINDOW_COUNT; id++)
         if (windows[id].open) items[count++] = id + 1;
-#ifdef MAYOS_INSTALLED_X11
-    if (windows[CALCULATOR_WINDOW].open) items[count++] = DOCK_CALCULATOR;
-    if (platform_photos_state()) items[count++] = DOCK_PHOTOS;
 #endif
 #ifdef MAYOS_LINUX
     if (platform_browser_ready()) items[count++] = DOCK_FIREFOX;
@@ -3703,6 +3711,21 @@ static int dock_popup_left(int item) {
     return -1;
 }
 
+/* External apps use the window manager for focus and lifetime. */
+static int dock_external_state(int item) {
+#ifdef MAYOS_LINUX
+    if (item == DOCK_FIREFOX) return platform_browser_state();
+#endif
+#ifdef MAYOS_INSTALLED_X11
+    if (item == DOCK_FILES && platform_files_ready()) return platform_files_state();
+    if (item == DOCK_PHOTOS) return platform_photos_state();
+    if (item == DOCK_ARCHIVE) return platform_archive_state();
+    if (item == DOCK_SCREENSHOT) return 0;
+#endif
+    (void)item;
+    return -1;
+}
+
 static void taskbar(void) {
     int items[DOCK_SLOT_COUNT], count = dock_layout(items);
     int width = 16 + count * 57 + 14, left = (W - width) / 2, top = DOCK_TOP;
@@ -3717,13 +3740,15 @@ static void taskbar(void) {
                          4
 #endif
 #ifdef MAYOS_INSTALLED_X11
-                         , LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS
+                         , LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS,
+                         LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE
 #endif
     };
     const char *const labels[] = {pointer_label("应用启动台", "Launchpad"), L(FILES),
         L(SETTINGS), L(TERMINAL), L(EDITOR), "MayOS Explorer", "MayOS Task Manager", L(TRASH), "Firefox",
 #ifdef MAYOS_INSTALLED_X11
         window_menu_name(CALCULATOR_WINDOW), pointer_label("照片", "Photos"),
+        pointer_label("截图", "Screenshot"), pointer_label("压缩包", "Archives"),
 #endif
     };
     int hovered = modal || egg_open || dock_popup >= 0 ? -1 : dock_hit(mx, my);
@@ -3733,25 +3758,11 @@ static void taskbar(void) {
         int open = i == DOCK_LAUNCHER ? start_open :
             windows[window].open && (window != 0 || (folder == 3) == (i == DOCK_TRASH));
         int active = open && (i == DOCK_LAUNCHER || (focus == window && !windows[window].min));
-#ifdef MAYOS_LINUX
-        if (i == DOCK_FIREFOX) {
-            int state = platform_browser_state();
+        int state = dock_external_state(i);
+        if (state >= 0) {
             open = state != 0;
             active = state == 2;
         }
-#endif
-#ifdef MAYOS_INSTALLED_X11
-        if (i == DOCK_FILES && platform_files_ready()) {
-            int state = platform_files_state();
-            open = state != 0;
-            active = state == 2;
-        }
-        if (i == DOCK_PHOTOS) {
-            int state = platform_photos_state();
-            open = state != 0;
-            active = state == 2;
-        }
-#endif
         if (i == DOCK_TRASH) rect(x - 11, top + 15, 1, 39, line);
         if (active || i == hovered)
             soft_roundrect(x, top + 5, 50, 54, 15, active ? selected_fill : surface_high);
@@ -3775,16 +3786,8 @@ static void taskbar(void) {
         for (int row = 0; row < 3; row++) {
             int y = top - 104 + row * 30;
             int enabled = row == 0 || (windows[id].open && (row != 1 || !windows[id].min));
-#ifdef MAYOS_LINUX
-            if (dock_popup == DOCK_FIREFOX)
-                enabled = row == 0 || (platform_browser_state() && row == 2) ||
-                          (row == 1 && platform_browser_state());
-#endif
-#ifdef MAYOS_INSTALLED_X11
-            if (dock_popup == DOCK_FILES && platform_files_ready())
-                enabled = row == 0 || platform_files_state() != 0;
-            if (dock_popup == DOCK_PHOTOS) enabled = platform_photos_state() != 0;
-#endif
+            int state = dock_external_state(dock_popup);
+            if (state >= 0) enabled = row == 0 || state != 0;
             if (enabled && inside(mx, my, popup + 4, y, 174, 29))
                 soft_roundrect(popup + 4, y, 174, 29, 6, selected_fill);
             text(popup + 12, y + 4, rows[row], enabled ? ink : muted);
@@ -4738,6 +4741,15 @@ static void left_click(void) {
                 else platform_photos_window_action(row == 2);
                 return;
             }
+            if (item == DOCK_ARCHIVE) {
+                if (row == 0) launch_app(APP_ARCHIVE);
+                else platform_archive_window_action(row == 2);
+                return;
+            }
+            if (item == DOCK_SCREENSHOT) {
+                if (row == 0) launch_app(APP_SCREENSHOT);
+                return;
+            }
 #endif
             int id = dock_window(item);
             if (row == 0) raise_window(id);
@@ -4763,6 +4775,8 @@ static void left_click(void) {
 #ifdef MAYOS_INSTALLED_X11
         case DOCK_CALCULATOR: launch_app(APP_CALCULATOR); break;
         case DOCK_PHOTOS: launch_app(APP_PHOTOS); break;
+        case DOCK_SCREENSHOT: launch_app(APP_SCREENSHOT); break;
+        case DOCK_ARCHIVE: launch_app(APP_ARCHIVE); break;
 #endif
         case DOCK_COUNT: break;
         }

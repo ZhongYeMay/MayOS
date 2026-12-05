@@ -78,6 +78,8 @@ int platform_photos_state(void);
 void platform_photos_window_action(int close);
 int platform_archive_ready(void);
 int platform_archive_open(void);
+int platform_archive_state(void);
+void platform_archive_window_action(int close);
 int platform_screenshot_ready(void);
 int platform_screenshot_open(void);
 int platform_miku_wallpaper_load(u32 *pixels);

@@ -8,6 +8,7 @@ on:
       - feat/linux64-archive-manager
       - feat/linux64-photo-capture-refresh
       - feat/linux64-native-files-ui
+      - feat/linux64-dock-apps
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -104,7 +105,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -164,7 +165,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -213,7 +214,7 @@ jobs:
           git diff --check
       - name: Open Archive Manager from the MayOS launcher
         run: |
-          sudo install -m 0755 build/linux/mayos-archive /usr/bin/mayos-archive
+          sudo install -m 0755 build/linux/mayos-archive build/linux/mayos-screenshot /usr/bin/mayos-archive
           mkdir -p build/ci-archive
           xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' bash linux/ci_archive_window.sh
       - name: Upload native archive evidence
@@ -225,7 +226,7 @@ jobs:
           retention-days: 7
 
   native-files:
-    if: github.ref == 'refs/heads/feat/linux64-native-files-ui'
+    if: github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -240,8 +241,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-dejavu-core fonts-noto-cjk libx11-dev libxext-dev libxft-dev libarchive-dev libpng-dev libwebp-dev libjpeg-dev libcurl4-openssl-dev libjson-c-dev openbox xvfb xauth xdotool xdg-utils shared-mime-info libglib2.0-bin
-          make linux-files linux-photo-viewer linux-archive linux-installed-desktop
-          sudo install -m 0755 build/linux/mayos-files build/linux/mayos-photos build/linux/mayos-archive /usr/bin/
+          make linux-installed-apps linux-installed-desktop
+          sudo install -m 0755 build/linux/mayos-files build/linux/mayos-photos build/linux/mayos-archive build/linux/mayos-screenshot /usr/bin/
       - name: Verify local files through the MayOS dock
         run: |
           mkdir -p build/ci-files

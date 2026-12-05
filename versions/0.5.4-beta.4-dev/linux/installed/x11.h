@@ -11,7 +11,7 @@ static Display *x_display;
 static Window x_window;
 static XImage *x_image;
 static Atom x_close, x_clients, x_active, x_request_close;
-static Window x_firefox, x_photos, x_files, x_focused;
+static Window x_firefox, x_photos, x_files, x_archive, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
@@ -76,7 +76,7 @@ static void x11_refresh_apps(void) {
     Window *active = x11_windows(x_active, &count);
     x_focused = count ? active[0] : None;
     if (active) XFree(active);
-    x_firefox = x_photos = x_files = None;
+    x_firefox = x_photos = x_files = x_archive = None;
     Window *clients = x11_windows(x_clients, &count);
     while (count > 0) {
         Window window = clients[--count];
@@ -86,10 +86,12 @@ static void x11_refresh_apps(void) {
                                          !strcasecmp(hint.res_class, "firefox-esr"));
         int photos = hint.res_class && !strcasecmp(hint.res_class, "MayOSPhotos");
         int files = hint.res_class && !strcasecmp(hint.res_class, "MayOSFiles");
+        int archive = hint.res_class && !strcasecmp(hint.res_class, "MayOSArchive");
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
         if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
         if (files && (!x_files || window == x_focused)) x_files = window;
+        if (archive && (!x_archive || window == x_focused)) x_archive = window;
         if (photos && (!x_photos || window == x_focused)) x_photos = window;
     }
     if (clients) XFree(clients);
@@ -354,7 +356,22 @@ int platform_archive_ready(void) {
     return geteuid() != 0 && access("/usr/bin/mayos-archive", X_OK) == 0;
 }
 
+int platform_archive_state(void) {
+    return !x_archive ? 0 : x_archive == x_focused ? 2 : 1;
+}
+
+void platform_archive_window_action(int close) {
+    if (!x_archive) return;
+    if (close) x11_window_message(x_archive, x_request_close, CurrentTime, 2, 0);
+    else XIconifyWindow(x_display, x_archive, DefaultScreen(x_display));
+}
+
 int platform_archive_open(void) {
+    x11_refresh_apps();
+    if (x_archive) {
+        x11_window_message(x_archive, x_active, 2, CurrentTime, x_focused);
+        return 1;
+    }
     if (!platform_archive_ready()) return 0;
     if (archive_child) return 1;
     pid_t pid = fork();
