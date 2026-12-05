@@ -295,13 +295,13 @@ void platform_photos_window_action(int close) {
 }
 
 int platform_photos_open(void) {
-    if (!platform_photos_ready()) return 0;
     x11_refresh_apps();
     if (x_photos) {
         x11_window_message(x_photos, x_active, 2, CurrentTime, x_focused);
         return 1;
     }
     if (photos_child) return 1;
+    if (!platform_photos_ready()) return 0;
     pid_t pid = fork();
     if (pid < 0) return 0;
     if (!pid) {
