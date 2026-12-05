@@ -189,7 +189,7 @@ jobs:
           git status --short --branch
 
   archive:
-    if: github.ref == 'refs/heads/feat/linux64-archive-manager'
+    if: github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-dock-apps'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -214,7 +214,7 @@ jobs:
           git diff --check
       - name: Open Archive Manager from the MayOS launcher
         run: |
-          sudo install -m 0755 build/linux/mayos-archive build/linux/mayos-screenshot /usr/bin/mayos-archive
+          sudo install -m 0755 build/linux/mayos-archive /usr/bin/mayos-archive
           mkdir -p build/ci-archive
           xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' bash linux/ci_archive_window.sh
       - name: Upload native archive evidence
