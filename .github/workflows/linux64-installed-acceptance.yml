@@ -22,13 +22,20 @@ jobs:
       - name: Install build and QEMU tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil \
-            fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libxft-dev libcurl4-openssl-dev \
-            libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev mmdebstrap \
+          sudo apt-get install -y --no-install-recommends python3-pil mmdebstrap \
             debian-archive-keyring grub-pc-bin grub-efi-amd64-bin xorriso mtools cpio \
             squashfs-tools busybox-static qemu-system-x86 ovmf e2fsprogs
-      - name: Build the full installed desktop and applications
-        run: make -j2 linux-installed-desktop linux-installed-apps
+      - name: Build the full desktop against the installed Debian ABI
+        run: |
+          mkdir -p build
+          docker run --rm --volume "$PWD:/src" --workdir /src debian:trixie bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential rustc pkg-config python3-pil \
+              fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libxft-dev libcurl4-openssl-dev \
+              libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev
+            make -j2 linux-installed-desktop linux-installed-apps
+            chown -R "$1:$2" build
+          ' -- "$(id -u)" "$(id -g)"
       - name: Reuse the verified Beta 5 built-in kernel
         env:
           BASE_NAME: MayOS-Linux64-Low-Memory-Local-Installer-Preview.4.iso

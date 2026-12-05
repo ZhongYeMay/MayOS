@@ -87,10 +87,11 @@ def verify_desktop(vm, tag):
     login(vm, desktop=True)
     vm.shell_check(
         "mountpoint -q /home && test \"$(findmnt -n -o FSTYPE /)\" = ext4 && "
-        "(for app in files photos screenshot archive; do "
+        "(for app in files photos screenshot archive bing-wallpaper; do "
         "test -x /usr/bin/mayos-$app && "
         "ldd /usr/bin/mayos-$app > /tmp/mayos-app-libs && "
-        "! grep -q 'not found' /tmp/mayos-app-libs || exit 1; "
+        "! grep -q 'not found' /tmp/mayos-app-libs || "
+        "{ echo \"Could not load $app\"; cat /tmp/mayos-app-libs; exit 1; }; "
         "done) && "
         "test -d ~/Documents && test -d ~/Downloads && grep -E '^Mem(Total|Available):' /proc/meminfo",
         "APPS",

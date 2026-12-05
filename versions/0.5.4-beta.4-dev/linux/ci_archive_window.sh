@@ -3,12 +3,7 @@ set -euo pipefail
 evidence=$(realpath build/ci-archive)
 fixture=$(mktemp -d)
 archive=build/linux/mayos-archive
-openbox --sm-disable >"$evidence/openbox.log" 2>&1 &
 trap 'jobs -pr | xargs -r kill 2>/dev/null || true; rm -r -- "$fixture"' EXIT
-for _ in $(seq 1 40); do
-    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
-    sleep .1
-done
 printf 'MayOS archive window test\n' >"$fixture/sample.txt"
 "$archive" --zip "$fixture/test.zip" "$fixture/sample.txt"
 "$archive" >"$evidence/archive.log" 2>&1 &
@@ -23,7 +18,7 @@ if [[ -z "$window" ]]; then
     xwininfo -root -tree >&2
     exit 1
 fi
-xdotool windowactivate --sync "$window"
+xdotool windowfocus --sync "$window"
 xdotool type --clearmodifiers "$fixture/test.zip"
 xdotool key Return
 sleep .3
