@@ -20,7 +20,8 @@ click() {
   "$XDO" mouseup 1
   sleep 0.5
 }
-click 630 665
+# The installed desktop pins Editor, Task Manager and Calculator.
+click 545 665
 click 300 399
 click 700 229
 click 552 346

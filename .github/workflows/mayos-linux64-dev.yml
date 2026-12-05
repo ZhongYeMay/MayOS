@@ -240,7 +240,7 @@ jobs:
       - name: Prepare file manager integration
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-dejavu-core fonts-noto-cjk libx11-dev libxext-dev libxft-dev libarchive-dev libpng-dev libwebp-dev libjpeg-dev libcurl4-openssl-dev libjson-c-dev openbox xvfb xauth xdotool xdg-utils shared-mime-info libglib2.0-bin
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-dejavu-core fonts-noto-cjk libx11-dev libxext-dev libxft-dev libarchive-dev libpng-dev libwebp-dev libjpeg-dev libcurl4-openssl-dev libjson-c-dev openbox xvfb xauth xdotool xdg-utils shared-mime-info libglib2.0-bin x11-utils
           make linux-installed-apps linux-installed-desktop
           sudo install -m 0755 build/linux/mayos-files build/linux/mayos-photos build/linux/mayos-archive build/linux/mayos-screenshot /usr/bin/
       - name: Verify local files through the MayOS dock
