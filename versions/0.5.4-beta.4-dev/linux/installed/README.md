@@ -106,16 +106,16 @@ python3 scripts/linux_low_memory_iso.py --kernel build/linux-installed/bzImage \
 
 ## 照片查看器（开发分支，可选组件）
 
-此阶段不修改默认硬盘镜像的软件包清单。在 Debian 构建环境准备 `libx11-dev`、`libpng-dev`、`libjpeg62-turbo-dev`、`libwebp-dev` 与 pkg-config 后，在版本源码目录执行：
+在 Debian 构建环境准备 `libx11-dev`、`libxext-dev`、`libpng-dev`、`libjpeg62-turbo-dev`、`libwebp-dev` 与 pkg-config 后，在版本源码目录执行：
 
 ```sh
 make linux-photo-viewer
 ./build/linux/mayos-photos /path/to/image.png
 ```
 
-在隔离的硬盘版测试环境中，可将与该桌面构建配套的二进制安装到 `/usr/bin/mayos-photos`，并确保已安装相应的运行时库。启动台只在普通用户且该程序可执行时显示「照片」。首次点击启动空白窗口，再次点击尝试恢复已存在的 X11 窗口。当前入口尚待完整硬盘版验收；不代表已集成到公开 ISO。文件管理器真实路径映射、打开方式、Dock 和最终图标仍待完成。
+在隔离的硬盘版测试环境中，可将与该桌面构建配套的二进制安装到 `/usr/bin/mayos-photos`，并确保已安装相应的运行时库。启动台只在普通用户且该程序可执行时显示「照片」。首次点击启动空白窗口，再次点击尝试恢复已存在的 X11 窗口。打开窗口后可通过 Dock 恢复、最小化或关闭。开发分支使用 AI 生成的应用图标。
 
-查看器支持 JPG、PNG、静态 WebP、路径输入、同目录浏览、缩放与旋转。当前单文件输入和解码后的 RGBA 缓冲分别限制为 16 MiB；损坏图片保留之前成功加载的图像。目录浏览遇到无法解码的文件时会保留原图并提示错误。
+查看器支持 JPG、PNG、静态 WebP、同目录浏览、缩放与旋转。按 Ctrl+O 打开路径栏，Ctrl+V 可粘贴本地路径，放大后可拖动照片。当前单文件输入和解码后的 RGBA 缓冲分别限制为 16 MiB；损坏图片保留之前成功加载的图像。目录浏览遇到无法解码的文件时会保留原图并提示错误。
 
 ## Miku 个性化主题（开发版）
 
@@ -136,19 +136,18 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 
 在版本源码目录安装 libx11-dev、libpng-dev 和 pkg-config，执行 `make linux-screenshot`。
 独立程序可使用 `build/linux/mayos-screenshot [OUTPUT.png]`；无参数时在用户主目录生成
-`MayOS-Screenshot-日期-时间-进程号.png`。按 F 选择全屏，拖动选择区域，Enter 保存，Esc 取消。
+`MayOS-Screenshot-日期-时间-进程号.png`。工具栏支持选择区域、全屏、复制 PNG、保存和取消。也可按 F 选择全屏，R 重选区域，C 复制，Enter 保存，Esc 取消。剪贴板复制需要 `xclip`，安装版的根文件系统包含此工具。
 保存使用独占创建和 0600 权限，拒绝覆盖及符号链接目标。
 
 在隔离硬盘版测试机中，将该构建的程序安装到 `/usr/bin/mayos-screenshot`（可执行、普通用户运行）。
 新桌面启动台会在可执行文件存在时显示截图应用；桌面获得焦点时 Print 键可启动截图。
-启动台关闭并重绘后才启动捕获。此阶段不修改默认硬盘镜像包清单，不注册全局快捷键。
-剪贴板、图形化路径选择及应用图标最终资源仍待集成。
+启动台关闭并重绘后才启动捕获。保存时可通过命令行指定目标路径；桌面启动默认使用用户主目录。
 
 ## Linux64 本地图片文件关联
 
 构建硬盘版前执行 `make linux-installed-desktop linux-installed-apps`，将照片查看器、截图工具构建在桌面二进制所在目录。package-root 检测到可执行程序时将其安装到 /usr/bin；照片查看器同时注册 org.mayos.Photos.desktop 和 MayOS 会话专用的 /etc/xdg/mayos-mimeapps.list。通过 xdg-open 打开实际 Linux 本地 JPEG（.jpg/.jpeg）、PNG、WebP 文件时默认启动照片查看器。用户自己的 mimeapps.list 可覆盖该默认值，不改变其他 MIME 类型的关联。
 
-当前内置 Files 使用 MayFS 虚拟文件系统，尚未接入真实 Linux 目录和双击分派。不要将 MayFS 虚拟名称直接作为主机绝对路径。应用最终图标、完整硬盘镜像构建和 QEMU 验收仍待完成；测试截图不是正式发布产物。
+当前内置 Files 使用 MayFS 虚拟文件系统，尚未接入真实 Linux 目录和双击分派。不要将 MayFS 虚拟名称直接作为主机绝对路径。当前分支的功能已通过 X11 测试。发布硬盘 ISO 前仍需完成 QEMU 整机验收。
 
 ## 压缩包管理器
 

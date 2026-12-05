@@ -7,7 +7,7 @@ import subprocess as S
 import sys
 import tempfile
 import time
-from PIL import Image, ImageGrab
+from PIL import Image, ImageChops, ImageDraw, ImageGrab
 
 X = C.CDLL("libX11.so.6")
 T = C.CDLL("libXtst.so.6")
@@ -80,7 +80,9 @@ assert display
 with tempfile.TemporaryDirectory(prefix="mayos-chrome-") as tmp:
     root = Path(tmp)
     image = root / "photo.png"
-    Image.new("RGB", (960, 540), (136, 206, 209)).save(image)
+    fixture = Image.new("RGB", (960, 540), (136, 206, 209))
+    ImageDraw.Draw(fixture).rectangle((430, 0, 510, 539), fill="navy")
+    fixture.save(image)
     wm = S.Popen(["openbox", "--sm-disable"], env=dict(os.environ, XDG_CONFIG_HOME=str(root)),
                  stdout=S.DEVNULL, stderr=S.DEVNULL)
     photo = None
@@ -138,6 +140,20 @@ with tempfile.TemporaryDirectory(prefix="mayos-chrome-") as tmp:
         key("Left")
         until(lambda: "960 x 540 | 100% | 0 deg" in title(w))
         print("PASS Unicode path paste and folder navigation")
+        key("equal")
+        key("equal")
+        before = ImageGrab.grab().crop((x + 200, y + 155, x + 800, y + 540))
+        T.XTestFakeMotionEvent(display, 0, x + 490, y + 300, 0)
+        T.XTestFakeButtonEvent(display, 1, 1, 0)
+        sync()
+        T.XTestFakeMotionEvent(display, 0, x + 630, y + 300, 0)
+        sync()
+        T.XTestFakeButtonEvent(display, 1, 0, 0)
+        sync()
+        after = ImageGrab.grab().crop((x + 200, y + 155, x + 800, y + 540))
+        assert ImageChops.difference(before, after).getbbox()
+        print("PASS panning changes the zoomed image viewport")
+
 
         click(x + a - 67, y + 20)
         until(lambda: "_NET_WM_STATE_MAXIMIZED_HORZ" in state(w) and "_NET_WM_STATE_MAXIMIZED_VERT" in state(w))

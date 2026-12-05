@@ -75,7 +75,7 @@ static void draw(void) {
             XDrawRectangle(d, win, gc, box.x, box.y,
                            (unsigned)box.width - 1, (unsigned)box.height - 1);
         char dimensions[40];
-        snprintf(dimensions, sizeof(dimensions), "%d × %d", box.width, box.height);
+        snprintf(dimensions, sizeof(dimensions), "%d x %d", box.width, box.height);
         int x = bound(box.x, sw - 95), y = bound(box.y + box.height + 6, sh - 23);
         fill(x, y, 94, 22, MAY_DARK_PANEL);
         label(x + 7, y + 15, dimensions, MAY_DARK_INK);
