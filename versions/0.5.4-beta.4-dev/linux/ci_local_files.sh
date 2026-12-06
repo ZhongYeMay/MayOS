@@ -48,6 +48,7 @@ for _ in $(seq 1 40); do
     if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
     sleep .1
 done
+sleep .3
 build/linux/mayos-desktop-installed > "$evidence/desktop.log" 2>&1 &
 for _ in $(seq 1 80); do
     if grep -q 'MayOS: desktop ready' "$evidence/desktop.log"; then break; fi

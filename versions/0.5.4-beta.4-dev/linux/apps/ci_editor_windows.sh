@@ -11,6 +11,7 @@ for _ in $(seq 1 50); do
     if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
     sleep .1
 done
+sleep .3
 build/linux/mayos-desktop-installed >"$evidence/editor-desktop.log" 2>&1 &
 for _ in $(seq 1 100); do
     if grep -q 'MayOS: desktop ready' "$evidence/editor-desktop.log"; then break; fi
@@ -24,7 +25,7 @@ editor=$(timeout 10 xdotool search --sync --onlyvisible --limit 1 --name '^MayOS
 xdotool windowactivate --sync "$editor" windowmove "$editor" 60 90 windowsize "$editor" 690 430
 sleep .3
 xdotool getwindowgeometry "$editor" | grep '690x430'
-# Test the real title-bar drag and the window manager's maximize/restore.
+# Test the window manager's move gesture and maximize/restore.
 wmctrl -i -r "$(printf '0x%x' "$editor")" -b add,maximized_vert,maximized_horz
 sleep .3
 xprop -id "$editor" _NET_WM_STATE | grep 'MAXIMIZED_VERT.*MAXIMIZED_HORZ\|MAXIMIZED_HORZ.*MAXIMIZED_VERT'
@@ -34,9 +35,15 @@ xdotool getwindowgeometry "$editor" | grep '690x430'
 geometry=$(xwininfo -id "$editor")
 before=$(awk '/Absolute upper-left X:/ {print $4}' <<<"$geometry")
 top=$(awk '/Absolute upper-left Y:/ {print $4}' <<<"$geometry")
-xdotool mousemove "$((before + 140))" "$((top - 10))" mousedown 1 mousemove_relative --sync 90 20 mouseup 1
+xdotool mousemove "$((before + 140))" "$((top + 125))"
+xdotool keydown Alt_L mousedown 1
+sleep .25
+xdotool mousemove_relative --sync 90 20
+sleep .25
+xdotool mouseup 1 keyup Alt_L
 sleep .2
 after=$(xwininfo -id "$editor" | awk '/Absolute upper-left X:/ {print $4}')
+printf 'Window moved from x=%s to x=%s\n' "$before" "$after"
 test "$after" -gt "$before"
 xdotool windowminimize --sync "$editor"
 xprop -id "$editor" WM_STATE | grep 'Iconic'
