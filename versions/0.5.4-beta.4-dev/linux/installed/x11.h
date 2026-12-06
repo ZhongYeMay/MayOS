@@ -96,6 +96,8 @@ static void x11_refresh_apps(void) {
             x_system_apps[SYSTEM_APP_CLOCK] = window;
         if (hint.res_class && !strcasecmp(hint.res_class, "MayOSPaint"))
             x_system_apps[SYSTEM_APP_PAINT] = window;
+        if (hint.res_class && !strcasecmp(hint.res_class, "MayOSTextEditor"))
+            x_system_apps[SYSTEM_APP_EDITOR] = window;
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
         if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
@@ -449,12 +451,24 @@ static const char *system_app_path(enum PlatformSystemApp app) {
         [SYSTEM_APP_PDF] = "/usr/lib/mayos/apps/mayos_pdf.py",
         [SYSTEM_APP_CLOCK] = "/usr/lib/mayos/apps/mayos_clock.py",
         [SYSTEM_APP_PAINT] = "/usr/lib/mayos/apps/mayos_paint.py",
+        [SYSTEM_APP_EDITOR] = "/usr/lib/mayos/apps/mayos_editor.py",
     };
     return paths[app];
 }
 
 int platform_system_app_ready(enum PlatformSystemApp app) {
     return geteuid() != 0 && access(system_app_path(app), X_OK) == 0;
+}
+
+int platform_system_app_state(enum PlatformSystemApp app) {
+    return !x_system_apps[app] ? 0 : x_system_apps[app] == x_focused ? 2 : 1;
+}
+
+void platform_system_app_window_action(enum PlatformSystemApp app, int close) {
+    Window window = x_system_apps[app];
+    if (!window) return;
+    if (close) x11_window_message(window, x_request_close, CurrentTime, 2, 0);
+    else XIconifyWindow(x_display, window, DefaultScreen(x_display));
 }
 
 int platform_system_app_open(enum PlatformSystemApp app) {

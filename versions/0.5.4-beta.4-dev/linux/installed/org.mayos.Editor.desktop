@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Text Editor
+Name[zh_CN]=文本编辑器
+Exec=/usr/lib/mayos/apps/mayos_editor.py %f
+TryExec=/usr/lib/mayos/apps/mayos_editor.py
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+StartupWMClass=MayOSTextEditor

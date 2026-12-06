@@ -3718,6 +3718,8 @@ static int dock_external_state(int item) {
 #endif
 #ifdef MAYOS_INSTALLED_X11
     if (item == DOCK_FILES && platform_files_ready()) return platform_files_state();
+    if (item == DOCK_EDITOR && platform_system_app_ready(SYSTEM_APP_EDITOR) && !windows[3].open)
+        return platform_system_app_state(SYSTEM_APP_EDITOR);
     if (item == DOCK_PHOTOS) return platform_photos_state();
     if (item == DOCK_ARCHIVE) return platform_archive_state();
     if (item == DOCK_SCREENSHOT) return 0;
@@ -3940,6 +3942,13 @@ static void launch_app(enum AppId id) {
     case APP_SETTINGS: open_settings(SETTINGS_GENERAL); break;
     case APP_TERMINAL: raise_window(2); break;
     case APP_EDITOR: {
+#ifdef MAYOS_INSTALLED_X11
+        if (platform_system_app_ready(SYSTEM_APP_EDITOR)) {
+            if (!platform_system_app_open(SYSTEM_APP_EDITOR))
+                notify(pointer_label("文本编辑器启动失败", "Could not launch Text Editor"));
+            break;
+        }
+#endif
         MayVfsNode file;
         if (may_vfs_info(editor_file, &file) && !file.directory) raise_window(3);
         else {
@@ -4749,6 +4758,11 @@ static void left_click(void) {
                 else platform_files_window_action(row == 2);
                 return;
             }
+            if (item == DOCK_EDITOR && platform_system_app_ready(SYSTEM_APP_EDITOR) && !windows[3].open) {
+                if (row == 0) launch_app(APP_EDITOR);
+                else platform_system_app_window_action(SYSTEM_APP_EDITOR, row == 2);
+                return;
+            }
             if (item == DOCK_PHOTOS) {
                 if (row == 0) launch_app(APP_PHOTOS);
                 else platform_photos_window_action(row == 2);
@@ -4780,7 +4794,10 @@ static void left_click(void) {
         case DOCK_FILES: launch_app(APP_FILES); break;
         case DOCK_SETTINGS: raise_window(1); break;
         case DOCK_TERMINAL: launch_app(APP_TERMINAL); break;
-        case DOCK_EDITOR: launch_app(APP_EDITOR); break;
+        case DOCK_EDITOR:
+            if (windows[3].open) raise_window(3);
+            else launch_app(APP_EDITOR);
+            break;
         case DOCK_EXPLORER: launch_app(APP_EXPLORER); break;
         case DOCK_TASK: launch_app(APP_TASK); break;
         case DOCK_TRASH: launch_app(APP_TRASH); break;

@@ -9,6 +9,7 @@ on:
       - feat/linux64-photo-capture-refresh
       - feat/linux64-native-files-ui
       - feat/linux64-dock-apps
+      - feat/linux64-text-editor
   workflow_dispatch:
 
 permissions:
@@ -20,7 +21,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -105,7 +106,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -165,7 +166,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -189,7 +190,7 @@ jobs:
           git status --short --branch
 
   archive:
-    if: github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-dock-apps'
+    if: github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -225,7 +226,7 @@ jobs:
           retention-days: 7
 
   native-files:
-    if: github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps'
+    if: github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -250,7 +251,7 @@ jobs:
           git diff --check
       - name: Verify PDF Reader, Clock and Paint workflows and launcher entries
         run: |
-          sudo apt-get install -y --no-install-recommends python3-tk python3-pil.imagetk poppler-utils desktop-file-utils
+          sudo apt-get install -y --no-install-recommends python3-tk python3-pil.imagetk poppler-utils desktop-file-utils wmctrl
           desktop-file-validate linux/installed/org.mayos.{PDF,Clock,Paint}.desktop
           sudo install -d /usr/lib/mayos/apps
           sudo install -m 0755 linux/apps/mayos_{pdf,clock,paint}.py /usr/lib/mayos/apps/
@@ -292,6 +293,13 @@ jobs:
             xdotool key Return
             timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Paint$"
           '
+      - name: Test text encoding, recovery and window controls
+        run: |
+          desktop-file-validate linux/installed/org.mayos.Editor.desktop
+          sudo install -m 0755 linux/apps/mayos_editor.py /usr/lib/mayos/apps/
+          sudo install -m 0644 linux/installed/org.mayos.Editor.desktop /usr/share/applications/
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' python3 -B linux/apps/test_editor.py build/ci-files
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/apps/ci_editor_windows.sh build/ci-files
       - uses: actions/upload-artifact@v4
         if: always()
         with:

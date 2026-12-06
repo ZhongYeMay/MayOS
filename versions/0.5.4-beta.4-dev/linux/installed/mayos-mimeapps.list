@@ -1,4 +1,5 @@
 [Default Applications]
+text/plain=org.mayos.Editor.desktop;
 image/jpeg=org.mayos.Photos.desktop;
 image/png=org.mayos.Photos.desktop;
 image/webp=org.mayos.Photos.desktop;

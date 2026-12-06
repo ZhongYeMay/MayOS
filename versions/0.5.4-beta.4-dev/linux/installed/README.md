@@ -187,3 +187,7 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 ### 画图
 
 从 MayOS 启动台搜索「画图」或「Paint」。截图工具保存 PNG 后，可以通过「画图 → 打开」导入，也可以在文件管理器中选择「打开方式 → MayOS Paint」。支持画笔、文字、裁剪、调整尺寸和撤销上一步，导出为 PNG。
+
+### 文本编辑器
+
+硬盘版从 Dock 或启动台打开本地文本编辑器，文件管理器可用默认应用打开 `text/plain`。MayFS 桌面便笺仍在原工作区中。新编辑器支持查找与全部替换，自动识别 UTF‑8 和带 BOM 的 UTF‑16。打开旧编码文件时可手选 GB18030、Big5、CP932、CP949 或 Windows‑1252，保存时可选择编码。CJK 字体可通过 `sudo apt install fonts-noto-cjk` 补齐。编辑期间将恢复副本写入用户的持久状态目录，意外退出后可用 Recover 打开。正常保存或主动放弃会清理当前会话的恢复副本。

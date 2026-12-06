@@ -157,6 +157,13 @@ static int global_action_busy(void) {
 
 static const char *const open_labels[] = {"Default application", "MayOS Photos", "Archive Manager", "MayOS Paint"};
 
+enum { OPEN_MENU_WIDTH = 195 };
+
+static int open_menu_left(void) {
+    int right_aligned = width - OPEN_MENU_WIDTH - 8;
+    return right_aligned < SIDE + 525 ? right_aligned : SIDE + 525;
+}
+
 static int open_choice_count(void) {
     return access("/usr/lib/mayos/apps/mayos_paint.py", X_OK) == 0 ? 4 : 3;
 }
@@ -476,10 +483,10 @@ static void draw(void) {
                    status[0] ? status : "Enter to confirm · Esc to cancel", muted);
     }
     if (open_menu) {
-        int left = SIDE + 525;
+        int left = open_menu_left();
         int choices = open_choice_count();
-        rounded(left, 89, 195, choices * 35 + 6, 10, MAY_DARK_LINE);
-        rounded(left + 1, 90, 193, choices * 35 + 4, 9, MAY_DARK_PANEL);
+        rounded(left, 89, OPEN_MENU_WIDTH, choices * 35 + 6, 10, MAY_DARK_LINE);
+        rounded(left + 1, 90, OPEN_MENU_WIDTH - 2, choices * 35 + 4, 9, MAY_DARK_PANEL);
         for (int i = 0; i < choices; i++)
             label(left + 12, 111 + i * 35, open_labels[i], fg);
     }
@@ -555,9 +562,9 @@ static void mouse_press(XButtonEvent *event) {
     }
     int x = event->x, y = event->y;
     if (open_menu) {
-        int left = SIDE + 525;
+        int left = open_menu_left();
         open_menu = 0;
-        if (event->button == Button1 && x >= left && x < left + 195 && y >= 92 && y < 92 + 35 * open_choice_count())
+        if (event->button == Button1 && x >= left && x < left + OPEN_MENU_WIDTH && y >= 92 && y < 92 + 35 * open_choice_count())
             open_marked((y - 92) / 35);
         return;
     }
