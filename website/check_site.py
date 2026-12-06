@@ -84,11 +84,16 @@ for page in ("index.html", "download.html"):
 for name in ("index.html", "download.html"):
     assert CURRENT in docs[name][1], (name, "stale release")
     assert "0.3.0-pre2" not in docs[name][1], name
-assert "0.5.0-pre1-dev" in docs["index.html"][1], "development UI preview missing"
-assert 'id="design-preview"' in docs["index.html"][1], "preview anchor missing"
-assert "不是 QEMU 实测画面" in docs["index.html"][1], "design preview must not be passed off as QEMU"
+home = docs["index.html"][1]
+beta6_iso = "MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso"
+assert f'id="primary-iso" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.6/{beta6_iso}"' in home
+assert 'href="requirements.html#linux64-beta6"' in home
+assert 'src="media/linux64-beta6-desktop.png"' in home
+assert docs["download.html"][1].index('id="linux64-low-memory-installed"') < docs["download.html"][1].index('id="stable"')
+assert "linux64-beta6" in docs["requirements.html"][0].ids
+for detail in ("512 MiB", "256 MiB", "128 MiB", "64 MiB", "5 GiB", "512 字节", "47528401086"):
+    assert detail in docs["requirements.html"][1]
 assert "0.4.1-pre2" in docs["download.html"][1], "historic release download not retained"
-assert "MayOS Live" in docs["index.html"][1], "official Live hero missing"
 assert f'/releases/tag/v{OFFICIAL}' in docs["changelog.html"][1], "official notes missing"
 assert 'href="requirements.html#live"' in docs["index.html"][1], "Live requirements link missing"
 assert 'id="live"' in docs["requirements.html"][1], "Live section missing"

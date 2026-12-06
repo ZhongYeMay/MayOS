@@ -1,10 +1,10 @@
-<!doctype html><html lang="zh-CN" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050506"><meta name="description" content="MayOS v0.5.2 正式版：双内核桌面、MayOS Live 不写磁盘模式、同版本离线安装器。"><title>首页 · MayOS</title><link rel="stylesheet" href="style.css"><script src="site.js" defer></script>
+<!doctype html><html lang="zh-CN" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050506"><meta name="description" content="MayOS 0.5.4 Beta 6 Linux64 硬盘安装预览版，提供离线安装与升级 ISO、硬件要求和桌面实测。"><title>MayOS · Linux64 Beta 6</title><link rel="stylesheet" href="style.css"><script src="site.js" defer></script>
 <link rel="canonical" href="https://zhongyemay.github.io/MayOS/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MayOS">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:title" content="MayOS 官网">
-<meta property="og:description" content="查看 MayOS 正式版与 Linux64 开发预览、下载镜像和 QEMU 实测。">
+<meta property="og:title" content="MayOS · Linux64 Beta 6">
+<meta property="og:description" content="下载 MayOS Linux64 0.5.4 Beta 6 ISO，查看硬件要求、安装与升级指南。">
 <meta property="og:url" content="https://zhongyemay.github.io/MayOS/">
 <meta property="og:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-home-1200x600.png">
 <meta property="og:image:type" content="image/png">
@@ -12,101 +12,58 @@
 <meta property="og:image:height" content="600">
 <meta property="og:image:alt" content="黑色背景上的白色 MayOS 字标">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="MayOS 官网">
-<meta name="twitter:description" content="查看 MayOS 正式版与 Linux64 开发预览、下载镜像和 QEMU 实测。">
+<meta name="twitter:title" content="MayOS · Linux64 Beta 6">
+<meta name="twitter:description" content="下载 MayOS Linux64 0.5.4 Beta 6 ISO，查看硬件要求、安装与升级指南。">
 <meta name="twitter:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-home-1200x600.png">
 <meta name="twitter:image:alt" content="黑色背景上的白色 MayOS 字标">
 </head><body><a href="#main" class="skip">跳到主要内容</a><header class="site-header"><div class="container nav-inner"><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a><nav id="nav" class="nav-links" aria-label="主导航"><a href="index.html" aria-current="page">概览</a><a href="index.html#project">项目</a><a href="demos.html" >运行演示</a><a href="changelog.html">更新日志</a><a href="download.html" >下载</a><a href="deployment.html">部署指南</a><a href="requirements.html">硬件要求</a><a href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener">GitHub <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></nav><div class="nav-actions"><button type="button" id="theme" class="icon-btn" aria-label="切换深浅主题" title="切换主题"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><button type="button" id="menu" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div></header><main id="main">
-<section class="hero container">
-  <p class="eyebrow">MayOS v0.5.2 · 正式发布 · QEMU 八项通过</p>
-  <h1>MayOS Live。<br><span class="gradient-text">双内核与统一安装。</span></h1>
-  <p class="lead">正式版 0.5.2 支持 RAM-only Live、MayKernel64、Linux64 和离线安装器。Live 不向磁盘写入；已安装的 MayKernel 与 Live 内核 SHA-256 一致。</p>
-  <div class="actions">
-    <a class="btn blue" href="download.html#linux64-low-memory-installed">下载 Linux64 Beta 6 · 208.2 MiB</a>
-    <a class="btn secondary" href="download.html#latest-dual-installer">下载 v0.5.2 正式版</a>
-    <a class="btn secondary" href="demos.html#cjk-input">查看 QEMU 实测</a><a class="btn secondary" href="requirements.html">安装硬件要求</a><a class="btn secondary" href="requirements.html#live">了解 MayOS Live</a><a class="btn secondary" href="deployment.html">双内核 ISO 部署指南</a>
-  </div>
-  <p><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2">v0.5.2 · 正式版 Release、统一安装器与 QEMU 八项验收</a></p>
-  <article class="panel" aria-labelledby="beta6-home"><p class="eyebrow">2026-12-05 · Linux64 预览版</p><h2 id="beta6-home">MayOS 0.5.4 Beta 6</h2><p>PDF 阅读器、时钟和画图已随硬盘安装镜像提供。可从 Beta 5 离线升级。</p><div class="actions"><a class="btn secondary" href="linux64-screenshots.html#beta6-apps">查看应用实测</a><a class="link" href="changelog.html#linux64-beta6">更新日志</a><a class="link" href="linux64-installed.html">安装与升级指南</a></div></article>
-  <p><a class="link" href="linux64-screenshots.html#desktop-tools-preview">Linux64 开发实测 · Dock 与桌面应用</a></p>
-  <p><a class="link" href="linux64-screenshots.html">Linux64 实测 · 安装器与系统功能截图</a></p>
-  <p><a class="link" href="changelog.html#procfs-development">开发进度 · 双内核任务管理器与 MayKernel /proc</a></p>
-  <p><a class="link" href="changelog.html#multilingual-preview">0.5.2-pre1 · 八种界面语言与 QEMU 实测</a></p>
-  <p><a class="link" href="requirements.html#hardware-preview">0.5.2-pre3 · USB 键鼠、NVMe 与硬件试用</a></p>
-  <p><a class="link" href="changelog.html#windows-pointers">0.5.2-pre4 · Windows 鼠标指针</a></p>
-
-  <figure class="hero-art actual-desktop release-preview">
-    <a href="media/MayOS-0.5.2-pre2-installer-review.png">
-      <img src="media/MayOS-0.5.2-pre2-installer-review.png" alt="MayOS 0.5.2-pre2 中文安装器的目标磁盘核对页，QEMU 实测" width="1280" height="800">
-    </a>
-    <figcaption class="hero-note">历史预览：0.5.2-pre2 安装器 QEMU 实测截图；0.5.2 正式版请查看 Release</figcaption>
-  </figure>
-
-  <figure class="premium-preview" id="design-preview" aria-label="MayOS 0.5.0 开发中界面的静态视觉预览">
-    <div class="preview-badge">DESIGN PREVIEW · 0.5.0-pre1-dev · NOT RELEASED</div>
-    <div class="premium-screen">
-      <div class="premium-menubar"><strong>MayOS</strong><span>文件</span><span>窗口</span><span>应用</span><span>终端</span><span class="menutime">MayKernel x86_64</span></div>
-      <div class="premium-window">
-        <div class="premium-sidebar">
-          <h3>Settings</h3>
-          <div class="preview-item active"><span class="mark">◉</span>关于系统</div>
-          <div class="preview-item"><span class="mark">◐</span>外观设置</div>
-          <div class="preview-item"><span class="mark">▤</span>存储空间</div>
-          <div class="preview-item"><span class="mark">◇</span>开源组件</div>
-          <div class="preview-item"><span class="mark">⌁</span>桌面与指针</div>
-        </div>
-        <div class="premium-content">
-          <h3 class="preview-heading">About MayOS</h3>
-          <div class="premium-card">
-            <div class="premium-identity">
-              <div class="premium-device-icon"><svg viewBox="0 0 32 32" role="img" aria-label="计算机图标"><rect x="4" y="5" width="24" height="17" rx="3"/><path d="M11 27h10M16 22v5"/></svg></div>
-              <div><strong>MayOS</strong><span>Version 0.5.0-pre1-dev</span></div>
-            </div>
-            <div class="premium-specs">
-              <div class="premium-spec"><span>Kernel</span><strong>MayKernel x86_64</strong></div>
-              <div class="premium-spec"><span>Build</span><strong>Development Preview</strong></div>
-              <div class="premium-spec"><span>Architecture</span><strong>64-bit</strong></div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="premium-dock" aria-hidden="true"><span class="dock-glyph">▦</span><span class="dock-glyph">▱</span><span class="dock-glyph active">⚙</span><span class="dock-glyph">›_</span><span class="dock-glyph">▤</span></div>
+<section class="release-hero container" aria-labelledby="release-title">
+  <div class="release-intro">
+    <p class="release-version"><span></span> 0.5.4 Beta 6 <span class="release-version-divider"></span> Linux64 预览版</p>
+    <h1 id="release-title">MayOS<span class="release-title-break">硬盘版</span></h1>
+    <p class="release-lead">从硬盘启动，留下你的文件和设置。打开 PDF、标注截图，或用同一张 ISO 从 Beta 5 离线升级。</p>
+    <div class="actions">
+      <a class="btn release-primary" id="primary-iso" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.6/MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso">下载 Beta 6 ISO <span aria-hidden="true">↓</span></a>
+      <a class="btn secondary" href="linux64-installed.html">安装与升级</a>
     </div>
-    <figcaption class="premium-caption"><span><strong>桌面视觉概念</strong> · 以 HTML/CSS 呈现目标布局，不是 QEMU 实测画面</span><a href="https://github.com/ZhongYeMay/MayOS/pull/12">查看历史设计记录</a></figcaption>
+    <p class="release-file">208.2 MiB <span aria-hidden="true">·</span> x86_64 <span aria-hidden="true">·</span> <a href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.6/MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso.sha256">SHA‑256</a></p>
+  </div>
+  <figure class="release-screen">
+    <a href="media/linux64-beta6-desktop.png"><img src="media/linux64-beta6-desktop.png" width="1280" height="800" alt="Beta 6 实测桌面，底部 Dock 显示计算器、照片、截图和压缩包工具" fetchpriority="high"></a>
+    <figcaption><span>Linux64 桌面</span><span>QEMU · UEFI · 256 MiB</span></figcaption>
   </figure>
 </section>
-<section class="section surface-section" id="project">
- <div class="container">
-  <div class="section-head reveal"><div><p class="eyebrow">Built for interaction</p><h2>操作自然，<br>从细节开始。</h2></div><p>顶部文字应用菜单、右侧 Material 图标状态区、居中 Dock、多窗口与实际文件操作，两种内核拥有一致的桌面交互。</p></div>
-  <div class="grid-3">
-   <article class="feature reveal"><span class="feature-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6h.01M10 6h.01"/></svg></span><h3>按参考图还原的原生桌面</h3><p>深浅色、六种可选主题色、历史版圆角窗口、真实 Material Symbols、居中 Dock 与黑白方块或自定义图像指针。</p><span class="tag">NATIVE FRAMEBUFFER</span></article>
-   <article class="feature reveal"><span class="feature-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5Zm-9 10 9 5 9-5M3 18l9 4 9-4"/></svg></span><h3>双内核启动</h3><p>BIOS 与 UEFI 通过 GRUB 选择 MayKernel x86_64 或 Linux 7.3.1 x86_64。均经过 QEMU 启动测试。</p><span class="tag">MAYKERNEL + LINUX</span></article>
-   <article class="feature reveal"><span class="feature-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 17v-2a8 8 0 0 1 16 0v2M8 17v-3m4 3v-7m4 7v-5"/><circle cx="12" cy="5" r="1"/></svg></span><h3>MayKernel 有线网络</h3><p>0.5.0-pre2 在 QEMU 上验证了 RTL8139、E1000 和 E1000e，以及 DHCP、DNS 和 TCP 重传。</p><a class="link" href="download.html#native-pre2">查看驱动预览</a></article>
-  </div>
- </div>
+<section class="container release-band" aria-labelledby="hardware-heading">
+  <div><h2 id="hardware-heading">硬件要求</h2><a class="link" href="requirements.html#linux64-beta6">核对完整配置 ↗</a></div>
+  <dl class="release-facts">
+    <div><dt>512 MiB</dt><dd>QEMU 安装及升级测试</dd></div>
+    <div><dt>128 / 256 MiB</dt><dd>BIOS / UEFI 桌面实测</dd></div>
+    <div><dt>5 GiB</dt><dd>建议准备的空白目标盘</dd></div>
+  </dl>
 </section>
-<section class="section">
- <div class="container">
-  <div class="section-head reveal"><div><p class="eyebrow">Boot recordings</p><h2>从 UEFI 启动，<br>到真实桌面。</h2></div><p>两段启动视频直接录制 QEMU 实际运行画面，支持网页播放与 MP4 文件下载。</p></div>
-  <div class="two-up">
-   <article class="showcase-card reveal"><span class="counter">01 / MAYKERNEL x86</span><h3>MayKernel64 实际操作录像</h3><p>UEFI、GRUB、自研内核、Material 桌面、系统状态与文件管理。</p><div class="actions"><a class="btn blue" href="demos.html#maykernel">观看 / 下载 MP4</a></div></article>
-   <article class="showcase-card reveal"><span class="counter">02 / LINUX x86_64</span><h3>Linux 7.3.1 启动实录</h3><p>同一个双内核 ISO 中，切换到 Linux 图形环境并操作 MayOS 桌面。</p><div class="actions"><a class="btn secondary" href="demos.html#linux">观看 / 下载 MP4</a></div></article>
+<section class="container release-content" id="project">
+  <div class="release-section-heading"><h2>Beta 6 桌面应用</h2><a class="link" href="linux64-screenshots.html#beta6-apps">查看实测截图 ↗</a></div>
+  <div class="release-apps">
+    <article><a href="media/linux64-beta6-pdf.png"><img src="media/linux64-beta6-pdf.png" width="940" height="690" alt="PDF 阅读器显示文档和搜索结果" loading="lazy"></a><h3>PDF 阅读器</h3><p>翻页、缩放和搜索本地 PDF，渲染组件按需安装。</p></article>
+    <article><a href="media/linux64-beta6-paint.png"><img src="media/linux64-beta6-paint.png" width="960" height="650" alt="画图在截图上添加标注" loading="lazy"></a><h3>画图</h3><p>打开截图，裁剪、画线或添加文字，再导出 PNG。</p></article>
+    <article><a href="media/linux64-beta6-clock.png"><img src="media/linux64-beta6-clock.png" width="520" height="435" alt="时钟显示倒计时" loading="lazy"></a><h3>时钟</h3><p>倒计时、秒表和单次闹钟。</p></article>
   </div>
- </div>
 </section>
-<section class="section surface-section">
- <div class="container">
-  <div class="banner reveal">
-   <div><p class="eyebrow">开发预览</p><h2>MayOS<br>0.5.1-pre1</h2><p>图形安装、离线试启动和首次开机向导均已通过 QEMU 测试。用户名和外观保存到 MayFS。</p>
-    <div class="actions"><a class="btn" href="download.html">获取 MayOS</a></div>
-   </div>
-   <div class="banner-stat">
-    <div><strong>BIOS + UEFI</strong><span>QEMU 启动验证</span></div>
-    <div><strong>UEFI x64</strong><span>安装后硬盘启动验证</span></div>
-    <div><strong>v0.5.1-pre1</strong><span><a href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.1-pre1">查看 GitHub Release</a></span></div>
-   </div>
-  </div>
- </div>
+<section class="container release-options" aria-label="版本与验收">
+  <article>
+    <h2>安装与离线升级</h2>
+    <p>全新安装写入空白硬盘。Beta 5 用户可从安装介质启动，将新版写入备用系统槽，保留用户文件。</p>
+    <div class="actions"><a class="link" href="linux64-installed.html#offline-upgrade">查看升级和回退步骤 ↗</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47528401086">QEMU 验收 ↗</a></div>
+  </article>
+  <article>
+    <h2>双内核正式版</h2>
+    <p>MayOS 0.5.2 提供 MayOS Live、MayKernel64 和 Linux64，使用单独的统一 ISO。</p>
+    <div class="actions"><a class="link" href="download.html#latest-dual-installer">下载 0.5.2 正式版 ↗</a><a class="link" href="requirements.html#live">Live 硬件要求 ↗</a></div>
+  </article>
 </section>
-<section class="section"><div class="container"><div class="section-head reveal"><div><p class="eyebrow">Open source</p><h2>继续探索源码。</h2></div><p>实验性 QEMU 桌面，不建议安装到重要的生产设备。Wi-Fi、HTTPS、GPU 加速和广泛的实体硬件支持尚未实现。</p></div>
-<div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS">打开 GitHub 仓库</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases">查看全部历史版本</a></div></div></section></main><footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><span class="brand-mark">M</span>MayOS</a><p>一个桌面，两种内核。开源、探索、持续构建。<br>实验性项目，尚不适合生产环境。</p></div><div><h4>探索</h4><a href="index.html#project">项目介绍</a><a href="demos.html">启动录像</a><a href="changelog.html">版本更新日志</a><a href="download.html">获取 MayOS</a></div><div><h4>社区</h4><a href="https://github.com/ZhongYeMay/MayOS">GitHub 仓库</a><a href="https://github.com/ZhongYeMay/MayOS/issues">问题与建议</a><a href="https://github.com/ZhongYeMay/MayOS/releases">版本历史</a><a href="https://github.com/ZhongYeMay/MayOS/tree/main/MayOS_0.3.0-pre1/docs/third-party">开源许可</a></div></div><div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><span>Built to explore. Made to learn.</span></div></div></footer></body></html>
+<section class="container release-history-links" id="archive" aria-label="项目历史">
+  <a class="link" href="demos.html">历次启动演示 ↗</a>
+  <a class="link" href="changelog.html#linux64-beta6">Beta 6 更新日志 ↗</a>
+  <a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.1-pre1">0.5.1-pre1 发布档案 ↗</a>
+</section>
+</main><footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><span class="brand-mark">M</span>MayOS</a><p>开源桌面系统。</p></div><div><h4>探索</h4><a href="index.html#project">项目介绍</a><a href="demos.html">启动录像</a><a href="changelog.html">版本更新日志</a><a href="download.html">获取 MayOS</a></div><div><h4>社区</h4><a href="https://github.com/ZhongYeMay/MayOS">GitHub 仓库</a><a href="https://github.com/ZhongYeMay/MayOS/issues">问题与建议</a><a href="https://github.com/ZhongYeMay/MayOS/releases">版本历史</a><a href="https://github.com/ZhongYeMay/MayOS/tree/main/MayOS_0.3.0-pre1/docs/third-party">开源许可</a></div></div><div class="footer-bottom"><span>© 2023–2026 MayOS Team</span></div></div></footer></body></html>

@@ -28,12 +28,34 @@
 <body><a class="skip" href="#main">跳到主要内容</a>
 <header class="site-header"><div class="container nav-inner"><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a><nav id="nav" class="nav-links" aria-label="主导航"><a href="index.html">概览</a><a href="download.html">下载</a><a href="requirements.html" aria-current="page">硬件要求</a><a href="demos.html">运行演示</a><a href="changelog.html">更新日志</a><a href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener">GitHub</a></nav><div class="nav-actions"><button id="theme" type="button" class="icon-btn" aria-label="切换深浅主题">◐</button><button id="menu" type="button" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航">☰</button></div></div></header>
 <main id="main">
-<section class="page-hero container"><p class="eyebrow">SYSTEM REQUIREMENTS · VERIFIED SCOPE</p>
-<h1>安装前，<br><span class="gradient-text">先核对兼容性。</span></h1>
-<p class="lead">查看 MayOS 硬件试用入口、已实测的 QEMU 配置和离线安装器的磁盘限制。实体机型号兼容性待验证。</p>
-<div class="specs"><span class="chip">x86_64 / 64 位</span><span class="chip">BIOS / UEFI x64</span><span class="chip">Secure Boot 关闭</span><span class="chip">先在 QEMU 测试</span></div>
+<section class="page-hero container">
+<p class="eyebrow">0.5.4 Beta 6 · Linux64 预览版</p>
+<h1>MayOS 硬件要求</h1>
+<p class="lead">先核对硬盘安装条件，再按使用场景分配内存。以下启动结果来自 Beta 6 的 QEMU 实测。</p>
+<div class="actions"><a class="btn release-primary" href="download.html#linux64-low-memory-installed">下载 Beta 6</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
 </section>
-<section class="container">
+<section class="container" aria-label="硬件兼容性">
+<article class="download-panel" id="linux64-beta6">
+<h2>Linux64 Beta 6 · 硬盘安装配置</h2>
+<div class="resource-grid">
+  <article class="resource-card"><h3>处理器与固件</h3><p>使用 x86_64 64 位处理器。QEMU 全新安装和离线升级使用 UEFI x64（OVMF）；从硬盘启动已验证传统 BIOS 和 UEFI x64。使用 UEFI 时关闭 Secure Boot。</p></article>
+  <article class="resource-card"><h3>目标硬盘</h3><p>建议为全新安装准备至少 <strong>5 GiB</strong> 的空白独立硬盘，这是实测虚拟盘容量。安装器最低接受 4163 MiB（约 4.07 GiB）、512 字节逻辑扇区的整盘，并拒绝已有数据的目标盘。离线升级使用已有 MayOS Linux64 A/B 分区。</p></article>
+  <article class="resource-card"><h3>显示与设备</h3><p>整机验收使用 QEMU 标准 VGA 和 VirtIO 块设备。显示器、其他显卡与存储控制器组合、真实电脑及 VMware 的 Beta 6 兼容性仍待验证。</p></article>
+</div>
+<table class="hardware-table">
+  <caption>Beta 6 内存配置与实测结果</caption>
+  <thead><tr><th scope="col">内存</th><th scope="col">用途</th><th scope="col">实测配置</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">512 MiB</th><td>从 ISO 安装和升级</td><td>QEMU UEFI x64</td></tr>
+    <tr><th scope="row">256 MiB</th><td>从硬盘进入桌面，可作为虚拟机桌面试用起点</td><td>QEMU UEFI x64</td></tr>
+    <tr><th scope="row">128 MiB</th><td>从硬盘进入桌面，验证基础应用启动</td><td>QEMU 传统 BIOS</td></tr>
+    <tr><th scope="row">64 MiB</th><td>从硬盘登录命令行并保存文件，正常关机仍有超时</td><td>QEMU 传统 BIOS</td></tr>
+  </tbody>
+</table>
+<p>安装完成后断开 ISO，再降低虚拟机内存。运行 Firefox ESR 等应用可能需要更多内存。</p>
+<div class="actions"><a class="btn secondary" href="linux64-installed.html#low-memory-install">硬盘安装步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47528401086">查看整机验收 ↗</a></div>
+</article>
+<h2 class="hardware-history">其他版本与早期硬件测试</h2>
 <article class="download-panel" id="hardware-preview">
 <p class="eyebrow">MayOS 0.5.2-pre3 · QEMU 实测</p><h2>现代 x86‑64 硬件试用</h2>
 <div class="resource-grid">
@@ -70,7 +92,7 @@
 <p><strong>仍有重要限制：</strong>此功能<strong>不包含在正式版 0.5.2 ISO</strong>；当前文件槽位与单文件容量有限，实体电脑存储兼容性、写入过程中的任意断电时机与广泛稳定性尚未全面认证。不要在存有个人数据的实体磁盘上使用此开发功能。</p>
 <div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/tree/main/versions/0.5.4-dev">查看 0.5.4-dev 源码和 QEMU 操作说明</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/actions/runs/44991291384">实际 QEMU 启动、保存与恢复测试</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/pull/54">已合并的开发 PR #54</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/44994088617">异常断电恢复实测</a></div>
 </article>
-<article class="download-panel" id="limitations"><h2>尚未验证的硬件与功能</h2><p>实体机安装和多品牌 UEFI 固件、Secure Boot、USB 集线器、I²C 触摸板、无线网卡、独立显卡加速、完整音频栈、4Kn 存储和掉电回滚仍待验证。</p></article>
+<article class="download-panel" id="limitations"><h2>各版本仍待验证的硬件与功能</h2><p>实体机安装和多品牌 UEFI 固件、Secure Boot、USB 集线器、I²C 触摸板、无线网卡、独立显卡加速、完整音频栈、4Kn 存储和掉电回滚仍待验证。</p></article>
 <article class="download-panel" id="published"><p class="eyebrow">历史版本 · 0.5.0-pre2</p><h2>MayKernel 启动预览</h2>
 <p>目前验证环境为 QEMU x86_64，128 MiB 或以上的虚拟机内存用于基础 MayKernel 测试，标准 VGA/固件 framebuffer、PS/2 输入与 BIOS 或 OVMF UEFI x64。真实硬件最低内存、显卡和外围设备兼容范围尚未测定；不能将虚拟机验证结果当作通用最低配置。</p>
 <p><strong>注意：</strong>本预览版是独立 ISO 启动体验，不承诺硬盘安装器、Secure Boot、Wi-Fi、USB 输入、音频播放及广泛的实体机适配。</p>

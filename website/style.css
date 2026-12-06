@@ -209,3 +209,79 @@
 .guide-table th,.guide-table td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
 .guide-table th{background:var(--surface2)}
 @media(max-width:620px){.guide-table th,.guide-table td{padding:8px}}
+
+/* Linux64 release homepage */
+.release-hero {
+  display: grid;
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 68px);
+  padding-block: clamp(70px, 9vw, 140px) clamp(56px, 6vw, 88px);
+}
+.release-version {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+.release-version > span:first-child { width: 7px; height: 7px; border-radius: 50%; background: #68bba8; }
+.release-version-divider { height: 13px; border-left: 1px solid var(--line); }
+.release-intro h1 { margin: 0 0 24px; font-size: clamp(59px, 7.5vw, 112px); line-height: .94; }
+.release-title-break { display: block; margin-top: .22em; font-size: .48em; letter-spacing: -.035em; }
+.release-lead { max-width: 28em; margin: 0 0 25px; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.75; }
+.release-primary { background: #213b36; color: #fff; }
+:root[data-theme=dark] .release-primary { background: #cae8de; color: #12251e; }
+.release-file { margin: 14px 0 0; font-size: 13px; }
+.release-file span { padding-inline: 4px; }
+.release-file a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.release-screen { min-width: 0; margin: 0; padding: 9px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; }
+.release-screen a, .release-screen img { display: block; width: 100%; border-radius: 16px; }
+.release-screen img { height: auto; background: #08090a; }
+.release-screen figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 10px; padding: 10px 7px 2px; color: var(--muted); font-size: 12px; }
+.release-band { display: grid; grid-template-columns: 1fr 3fr; align-items: center; gap: 20px; }
+.release-band h2 { margin: 0 0 5px; font-size: 22px; }
+.release-facts { margin: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 20px 0; border-block: 1px solid var(--line); }
+.release-facts > div { padding-inline: 16px; border-left: 1px solid var(--line); }
+.release-facts > div:first-child { border: 0; }
+.release-facts dt { font: 800 clamp(18px,2.5vw,31px)/1.2 Manrope, sans-serif; white-space: nowrap; }
+.release-facts dd { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+.release-content { padding-block: 88px 65px; }
+.release-section-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 23px; }
+.release-section-heading h2 { margin: 0; font-size: clamp(30px, 4vw, 48px); }
+.release-apps, .release-options { display: grid; gap: 16px; }
+.release-apps { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.release-apps article, .release-options article { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.release-apps a { display: block; position: relative; aspect-ratio: 16/10; overflow: hidden; background: #0b0d11; border-radius: 12px; }
+.release-apps img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.release-apps h3 { margin: 14px 6px 6px; letter-spacing: -.015em; }
+.release-apps p { margin: 0 6px 5px; font-size: 14px; }
+.release-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.release-options article { padding: 25px; }
+.release-options h2 { margin-bottom: 12px; font-size: clamp(23px, 3vw, 33px); }
+.release-history-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 24px; }
+.hardware-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-block: 12px 20px; }
+.hardware-table th, .hardware-table td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hardware-table th:first-child { white-space: nowrap; }
+@media (max-width: 860px) {
+  .release-hero { grid-template-columns: 1fr; }
+  .release-intro h1 { font-size: clamp(62px, 12vw, 100px); }
+  .release-title-break { display: inline; margin: 0 0 0 .28em; }
+  .release-band { grid-template-columns: 1fr; }
+  .release-content { padding-block: 62px 45px; }
+}
+@media (max-width: 620px) {
+  .release-hero { padding-block: 56px 34px; }
+  .release-apps, .release-options { grid-template-columns: 1fr; }
+  .release-facts { grid-template-columns: 1fr; }
+  .release-facts > div, .release-facts > div:first-child { padding: 9px 0; border: 0; }
+  .release-content { padding-block: 48px 30px; }
+  .hardware-table th, .hardware-table td { padding: 9px 5px; }
+}
+.hardware-history { margin: 38px 0 20px; font-size: clamp(24px, 4vw, 35px); }
+.hardware-table caption { text-align: left; font-weight: 700; margin-bottom: 5px; }
+
+.release-download p code { overflow-wrap: anywhere; }
