@@ -64,6 +64,13 @@ with tempfile.TemporaryDirectory() as work:
     editor.query.set("東京")
     editor.find()
     window.update()
+    window.geometry("590x330")
+    window.update()
+    assert editor.footer.winfo_ismapped()
+    assert editor.footer.winfo_y() + editor.footer.winfo_height() <= window.winfo_height()
+    assert editor.text.winfo_height() > 80
+    window.geometry("780x570")
+    window.update()
     x, y = window.winfo_rootx(), window.winfo_rooty()
     ImageGrab.grab(bbox=(x, y, x + window.winfo_width(), y + window.winfo_height())).save(
         output / "MayOS-Text-Editor.png")

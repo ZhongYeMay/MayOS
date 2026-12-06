@@ -91,7 +91,6 @@ class Editor:
         ttk.Button(self.search, text="Next", command=self.find).grid(row=0, column=4, padx=3)
         ttk.Button(self.search, text="Replace all", command=self.replace_all).grid(row=0, column=5)
         body = ttk.Frame(root, padding=(18, 0))
-        body.pack(fill="both", expand=True)
         self.text = tk.Text(body, undo=True, wrap="word", bg=BACKGROUND, fg=INK,
                             insertbackground=INK, selectbackground="#405873",
                             highlightthickness=1, highlightbackground=SURFACE,
@@ -102,11 +101,12 @@ class Editor:
         self.text.pack(fill="both", expand=True)
         self.text.bind("<<Modified>>", self.modified)
         footer = ttk.Frame(root, padding=(18, 8))
-        footer.pack(fill="x")
+        footer.pack(side="bottom", fill="x")
         ttk.Label(footer, textvariable=self.status, style="Muted.TLabel").pack(side="left")
         ttk.Combobox(footer, state="readonly", width=18, textvariable=self.encoding,
                      values=tuple(ENCODINGS)).pack(side="right")
         ttk.Label(footer, text="Save encoding").pack(side="right", padx=8)
+        body.pack(fill="both", expand=True)
         self.find_entry.bind("<Escape>", lambda _: self.hide_search())
         self.text.tag_configure("match", background="#426565", foreground=INK)
         for sequence, action in (("<Control-o>", self.open_dialog), ("<Control-s>", self.save),
@@ -114,6 +114,7 @@ class Editor:
                                  ("<Control-h>", self.show_search)):
             root.bind(sequence, lambda _, command=action: (command(), "break")[1])
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.footer = footer
         self.text.focus_set()
 
     def set_text(self, content):
