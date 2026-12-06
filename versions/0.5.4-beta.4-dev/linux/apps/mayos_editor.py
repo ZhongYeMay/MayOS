@@ -102,10 +102,14 @@ class Editor:
         self.text.bind("<<Modified>>", self.modified)
         footer = ttk.Frame(root, padding=(18, 8))
         footer.pack(side="bottom", fill="x")
-        ttk.Label(footer, textvariable=self.status, style="Muted.TLabel").pack(side="left")
+        style = ttk.Style(root)
+        style.configure("Encoding.TCombobox", arrowcolor=INK, padding=4)
+        style.map("Encoding.TCombobox", fieldbackground=[("readonly", SURFACE)],
+                  foreground=[("readonly", INK)])
         ttk.Combobox(footer, state="readonly", width=18, textvariable=self.encoding,
-                     values=tuple(ENCODINGS)).pack(side="right")
+                     values=tuple(ENCODINGS), style="Encoding.TCombobox").pack(side="right")
         ttk.Label(footer, text="Save encoding").pack(side="right", padx=8)
+        ttk.Label(footer, textvariable=self.status, style="Muted.TLabel").pack(side="left", fill="x", expand=True)
         body.pack(fill="both", expand=True)
         self.find_entry.bind("<Escape>", lambda _: self.hide_search())
         self.text.tag_configure("match", background="#426565", foreground=INK)
