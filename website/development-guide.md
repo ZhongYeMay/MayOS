@@ -16,6 +16,8 @@
 | ISO SHA-256 | `acc6cc1543801d09c3ad566e3494821a73cae12b14b87009fd3f71a0e5e14b76` |
 | 官网 | [下载页](https://zhongyemay.github.io/MayOS/download.html#linux64-low-memory-installed) · [安装指南](https://zhongyemay.github.io/MayOS/linux64-installed.html#low-memory-install) |
 
+第一批桌面工具及 PDF 阅读器、时钟、画图已随 [Beta 6 硬盘安装 ISO](download.html#linux64-low-memory-installed) 发布。下面保留早期开发记录。
+
 **第一批开发版已接入。** 2026-12-05 开发验收：最新 Dock 分支的桌面、照片、截图、本地文件/Dock 四个执行 Job 均通过；压缩包专项在前序分支通过，本次跳过。已有公开 Beta 5 ISO 早于此批应用改动。 [最新 CI](https://github.com/ZhongYeMay/MayOS/actions/runs/47482278792) · [压缩包专项 CI](https://github.com/ZhongYeMay/MayOS/actions/runs/47478415141) · [真实截图](linux64-screenshots.html#desktop-tools-preview)
 
 **计算器开发版已完成。** 已在独立 X11 环境中实测 MayOS 桌面，验证从启动台启动、Dock 恢复、鼠标按键、键盘和数字小键盘、基本运算、百分比、历史回取和单位换算。公开 ISO 早于计算器提交，计算器的低内存整机验收留待下一镜像批次。

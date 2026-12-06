@@ -8,13 +8,26 @@
 <section class="page-hero container"><h1>Linux64 实测截图</h1>
 <p class="lead">桌面工具开发预览来自 X11 实测。安装、升级与低内存画面来自 QEMU，各组标明对应版本。</p>
 <div class="actions"><a class="btn secondary" href="linux64-installed.html">返回 Linux64 下载与安装指南</a></div></section>
+<section class="container" id="beta6-apps">
+<article class="panel">
+<h2>Beta 6 桌面应用实测</h2>
+<p>X11 实测画面。PDF 阅读器显示搜索结果，时钟运行倒计时，画图编辑截图工具生成的 PNG。</p>
+<div class="image-gallery">
+<a href="media/linux64-beta6-pdf.png"><img src="media/linux64-beta6-pdf.png" alt="PDF 阅读器显示搜索匹配页" width="940" height="690" loading="lazy"><span>PDF 阅读器</span></a>
+<a href="media/linux64-beta6-clock.png"><img src="media/linux64-beta6-clock.png" alt="时钟显示五分钟倒计时" width="520" height="435" loading="lazy"><span>时钟</span></a>
+<a href="media/linux64-beta6-paint.png"><img src="media/linux64-beta6-paint.png" alt="画图显示已标注的截图" width="960" height="650" loading="lazy"><span>画图</span></a>
+</div>
+<div class="actions"><a class="btn blue" href="download.html#linux64-low-memory-installed">下载 Beta 6 ISO</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47528401086">整机验收</a></div>
+</article>
+</section>
+
 <section class="container" id="desktop-tools-preview">
 <h2>Linux64 桌面工具开发预览</h2>
 <p>2026 年 12 月 5 日 · MayOS 桌面 X11 实测。随系统安装的计算器、照片、截图和压缩包工具在进入桌面时就出现在 Dock。测试覆盖从 Dock 启动这些工具，以及最小化和恢复压缩包窗口。</p>
 <p>文件管理器可浏览真实硬盘目录、搜索文件、复制和重命名。双击图片或压缩包可打开对应应用。截图工具支持选区、全屏、复制 PNG 到剪贴板和保存。</p>
 <p>本组开发基线：<a class="link" href="https://github.com/ZhongYeMay/MayOS/commit/285fa35f0148d15cc82178e5a2671d8bf39525f1">285fa35</a>。最新 CI 的桌面、照片、截图、本地文件/Dock 四个执行任务通过；<a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47478415141">前序压缩包专项测试</a>通过，本次专项跳过。以下图片属于 X11 运行实测，并非新 ISO 的 QEMU 整机截图。</p>
 <p>照片、截图、压缩包和本地文件均使用真实文件操作。Miku 青色主题已纳入设置；本地壁纸导入测试不代表第三方图片已内置。</p>
-<p>这些改动在开发分支中，等待打包进公开 ISO。公开的 Linux64 硬盘镜像仍是 0.5.4 Beta 5 低内存安装预览。<a class="link" href="changelog.html#linux64-beta5-development">完整开发日志与待验收范围</a>。</p>
+<p>这批改动已随 0.5.4 Beta 6 Linux64 硬盘安装预览发布。<a class="link" href="changelog.html#linux64-beta5-development">完整开发日志与待验收范围</a>。</p>
 <div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-dock-apps">查看开发分支</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47482278792">查看测试结果</a><a class="link" href="download.html#linux64-low-memory-installed">下载当前硬盘安装 ISO</a></div>
 <div class="image-gallery">
 <a href="media/linux64-tools-dock.png"><img src="media/linux64-tools-dock.png" alt="桌面启动后，计算器、照片、截图和压缩包工具的图标在 Dock 上可见" width="1280" height="720" loading="lazy"><span>常驻应用 Dock</span></a>

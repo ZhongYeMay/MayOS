@@ -2,7 +2,7 @@
   "schema_version": 1,
   "repository": "ZhongYeMay/MayOS",
   "source": "https://github.com/ZhongYeMay/MayOS/releases",
-  "snapshot_date": "2026-11-22",
+  "snapshot_date": "2026-12-05",
   "description": "Published GitHub Releases, including prereleases and source-only previews. Unreleased branches are not releases.",
   "releases": [
     {
@@ -13,6 +13,15 @@
       "body": "MayOS v0.5.2 — official x86_64 BIOS/UEFI release.\n\nOne ISO includes:\n- MayKernel64 desktop: v0.5.2\n- MayOS Live: v0.5.2, RAM-only, disk writes disabled\n- Linux64 MayOS desktop/rescue: v0.5.2, Linux kernel 7.3.1\n- Offline graphical and serial installer: installs EXACTLY v0.5.2\n\nThe Live, normal desktop, and installed MayKernel have byte-identical\nELF SHA-256. No version-label-only substitution.\n\n8 real QEMU tests passed: BIOS MayKernel; BIOS Linux desktop; BIOS\nLive with byte-for-byte unchanged disk; UEFI Live unchanged disk;\nUEFI installer cancel unchanged disk; real blank disk installation;\ninstalled slot exact kernel SHA; ISO-free UEFI disk cold boot.\n\nPhysical computer/USB boot and real-device installation compatibility\nare NOT yet broadly verified. Disable Secure Boot; first test on\ndisposable QEMU disks. Mission Center re-development is separate.\n",
       "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2",
       "assets_count": 4
+    },
+    {
+      "name": "MayOS 0.5.4 Beta 6 · Linux64 桌面应用与硬盘安装",
+      "published_at": "2026-12-05T14:26:49Z",
+      "prerelease": true,
+      "body": "## Linux64 硬盘安装预览\n\n- 新增 PDF 阅读器、时钟和画图，支持从 MayOS 启动台打开。\n- Dock 包含计算器、照片、截图和压缩包工具。文件管理器支持本地目录、搜索、复制、移动与重命名。\n- Linux x86_64 单内核镜像，可从安装介质写入空白目标盘，也可对现有 MayOS Linux64 A/B 安装进行离线升级。\n- QEMU 验证 64 MiB 命令行、128 MiB BIOS 桌面、256 MiB UEFI 桌面、从公开 Beta 5 升级、自动回退及确认升级后保留用户文件。\n- PDF 渲染与搜索按需安装 `poppler-utils`。Firefox ESR 可按需安装。时钟闹钟需要保持应用运行。\n- 64 MiB 正常关机仍待修复。本次验证覆盖 QEMU 环境。\n\n[官网安装及升级指南](https://zhongyemay.github.io/MayOS/linux64-installed.html)\n",
+      "tag": "v0.5.4-beta.6",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.6",
+      "assets_count": 2
     },
     {
       "tag": "v0.5.2-pre4",
