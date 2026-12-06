@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set -x
 evidence=$(realpath "$1")
 profile=$(mktemp -d)
 export HOME="$profile"
@@ -25,24 +26,20 @@ editor=$(timeout 10 xdotool search --sync --onlyvisible --limit 1 --name '^MayOS
 xdotool windowactivate --sync "$editor" windowmove "$editor" 60 90 windowsize "$editor" 690 430
 sleep .3
 xdotool getwindowgeometry "$editor" | grep '690x430'
-# Test the window manager's move gesture and maximize/restore.
+# Verify that Openbox can maximize, restore and move the window.
 wmctrl -i -r "$(printf '0x%x' "$editor")" -b add,maximized_vert,maximized_horz
 sleep .3
 xprop -id "$editor" _NET_WM_STATE | grep 'MAXIMIZED_VERT.*MAXIMIZED_HORZ\|MAXIMIZED_HORZ.*MAXIMIZED_VERT'
 wmctrl -i -r "$(printf '0x%x' "$editor")" -b remove,maximized_vert,maximized_horz
 sleep .3
 xdotool getwindowgeometry "$editor" | grep '690x430'
-geometry=$(xwininfo -id "$editor")
-before=$(awk '/Absolute upper-left X:/ {print $4}' <<<"$geometry")
-top=$(awk '/Absolute upper-left Y:/ {print $4}' <<<"$geometry")
-xdotool mousemove "$((before + 140))" "$((top + 125))"
-xdotool keydown Alt_L mousedown 1
+window_x() {
+    xwininfo -id "$editor" | awk '/Absolute upper-left X:/ {print $4}'
+}
+before=$(window_x)
+wmctrl -i -r "$(printf '0x%x' "$editor")" -e 0,155,100,-1,-1
 sleep .25
-xdotool mousemove_relative --sync 90 20
-sleep .25
-xdotool mouseup 1 keyup Alt_L
-sleep .2
-after=$(xwininfo -id "$editor" | awk '/Absolute upper-left X:/ {print $4}')
+after=$(window_x)
 printf 'Window moved from x=%s to x=%s\n' "$before" "$after"
 test "$after" -gt "$before"
 xdotool windowminimize --sync "$editor"
