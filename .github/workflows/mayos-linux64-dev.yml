@@ -326,6 +326,14 @@ jobs:
             xdotool key Return
             timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Application Manager$"
           '
+      - name: Install and remove Poppler in disposable Debian
+        if: github.ref == 'refs/heads/feat/linux64-app-manager'
+        run: |
+          docker run --rm --volume "$PWD/linux/apps:/apps:ro" debian:trixie bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends python3 ca-certificates
+            python3 -B /apps/test_package_transaction.py
+          '
       - uses: actions/upload-artifact@v4
         if: always()
         with:
