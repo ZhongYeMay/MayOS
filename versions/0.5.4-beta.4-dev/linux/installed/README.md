@@ -191,3 +191,7 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 ### 文本编辑器
 
 硬盘版从 Dock 或启动台打开本地文本编辑器，文件管理器可用默认应用打开 `text/plain`。MayFS 桌面便笺仍在原工作区中。新编辑器支持查找与全部替换，自动识别 UTF‑8 和带 BOM 的 UTF‑16。打开旧编码文件时可手选 GB18030、Big5、CP932、CP949 或 Windows‑1252，保存时可选择编码。CJK 字体可通过 `sudo apt install fonts-noto-cjk` 补齐。编辑期间将恢复副本写入用户的持久状态目录，意外退出后可用 Recover 打开。正常保存或主动放弃会清理当前会话的恢复副本。
+
+### 应用管理器
+
+从启动台搜索「应用管理器」或「Application Manager」，可安装、检查并安装更新、卸载 Firefox ESR 和 PDF 阅读器的 Poppler 支持。需要当前 MayOS 登录密码和可访问的 Debian 软件源。确认前会显示目标版本和预计下载量，确认后分别显示下载和安装进度。卸载保留用户文件；包只安装在当前 A/B 系统槽。

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Application Manager
+Name[zh_CN]=应用管理器
+Exec=/usr/lib/mayos/apps/mayos_app_manager.py
+TryExec=/usr/lib/mayos/apps/mayos_app_manager.py
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;
+StartupWMClass=MayOSApplicationManager

@@ -3858,7 +3858,7 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_PDF, APP_CLOCK, APP_PAINT, APP_COUNT };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_PDF, APP_CLOCK, APP_PAINT, APP_MANAGER, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3885,6 +3885,7 @@ static int apps_list(AppEntry *result) {
         {APP_CALCULATOR, (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR), window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
         {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
         {APP_ARCHIVE, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE, pointer_label("压缩包", "Archives"), "archive zip 7z tar 压缩包"},
+        {APP_MANAGER, LINUX_ICON_DIRECT + LINUX_ICON_APPS, pointer_label("应用管理器", "Application Manager"), "package install manager apps 安装 更新 卸载"},
         {APP_PDF, LINUX_ICON_DIRECT + LINUX_ICON_PDF, pointer_label("PDF 阅读器", "PDF Reader"), "pdf document 文档"},
         {APP_PAINT, LINUX_ICON_DIRECT + LINUX_ICON_PAINT, pointer_label("画图", "Paint"), "paint draw annotate crop 画图 标注"},
         {APP_CLOCK, LINUX_ICON_DIRECT + LINUX_ICON_CLOCK, pointer_label("时钟", "Clock"), "clock timer stopwatch alarm 时钟 闹钟 倒计时"},
@@ -3904,6 +3905,7 @@ static int apps_list(AppEntry *result) {
         if (entry.id == APP_ARCHIVE && !platform_archive_ready()) continue;
         if (entry.id >= APP_PDF && entry.id <= APP_PAINT &&
             !platform_system_app_ready((enum PlatformSystemApp)(entry.id - APP_PDF))) continue;
+        if (entry.id == APP_MANAGER && !platform_system_app_ready(SYSTEM_APP_MANAGER)) continue;
         if (entry.id == APP_SCREENSHOT && !platform_screenshot_ready()) continue;
 #endif
         if (contains(entry.keywords, search) || contains(entry.name, search)) result[count++] = entry;
@@ -3999,6 +4001,12 @@ static void launch_app(enum AppId id) {
 #ifdef MAYOS_INSTALLED_X11
         if (!platform_system_app_open((enum PlatformSystemApp)(id - APP_PDF)))
             notify(pointer_label("应用启动失败", "Could not launch application"));
+#endif
+        break;
+    case APP_MANAGER:
+#ifdef MAYOS_INSTALLED_X11
+        if (!platform_system_app_open(SYSTEM_APP_MANAGER))
+            notify(pointer_label("应用管理器启动失败", "Could not launch Application Manager"));
 #endif
         break;
     case APP_SCREENSHOT:

@@ -10,6 +10,7 @@ on:
       - feat/linux64-native-files-ui
       - feat/linux64-dock-apps
       - feat/linux64-text-editor
+      - feat/linux64-app-manager
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   photos:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor' || github.ref == 'refs/heads/feat/linux64-app-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -106,7 +107,7 @@ jobs:
           retention-days: 7
 
   desktop-build:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor' || github.ref == 'refs/heads/feat/linux64-app-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -166,7 +167,7 @@ jobs:
           retention-days: 7
 
   screenshot:
-    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
+    if: github.ref == 'refs/heads/feat/linux64-photo-viewer' || github.ref == 'refs/heads/feat/linux64-ai-app-icons' || github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-photo-capture-refresh' || github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor' || github.ref == 'refs/heads/feat/linux64-app-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -190,7 +191,7 @@ jobs:
           git status --short --branch
 
   archive:
-    if: github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
+    if: github.ref == 'refs/heads/feat/linux64-archive-manager' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor' || github.ref == 'refs/heads/feat/linux64-app-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -226,7 +227,7 @@ jobs:
           retention-days: 7
 
   native-files:
-    if: github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor'
+    if: github.ref == 'refs/heads/feat/linux64-native-files-ui' || github.ref == 'refs/heads/feat/linux64-dock-apps' || github.ref == 'refs/heads/feat/linux64-text-editor' || github.ref == 'refs/heads/feat/linux64-app-manager'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -300,6 +301,31 @@ jobs:
           sudo install -m 0644 linux/installed/org.mayos.Editor.desktop /usr/share/applications/
           xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' python3 -B linux/apps/test_editor.py build/ci-files
           xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/apps/ci_editor_windows.sh build/ci-files
+      - name: Verify Application Manager operations and launcher
+        run: |
+          desktop-file-validate linux/installed/org.mayos.AppManager.desktop
+          sudo install -m 0755 linux/apps/mayos_app_manager.py /usr/lib/mayos/apps/
+          sudo install -m 0644 linux/apps/mayos_packages.py /usr/lib/mayos/apps/
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' python3 -B linux/apps/test_app_manager.py build/ci-files
+          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash -euo pipefail -c '
+            openbox --sm-disable &
+            wm=$!
+            sleep .5
+            build/linux/mayos-desktop-installed > build/ci-files/manager-desktop.log 2>&1 &
+            desktop=$!
+            trap "kill $desktop $wm 2>/dev/null || true" EXIT
+            for attempt in $(seq 1 80); do
+              if grep -q "desktop ready" build/ci-files/manager-desktop.log; then break; fi
+              sleep .1
+            done
+            grep -q "desktop ready" build/ci-files/manager-desktop.log
+            desk=$(timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Desktop$")
+            xdotool mousemove --window "$desk" 345 712 click 1
+            sleep .2
+            xdotool type --clearmodifiers "application manager"
+            xdotool key Return
+            timeout 12 xdotool search --sync --onlyvisible --limit 1 --name "^MayOS Application Manager$"
+          '
       - uses: actions/upload-artifact@v4
         if: always()
         with:

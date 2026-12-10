@@ -98,6 +98,8 @@ static void x11_refresh_apps(void) {
             x_system_apps[SYSTEM_APP_PAINT] = window;
         if (hint.res_class && !strcasecmp(hint.res_class, "MayOSTextEditor"))
             x_system_apps[SYSTEM_APP_EDITOR] = window;
+        if (hint.res_class && !strcasecmp(hint.res_class, "MayOSApplicationManager"))
+            x_system_apps[SYSTEM_APP_MANAGER] = window;
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
         if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
@@ -452,6 +454,7 @@ static const char *system_app_path(enum PlatformSystemApp app) {
         [SYSTEM_APP_CLOCK] = "/usr/lib/mayos/apps/mayos_clock.py",
         [SYSTEM_APP_PAINT] = "/usr/lib/mayos/apps/mayos_paint.py",
         [SYSTEM_APP_EDITOR] = "/usr/lib/mayos/apps/mayos_editor.py",
+        [SYSTEM_APP_MANAGER] = "/usr/lib/mayos/apps/mayos_app_manager.py",
     };
     return paths[app];
 }

@@ -37,10 +37,13 @@ if [[ -x "$app_dir/mayos-archive" ]]; then
     install -D -m 0644 "$source_dir/../../assets/generated-app-icons/archive.png" \
         "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.Archive.png"
 fi
-for app in mayos_pdf mayos_clock mayos_paint mayos_editor; do
+for app in mayos_pdf mayos_clock mayos_paint mayos_editor mayos_app_manager; do
     install -D -m 0755 "$source_dir/../apps/$app.py" "$root/usr/lib/mayos/apps/$app.py"
 done
-install -D -m 0644 "$source_dir/../apps/mayos_ui.py" "$root/usr/lib/mayos/apps/mayos_ui.py"
+for module in mayos_ui mayos_packages; do
+    install -D -m 0644 "$source_dir/../apps/$module.py" "$root/usr/lib/mayos/apps/$module.py"
+done
+install -D -m 0644 "$source_dir/org.mayos.AppManager.desktop" "$root/usr/share/applications/org.mayos.AppManager.desktop"
 for app in PDF Clock Paint; do
     install -D -m 0644 "$source_dir/org.mayos.$app.desktop" "$root/usr/share/applications/org.mayos.$app.desktop"
     install -D -m 0644 "$source_dir/../../assets/generated-app-icons/${app,,}.png" \
