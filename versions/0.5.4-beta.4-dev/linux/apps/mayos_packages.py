@@ -60,7 +60,7 @@ def download_bytes(output):
     for line in output.splitlines():
         if line.startswith("'"):
             fields = shlex.split(line)
-            if len(fields) != 4:
+            if len(fields) < 3 or not fields[2].isascii() or not fields[2].isdigit():
                 raise ValueError("Unexpected APT download information.")
             total += int(fields[2])
     return total

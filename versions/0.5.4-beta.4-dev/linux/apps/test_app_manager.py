@@ -13,6 +13,7 @@ from mayos_ui import setup
 
 URI = "'https://debian.example/firefox.deb' firefox.deb 95232 SHA256:test\n"
 SIMULATION = "Inst firefox-esr (140.1 Debian:stable [amd64])\n"
+assert packages.download_bytes("'https://debian.example/test.deb' test.deb 42\n") == 42
 
 
 def operations(work):
