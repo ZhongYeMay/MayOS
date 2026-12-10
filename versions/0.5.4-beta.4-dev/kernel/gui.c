@@ -3885,7 +3885,7 @@ static int apps_list(AppEntry *result) {
         {APP_CALCULATOR, (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR), window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
         {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
         {APP_ARCHIVE, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE, pointer_label("压缩包", "Archives"), "archive zip 7z tar 压缩包"},
-        {APP_MANAGER, LINUX_ICON_DIRECT + LINUX_ICON_APPS, pointer_label("应用管理器", "Application Manager"), "package install manager apps 安装 更新 卸载"},
+        {APP_MANAGER, LINUX_ICON_DIRECT + LINUX_ICON_APPS, pointer_label("应用管理器", "Application Manager"), "application manager package install apps 安装 更新 卸载"},
         {APP_PDF, LINUX_ICON_DIRECT + LINUX_ICON_PDF, pointer_label("PDF 阅读器", "PDF Reader"), "pdf document 文档"},
         {APP_PAINT, LINUX_ICON_DIRECT + LINUX_ICON_PAINT, pointer_label("画图", "Paint"), "paint draw annotate crop 画图 标注"},
         {APP_CLOCK, LINUX_ICON_DIRECT + LINUX_ICON_CLOCK, pointer_label("时钟", "Clock"), "clock timer stopwatch alarm 时钟 闹钟 倒计时"},
