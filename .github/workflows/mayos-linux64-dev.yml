@@ -372,5 +372,7 @@ jobs:
         if: always()
         with:
           name: linux64-window-compositor
-          path: versions/0.5.4-beta.4-dev/build/window-test/
+          path: |
+            versions/0.5.4-beta.4-dev/build/window-test/*.log
+            versions/0.5.4-beta.4-dev/build/window-test/*.png
           retention-days: 7

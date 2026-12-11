@@ -3,13 +3,14 @@ set -euo pipefail
 
 output=$(realpath "$1")
 trap 'jobs -pr | xargs -r kill 2>/dev/null || true' EXIT
+trap 'wmctrl -l; tail -20 "$output/"*.log' ERR
 openbox --sm-disable --config-file /usr/lib/mayos/openbox.xml >"$output/openbox.log" 2>&1 &
 for _ in $(seq 1 60); do
     if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
     sleep .1
 done
 xprop -root _NET_SUPPORTING_WM_CHECK | grep '(WINDOW)'
-picom --config linux/installed/picom.conf --log-level DEBUG --log-file "$output/picom.log" &
+picom --config linux/installed/picom.conf --log-level WARN --log-file "$output/picom.log" &
 compositor=$!
 
 # Check that Picom acquired the real X11 compositor selection.
@@ -37,9 +38,16 @@ kill -0 "$compositor"
 
 printf '<!doctype html><meta charset="utf-8"><title>MayOS Window Test</title><h1>MayOS Window Test</h1>\n' >"$output/browser.html"
 mkdir "$output/profile"
-printf 'user_pref("browser.tabs.inTitlebar", 0);\n' >"$output/profile/user.js"
-firefox-esr --no-remote --profile "$output/profile" "file://$output/browser.html" >"$output/firefox.log" 2>&1 &
-firefox=$(timeout 45 xdotool search --sync --onlyvisible --limit 1 --name 'MayOS Window Test')
+cat >"$output/profile/user.js" <<'PREFERENCES'
+user_pref("browser.tabs.inTitlebar", 0);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.firstrunSkipsHomepage", true);
+PREFERENCES
+MOZ_ENABLE_WAYLAND=0 firefox-esr --no-remote --profile "$output/profile" \
+    --new-window "file://$output/browser.html" >"$output/firefox.log" 2>&1 &
+firefox=$(timeout 35 xdotool search --sync --onlyvisible --limit 1 --class 'firefox')
+xprop -id "$firefox" WM_CLASS _NET_WM_NAME
 python3 linux/apps/mayos_editor.py >"$output/editor.log" 2>&1 &
 editor=$(timeout 20 xdotool search --sync --onlyvisible --limit 1 --name '^MayOS Text Editor$')
 
