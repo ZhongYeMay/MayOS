@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 import time
 
+from PIL import Image, ImageChops
+
 import dual_boot_smoke as qemu
 
 PASSWORD = "mayos-qemu-test-only"
@@ -141,12 +143,25 @@ def verify_window_session(args, disk):
                 " && grep -E '^Mem(Total|Available):' /proc/meminfo",
                 "WINDOW_PROFILE",
             )
+            with Image.open(vm.shot(f"{tag}-desktop")) as image:
+                width, height = image.size
+                center = (width // 4, height // 4, width * 3 // 4, height * 3 // 4)
+                desktop = image.crop(center)
             vm.shell_check(
                 f"{display} /usr/lib/mayos/apps/mayos_editor.py >/tmp/window-editor.log 2>&1 & "
-                "app_pid=$!; sleep 3; kill -0 \"$app_pid\"",
+                "app_pid=$!; kill -0 \"$app_pid\"",
                 "EDITOR",
             )
-            vm.shot(tag)
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline:
+                with Image.open(vm.shot(tag)) as image:
+                    difference = ImageChops.difference(desktop, image.crop(center)).convert("L")
+                    if sum(difference.histogram()[6:]) > desktop.width * desktop.height // 5:
+                        break
+                time.sleep(.5)
+            else:
+                vm.shell_check('cat /tmp/window-editor.log && kill -0 "$app_pid"', "EDITOR_DIAGNOSTICS")
+                raise AssertionError(f"Editor did not appear in the middle of the {memory} MiB desktop")
             # Window-profile acceptance ends once the display test and disk flush finish.
             vm.shell_check('kill "$app_pid"; wait "$app_pid" 2>/dev/null || true; sync', "WINDOW_SYNC")
     print("PASS MayOS window profiles and editor on 128 MiB BIOS / 256 MiB UEFI", flush=True)
