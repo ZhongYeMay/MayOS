@@ -94,3 +94,37 @@ for window in "$editor" "$firefox"; do
     ! xwininfo -id "$window" >/dev/null 2>&1
 done
 printf 'PASS MayOS Openbox and Picom with Firefox and Editor move, resize, maximize, restore, minimize and close\n'
+
+MAYOS_PROFILE_DIR="$output/mayos-profile" build/linux/mayos-desktop-installed >"$output/desktop.log" 2>&1 &
+desktop=$(timeout 20 xdotool search --sync --onlyvisible --limit 1 --name '^MayOS Desktop$')
+for _ in $(seq 1 100); do
+    if grep -q 'MayOS: desktop ready' "$output/desktop.log"; then break; fi
+    sleep .1
+done
+grep 'MayOS: desktop ready' "$output/desktop.log"
+# Open About from the MayOS menu, then grab the Settings window's resize handle.
+xdotool mousemove --window "$desktop" 50 16 click 1
+sleep .3
+xdotool mousemove --window "$desktop" 70 87 click 1
+sleep .5
+scrot --overwrite "$output/settings-before-resize.png"
+xdotool mousemove --window "$desktop" 1040 553 mousedown 1
+sleep .2
+xdotool mousemove --window "$desktop" 1120 595
+sleep .3
+xdotool mouseup 1 mousemove 1200 680
+sleep .3
+scrot --overwrite "$output/settings-after-resize.png"
+python3 - "$output" <<'PY'
+from pathlib import Path
+import sys
+from PIL import Image
+
+output = Path(sys.argv[1])
+before = Image.open(output / "settings-before-resize.png").convert("RGB")
+after = Image.open(output / "settings-after-resize.png").convert("RGB")
+edge = (0x5b, 0x5c, 0x64)
+assert before.getpixel((600, 128)) == after.getpixel((600, 128)) == edge
+assert before.getpixel((700, 563)) == after.getpixel((700, 605)) == edge
+print("PASS Settings stays anchored and follows its lower-right resize handle")
+PY

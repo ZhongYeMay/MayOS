@@ -359,7 +359,10 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends firefox-esr fonts-dejavu-core openbox picom \
-            python3 python3-tk scrot wmctrl x11-utils xauth xdotool xvfb
+            python3 python3-tk scrot wmctrl x11-utils xauth xdotool xvfb \
+            build-essential rustc pkg-config python3-pil fonts-noto-cjk libx11-dev libxext-dev \
+            libxft-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev
+          make -j2 linux-installed-desktop
           install -d /usr/share/themes/MayOS/openbox-3
           install -m 0644 linux/installed/openbox-theme/* /usr/share/themes/MayOS/openbox-3/
           install -d /usr/lib/mayos
