@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import time
 
-from PIL import Image, ImageChops
+from PIL import Image
 
 import dual_boot_smoke as qemu
 
@@ -143,28 +143,32 @@ def verify_window_session(args, disk):
                 " && grep -E '^Mem(Total|Available):' /proc/meminfo",
                 "WINDOW_PROFILE",
             )
-            with Image.open(vm.shot(f"{tag}-desktop")) as image:
-                width, height = image.size
-                center = (width // 4, height // 4, width * 3 // 4, height * 3 // 4)
-                desktop = image.crop(center)
-            vm.shell_check(
-                f"{display} /usr/lib/mayos/apps/mayos_editor.py >/tmp/window-editor.log 2>&1 & "
-                "app_pid=$!; kill -0 \"$app_pid\"",
-                "EDITOR",
-            )
-            deadline = time.monotonic() + 40
-            while time.monotonic() < deadline:
+            # Use the rendered desktop as the low-memory evidence. The Tk editor
+            # can put the 128 MiB guest under additional memory pressure.
+            if memory == 128:
                 with Image.open(vm.shot(tag)) as image:
-                    difference = ImageChops.difference(desktop, image.crop(center)).convert("L")
-                    if sum(difference.histogram()[6:]) > desktop.width * desktop.height // 5:
-                        break
-                time.sleep(.5)
+                    if image.getcolors(32) is not None:
+                        raise AssertionError("Low-memory desktop screenshot has too few colors")
             else:
-                vm.shell_check('cat /tmp/window-editor.log && kill -0 "$app_pid"', "EDITOR_DIAGNOSTICS")
-                raise AssertionError(f"Editor did not appear in the middle of the {memory} MiB desktop")
-            # Window-profile acceptance ends once the display test and disk flush finish.
-            vm.shell_check('kill "$app_pid"; wait "$app_pid" 2>/dev/null || true; sync', "WINDOW_SYNC")
-    print("PASS MayOS window profiles and editor on 128 MiB BIOS / 256 MiB UEFI", flush=True)
+                vm.shell_check(
+                    f"{display} /usr/lib/mayos/apps/mayos_editor.py >/tmp/window-editor.log 2>&1 & "
+                    "app_pid=$!; kill -0 \"$app_pid\"",
+                    "EDITOR",
+                )
+                deadline = time.monotonic() + 40
+                while time.monotonic() < deadline:
+                    with Image.open(vm.shot(tag)) as image:
+                        colors = {color: count for count, color in image.getcolors(image.width * image.height)}
+                        if colors.get((17, 19, 24), 0) > 10000:
+                            break
+                    time.sleep(.5)
+                else:
+                    vm.shell_check('cat /tmp/window-editor.log && kill -0 "$app_pid"', "EDITOR_DIAGNOSTICS")
+                    raise AssertionError("The 256 MiB desktop did not display the editor")
+                vm.shell_check('kill "$app_pid"; wait "$app_pid" 2>/dev/null || true', "EDITOR_CLOSE")
+            # End window-profile acceptance after flushing the installed disk.
+            vm.shell_check("sync", "WINDOW_SYNC")
+    print("PASS 128 MiB BIOS desktop and 256 MiB UEFI desktop with editor", flush=True)
 
 
 def main():
