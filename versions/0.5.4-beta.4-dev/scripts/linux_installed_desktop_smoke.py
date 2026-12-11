@@ -131,11 +131,12 @@ def verify_window_session(args, disk):
         tag = f"windows-{memory}"
         with boot(args, disk, tag, memory, uefi=memory == 256) as vm:
             login(vm, desktop=True)
-            state = "pgrep -xu mayos picom" if memory == 256 else "! pgrep -xu mayos picom"
+            picom = "grep -qsx picom /proc/[0-9]*/comm"
+            state = picom if memory == 256 else f"! {picom}"
             vm.shell_check(
                 "test -f /usr/share/themes/MayOS/openbox-3/themerc && "
                 "test -f /usr/lib/mayos/picom.conf && "
-                "pgrep -xu mayos openbox && " + state +
+                "grep -qsx openbox /proc/[0-9]*/comm && " + state +
                 " && grep -E '^Mem(Total|Available):' /proc/meminfo",
                 "WINDOW_PROFILE",
             )
