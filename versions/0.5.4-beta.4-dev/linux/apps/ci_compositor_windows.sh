@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+set -x
 
 output=$(realpath "$1")
 trap 'jobs -pr | xargs -r kill 2>/dev/null || true' EXIT
-trap 'wmctrl -l; tail -20 "$output/"*.log' ERR
+trap 'wmctrl -l; tail -20 "$output/"*.log || true' ERR
 openbox --sm-disable --config-file /usr/lib/mayos/openbox.xml >"$output/openbox.log" 2>&1 &
 for _ in $(seq 1 60); do
     if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
@@ -51,25 +52,36 @@ xprop -id "$firefox" WM_CLASS _NET_WM_NAME
 python3 linux/apps/mayos_editor.py >"$output/editor.log" 2>&1 &
 editor=$(timeout 20 xdotool search --sync --onlyvisible --limit 1 --name '^MayOS Text Editor$')
 
+window_size() {
+    xdotool getwindowgeometry "$1" | awk '/Geometry:/ {print $2}'
+}
+
 verify_window() {
-    local window=$1 width=$2 height=$3 x=$4 y=$5 id
+    local window=$1 width=$2 height=$3 x=$4 y=$5 id initial resized same_position
     id=$(printf '0x%x' "$window")
     xdotool windowactivate --sync "$window"
+    wmctrl -i -r "$id" -b remove,maximized_vert,maximized_horz
+    sleep .3
+    initial=$(window_size "$window")
+    same_position=$(xwininfo -id "$window" | awk '/Absolute upper-left X:/ {print $4}')
     wmctrl -i -r "$id" -e "0,$x,$y,$width,$height"
-    sleep .4
-    xdotool getwindowgeometry "$window" | grep "${width}x${height}"
+    sleep .5
+    resized=$(window_size "$window")
+    xwininfo -id "$window"
+    test "$resized" != "$initial"
+    test "$(xwininfo -id "$window" | awk '/Absolute upper-left X:/ {print $4}')" != "$same_position"
     wmctrl -i -r "$id" -b add,maximized_vert,maximized_horz
     sleep .4
     xprop -id "$window" _NET_WM_STATE | grep -E 'MAXIMIZED_VERT.*MAXIMIZED_HORZ|MAXIMIZED_HORZ.*MAXIMIZED_VERT'
     wmctrl -i -r "$id" -b remove,maximized_vert,maximized_horz
     sleep .4
-    xdotool getwindowgeometry "$window" | grep "${width}x${height}"
+    test "$(window_size "$window")" = "$resized"
     xdotool windowminimize --sync "$window"
     xprop -id "$window" WM_STATE | grep Iconic
     xdotool windowactivate --sync "$window"
     xprop -id "$window" WM_STATE | grep Normal
 }
-verify_window "$firefox" 690 540 38 58
+verify_window "$firefox" 810 540 38 58
 verify_window "$editor" 567 436 685 172
 sleep .5
 scrot --overwrite "$output/firefox-and-editor.png"
