@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+output=$(realpath "$1")
+trap 'jobs -pr | xargs -r kill 2>/dev/null || true' EXIT
+openbox --sm-disable --config-file /usr/lib/mayos/openbox.xml >"$output/openbox.log" 2>&1 &
+for _ in $(seq 1 60); do
+    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q '(WINDOW)'; then break; fi
+    sleep .1
+done
+xprop -root _NET_SUPPORTING_WM_CHECK | grep '(WINDOW)'
+picom --config linux/installed/picom.conf --log-level DEBUG --log-file "$output/picom.log" &
+compositor=$!
+
+# Check that Picom acquired the real X11 compositor selection.
+python3 - <<'PY'
+import ctypes
+import time
+
+x11 = ctypes.CDLL("libX11.so.6")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XInternAtom.argtypes = (ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int)
+x11.XInternAtom.restype = ctypes.c_ulong
+x11.XGetSelectionOwner.argtypes = (ctypes.c_void_p, ctypes.c_ulong)
+x11.XGetSelectionOwner.restype = ctypes.c_ulong
+display = x11.XOpenDisplay(None)
+assert display, "Could not connect to X11"
+atom = x11.XInternAtom(display, b"_NET_WM_CM_S0", 0)
+for attempt in range(60):
+    if x11.XGetSelectionOwner(display, atom):
+        break
+    time.sleep(.1)
+else:
+    raise SystemExit("Picom did not acquire the compositor selection")
+PY
+kill -0 "$compositor"
+
+printf '<!doctype html><meta charset="utf-8"><title>MayOS Window Test</title><h1>MayOS Window Test</h1>\n' >"$output/browser.html"
+mkdir "$output/profile"
+printf 'user_pref("browser.tabs.inTitlebar", 0);\n' >"$output/profile/user.js"
+firefox-esr --no-remote --profile "$output/profile" "file://$output/browser.html" >"$output/firefox.log" 2>&1 &
+firefox=$(timeout 45 xdotool search --sync --onlyvisible --limit 1 --name 'MayOS Window Test')
+python3 linux/apps/mayos_editor.py >"$output/editor.log" 2>&1 &
+editor=$(timeout 20 xdotool search --sync --onlyvisible --limit 1 --name '^MayOS Text Editor$')
+
+verify_window() {
+    local window=$1 width=$2 height=$3 x=$4 y=$5 id
+    id=$(printf '0x%x' "$window")
+    xdotool windowactivate --sync "$window"
+    wmctrl -i -r "$id" -e "0,$x,$y,$width,$height"
+    sleep .4
+    xdotool getwindowgeometry "$window" | grep "${width}x${height}"
+    wmctrl -i -r "$id" -b add,maximized_vert,maximized_horz
+    sleep .4
+    xprop -id "$window" _NET_WM_STATE | grep -E 'MAXIMIZED_VERT.*MAXIMIZED_HORZ|MAXIMIZED_HORZ.*MAXIMIZED_VERT'
+    wmctrl -i -r "$id" -b remove,maximized_vert,maximized_horz
+    sleep .4
+    xdotool getwindowgeometry "$window" | grep "${width}x${height}"
+    xdotool windowminimize --sync "$window"
+    xprop -id "$window" WM_STATE | grep Iconic
+    xdotool windowactivate --sync "$window"
+    xprop -id "$window" WM_STATE | grep Normal
+}
+verify_window "$firefox" 690 540 38 58
+verify_window "$editor" 567 436 685 172
+sleep .5
+scrot --overwrite "$output/firefox-and-editor.png"
+for window in "$editor" "$firefox"; do
+    wmctrl -i -c "$(printf '0x%x' "$window")"
+    for _ in $(seq 1 50); do
+        if ! xwininfo -id "$window" >/dev/null 2>&1; then break; fi
+        sleep .1
+    done
+    ! xwininfo -id "$window" >/dev/null 2>&1
+done
+printf 'PASS MayOS Openbox and Picom with Firefox and Editor move, resize, maximize, restore, minimize and close\n'

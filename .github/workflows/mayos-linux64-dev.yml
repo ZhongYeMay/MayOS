@@ -11,6 +11,7 @@ on:
       - feat/linux64-dock-apps
       - feat/linux64-text-editor
       - feat/linux64-app-manager
+      - feat/linux64-window-compositor
   workflow_dispatch:
 
 permissions:
@@ -339,4 +340,37 @@ jobs:
         with:
           name: local-files-x11-${{ github.sha }}
           path: versions/0.5.4-beta.4-dev/build/ci-files/
+          retention-days: 7
+
+  window-compositor:
+    if: github.ref == 'refs/heads/feat/linux64-window-compositor'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise Firefox and the MayOS editor under the packaged window theme
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends firefox-esr fonts-dejavu-core openbox picom \
+            python3 python3-tk scrot wmctrl x11-utils xauth xdotool xvfb
+          install -d /usr/share/themes/MayOS/openbox-3
+          install -m 0644 linux/installed/openbox-theme/* /usr/share/themes/MayOS/openbox-3/
+          install -d /usr/lib/mayos
+          python3 linux/installed/configure-openbox.py /etc/xdg/openbox/rc.xml /usr/lib/mayos/openbox.xml
+          useradd --create-home window-test
+          install -d -o window-test build/window-test
+          runuser -u window-test -- xvfb-run -a -s '-noreset -screen 0 1280x720x24 -nolisten tcp' \
+            bash linux/apps/ci_compositor_windows.sh build/window-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux64-window-compositor
+          path: versions/0.5.4-beta.4-dev/build/window-test/
           retention-days: 7
