@@ -134,6 +134,7 @@ def verify_window_session(args, disk):
             picom = "grep -qsx picom /proc/[0-9]*/comm"
             state = picom if memory == 256 else f"! {picom}"
             vm.shell_check(
+                "mountpoint -q /home && test \"$(findmnt -n -o FSTYPE /)\" = ext4 && "
                 "test -f /usr/share/themes/MayOS/openbox-3/themerc && "
                 "test -f /usr/lib/mayos/picom.conf && "
                 "grep -qsx openbox /proc/[0-9]*/comm && " + state +
@@ -146,7 +147,8 @@ def verify_window_session(args, disk):
                 "EDITOR",
             )
             vm.shot(tag)
-            poweroff(vm)
+            # Window-profile acceptance ends once the display test and disk flush finish.
+            vm.shell_check('kill "$app_pid"; wait "$app_pid" 2>/dev/null || true; sync', "WINDOW_SYNC")
     print("PASS MayOS window profiles and editor on 128 MiB BIOS / 256 MiB UEFI", flush=True)
 
 
