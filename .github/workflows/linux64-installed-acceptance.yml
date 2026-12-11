@@ -2,7 +2,7 @@ name: MayOS Linux64 installed desktop acceptance
 
 on:
   push:
-    branches: [feat/linux64-dock-apps, release/linux64-0.5.4-beta.6]
+    branches: [feat/linux64-dock-apps, feat/linux64-window-compositor, release/linux64-0.5.4-beta.6]
   workflow_dispatch:
 
 permissions:
@@ -79,6 +79,9 @@ jobs:
       - name: Boot from the local disk and verify the offline upgrade
         run: |
           previous=()
+          if [[ "$GITHUB_REF" == refs/heads/feat/linux64-window-compositor ]]; then
+            previous=(--window-session)
+          fi
           if [[ -f build/qa/base.iso ]]; then previous=(--previous-iso build/qa/base.iso); fi
           python3 scripts/linux_installed_desktop_smoke.py "build/qa/$RELEASE_ISO" "${previous[@]}" \
             --ovmf-code /usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /usr/share/OVMF/OVMF_VARS_4M.fd \

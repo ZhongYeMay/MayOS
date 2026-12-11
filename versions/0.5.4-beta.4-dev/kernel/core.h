@@ -83,6 +83,7 @@ void platform_archive_window_action(int close);
 int platform_screenshot_ready(void);
 int platform_screenshot_open(void);
 enum PlatformSystemApp { SYSTEM_APP_PDF, SYSTEM_APP_CLOCK, SYSTEM_APP_PAINT, SYSTEM_APP_EDITOR, SYSTEM_APP_MANAGER, SYSTEM_APP_COUNT };
+int platform_window_effects(void);
 int platform_system_app_open(enum PlatformSystemApp app);
 int platform_system_app_state(enum PlatformSystemApp app);
 void platform_system_app_window_action(enum PlatformSystemApp app, int close);

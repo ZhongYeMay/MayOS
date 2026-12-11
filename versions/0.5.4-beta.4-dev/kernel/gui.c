@@ -1205,6 +1205,10 @@ static int order[WINDOW_COUNT] = {0, 2, 3, 4,
 #endif
                                  1}, focus = -1, dirty = 1;
 static int mx = 640, my = 360, buttons, oldbuttons, drag = -1, dragx, dragy;
+#ifdef MAYOS_INSTALLED_X11
+enum { SETTINGS_MIN_WIDTH = 824, SETTINGS_MIN_HEIGHT = 436, RESIZE_CORNER = 18 };
+static int settings_resizing, settings_resize_x, settings_resize_y;
+#endif
 static int start_open = 0, context_open = 0, ctxx, ctxy, folder = 1, selected = -1, clip = -1,
            cut = 0, settings_tab = SETTINGS_ABOUT;
 static int active_menu = -1, menu_row = -1;
@@ -1380,7 +1384,11 @@ static void raise_window(int id) {
         language_save_failed = 0;
         settings_search[0] = 0;
     }
+#ifdef MAYOS_INSTALLED_X11
+    if (platform_window_effects() && (!windows[id].open || windows[id].min)) animate_window(id);
+#else
     if (!windows[id].open || windows[id].min) animate_window(id);
+#endif
     int at = 0;
     for (; at < WINDOW_COUNT && order[at] != id; at++)
         ;
@@ -4395,6 +4403,9 @@ static void render(void) {
         int fading = animation_running[i];
 #ifdef MAYOS_LINUX
         if (low_memory_mode()) fading = animation_running[i] = 0;
+#ifdef MAYOS_INSTALLED_X11
+        if (!platform_window_effects()) fading = animation_running[i] = 0;
+#endif
 #endif
         if (fading) memcpy(animation_underlay, pixels, sizeof(pixels));
         frame(i);
@@ -4434,6 +4445,12 @@ static void render(void) {
         draw_clip_active = 0;
 #ifdef MAYOS_LINUX
         window_bottom_corners(w, corners, 1);
+#endif
+#ifdef MAYOS_INSTALLED_X11
+        if (i == 1 && !w->max) {
+            rect(w->x + w->w - 15, w->y + w->h - 8, 7, 1, muted);
+            rect(w->x + w->w - 12, w->y + w->h - 11, 4, 1, muted);
+        }
 #endif
         if (fading) {
             u32 remaining = 18 - elapsed;
@@ -4899,6 +4916,14 @@ static void left_click(void) {
             else close_window(id);
             return;
         }
+#ifdef MAYOS_INSTALLED_X11
+        if (id == 1 && !w->max && rx >= w->w - RESIZE_CORNER && ry >= w->h - RESIZE_CORNER) {
+            settings_resizing = 1;
+            settings_resize_x = w->w - rx;
+            settings_resize_y = w->h - ry;
+            return;
+        }
+#endif
         if (ry < (id == 1 ? WINDOW_TITLE_HEIGHT : 42)) {
             if (!w->max) {
                 drag = id;
@@ -5710,9 +5735,25 @@ void kernel_main(u32 magic, u32 info) {
             if (!(buttons & 1)) {
                 drag = -1;
                 editor_dragging = 0;
+#ifdef MAYOS_INSTALLED_X11
+                settings_resizing = 0;
+#endif
             } else if (editor_dragging && focus == 3) {
                 editor_select_at(&windows[3], mx, my);
             }
+#ifdef MAYOS_INSTALLED_X11
+            if (settings_resizing) {
+                Window *settings = &windows[1];
+                int width = mx - settings->x + settings_resize_x;
+                int height = my - settings->y + settings_resize_y;
+                if (width < SETTINGS_MIN_WIDTH) width = SETTINGS_MIN_WIDTH;
+                if (height < SETTINGS_MIN_HEIGHT) height = SETTINGS_MIN_HEIGHT;
+                if (width > W - settings->x) width = W - settings->x;
+                if (height > DOCK_TOP - 8 - settings->y) height = DOCK_TOP - 8 - settings->y;
+                settings->w = width;
+                settings->h = height;
+            }
+#endif
             if (drag >= 0) {
                 Window *w = &windows[drag];
                 w->x = mx - dragx;

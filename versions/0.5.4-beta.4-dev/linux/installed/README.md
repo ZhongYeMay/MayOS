@@ -195,3 +195,9 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 ### 应用管理器
 
 从启动台搜索「应用管理器」或「Application Manager」，可安装、检查并安装更新、卸载 Firefox ESR 和 PDF 阅读器的 Poppler 支持。需要当前 MayOS 登录密码和可访问的 Debian 软件源。确认前会显示目标版本和预计下载量，确认后分别显示下载和安装进度。卸载保留用户文件；包只安装在当前 A/B 系统槽。
+
+### 窗口合成与操作
+
+硬盘版保留 Openbox 的窗口管理和快捷键，使用 MayOS 的深色无投影边框及右上角按钮。Picom 用 XRender 合成外部应用窗口，提供圆角和淡入淡出。设置窗口可从右下角拖动调整大小。
+
+当 Linux 可用的物理内存总量低于 192 MiB 时，系统跳过 Picom 和自绘窗口的淡入效果。也可以在用户配置目录中创建 `mayos/disable-window-effects`，下次登录时关闭效果。窗口移动、缩放和 Dock 恢复仍由窗口管理逻辑处理。

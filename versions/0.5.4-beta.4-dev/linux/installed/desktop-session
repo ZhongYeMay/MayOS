@@ -1,7 +1,23 @@
 #!/bin/sh
 set -eu
 export XDG_CURRENT_DESKTOP=MayOS
-openbox --sm-disable &
+
+manager=
+compositor=
+cleanup() {
+    if [ -n "$compositor" ]; then kill "$compositor" 2>/dev/null || true; fi
+    if [ -n "$manager" ]; then kill "$manager" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+
+openbox --sm-disable --config-file /usr/lib/mayos/openbox.xml &
 manager=$!
-trap 'kill "$manager" 2>/dev/null || true' EXIT
+settings="${XDG_CONFIG_HOME:-$HOME/.config}/mayos"
+if awk '/^MemTotal:/ { exit ($2 < 196608) }' /proc/meminfo &&
+   [ ! -f "$settings/disable-window-effects" ] && command -v picom >/dev/null 2>&1; then
+    picom --config /usr/lib/mayos/picom.conf &
+    compositor=$!
+else
+    export MAYOS_NO_WINDOW_EFFECTS=1
+fi
 /usr/bin/mayos-desktop

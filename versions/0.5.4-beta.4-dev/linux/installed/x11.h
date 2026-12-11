@@ -493,3 +493,9 @@ int platform_system_app_open(enum PlatformSystemApp app) {
     *child = pid;
     return 1;
 }
+
+int platform_window_effects(void) {
+    static int enabled = -1;
+    if (enabled < 0) enabled = getenv("MAYOS_NO_WINDOW_EFFECTS") == NULL;
+    return enabled;
+}

@@ -59,6 +59,11 @@ install -D -m 0755 "$source_dir/memory-generator" \
     "$root/usr/lib/systemd/system-generators/mayos-memory-generator"
 install -D -m 0755 "$source_dir/install-firefox" "$root/usr/sbin/mayos-install-firefox"
 install -D -m 0644 "$source_dir/low-memory-xorg.conf" "$root/usr/lib/mayos/low-memory-xorg.conf"
+install -D -m 0644 "$source_dir/picom.conf" "$root/usr/lib/mayos/picom.conf"
+for resource in "$source_dir"/openbox-theme/*; do
+    install -D -m 0644 "$resource" "$root/usr/share/themes/MayOS/openbox-3/${resource##*/}"
+done
+python3 "$source_dir/configure-openbox.py" "$root/etc/xdg/openbox/rc.xml" "$root/usr/lib/mayos/openbox.xml"
 for file in start-desktop desktop-session mount-home; do
     install -D -m 0755 "$source_dir/$file" "$root/usr/lib/mayos/$file"
 done

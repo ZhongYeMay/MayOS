@@ -124,9 +124,35 @@ def verify_slot(vm, running, confirmed, attempted="-"):
     vm.shell_check(f"grep -Fx '{SENTINEL}' ~/mayos-acceptance.txt", "HOME")
 
 
+
+def verify_window_session(args, disk):
+    display = "env DISPLAY=:0 XAUTHORITY=/run/mayos-x11/Xauthority"
+    for memory in (128, 256):
+        tag = f"windows-{memory}"
+        with boot(args, disk, tag, memory, uefi=memory == 256) as vm:
+            login(vm, desktop=True)
+            state = "pgrep -xu mayos picom" if memory == 256 else "! pgrep -xu mayos picom"
+            vm.shell_check(
+                "test -f /usr/share/themes/MayOS/openbox-3/themerc && "
+                "test -f /usr/lib/mayos/picom.conf && "
+                "pgrep -xu mayos openbox && " + state +
+                " && grep -E '^Mem(Total|Available):' /proc/meminfo",
+                "WINDOW_PROFILE",
+            )
+            vm.shell_check(
+                f"{display} /usr/lib/mayos/apps/mayos_editor.py >/tmp/window-editor.log 2>&1 & "
+                "app_pid=$!; sleep 3; kill -0 \"$app_pid\"",
+                "EDITOR",
+            )
+            vm.shot(tag)
+            poweroff(vm)
+    print("PASS MayOS window profiles and editor on 128 MiB BIOS / 256 MiB UEFI", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
+    parser.add_argument("--window-session", action="store_true", help="Validate both installed window profiles")
     parser.add_argument("--previous-iso", type=Path, help="Install a released ISO as the A/B upgrade source")
     parser.add_argument("--ovmf-code", type=Path, required=True)
     parser.add_argument("--ovmf-vars", type=Path, required=True)
@@ -140,6 +166,10 @@ def main():
         target.truncate(5 * 1024**3)
     with boot(args, disk, "install-uefi", 512, iso=True) as vm:
         installer(vm)
+    if args.window_session:
+        verify_window_session(args, disk)
+        disk.unlink()
+        return
     with boot(args, disk, "console-64", 64, uefi=False) as vm:
         login(vm, desktop=False)
         vm.shell_check(
