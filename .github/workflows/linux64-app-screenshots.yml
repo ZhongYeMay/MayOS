@@ -1,0 +1,60 @@
+name: MayOS Linux64 application screenshots
+
+on:
+  push:
+    branches: [qa/linux64-app-screenshots]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build MayOS and set up an isolated desktop
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends firefox-esr fonts-dejavu-core fonts-noto-cjk openbox picom \
+            python3 python3-tk python3-pil.imagetk scrot wmctrl x11-utils xauth xdotool xvfb poppler-utils \
+            build-essential rustc pkg-config libx11-dev libxext-dev libxft-dev libcurl4-openssl-dev \
+            libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev
+          make -j2 linux-installed-desktop linux-installed-apps
+          install -d /usr/share/themes/MayOS/openbox-3 /usr/lib/mayos/apps
+          install -m 0644 linux/installed/openbox-theme/* /usr/share/themes/MayOS/openbox-3/
+          python3 linux/installed/configure-openbox.py /etc/xdg/openbox/rc.xml /usr/lib/mayos/openbox.xml
+          install -m 0755 build/linux/mayos-{archive,files,photos,screenshot} /usr/bin/
+          install -m 0755 linux/apps/mayos_*.py /usr/lib/mayos/apps/
+          for entry in Editor AppManager PDF Paint Clock Photos Archive; do
+            install -D -m 0644 "linux/installed/org.mayos.$entry.desktop" "/usr/share/applications/org.mayos.$entry.desktop"
+          done
+          useradd --create-home screenshot-test
+          install -d -o screenshot-test build/app-screenshots
+      - name: Capture the fallback browser without Firefox
+        run: |
+          executable=$(readlink -f /usr/bin/firefox-esr)
+          chmod 0750 "$executable"
+          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1280x720x24 -nolisten tcp' \
+            bash linux/apps/ci_app_screenshots.sh build/app-screenshots explorer
+          chmod 0755 "$executable"
+      - name: Capture the desktop and every available application
+        run: |
+          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1280x720x24 -nolisten tcp' \
+            bash linux/apps/ci_app_screenshots.sh build/app-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mayos-linux64-application-screenshots
+          path: |
+            versions/0.5.4-beta.4-dev/build/app-screenshots/*.png
+            versions/0.5.4-beta.4-dev/build/app-screenshots/*.log
+          retention-days: 30
