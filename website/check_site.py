@@ -5,6 +5,7 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
@@ -29,11 +30,31 @@ class SiteParser(HTMLParser):
         self.urls = []
         self.images_without_alt = []
         self.videos = 0
+        self.nav_links = []
+        self.selected = []
+        self.in_main_nav = False
+        self.has_footer = False
+
+    def handle_endtag(self, tag):
+        if tag == "nav":
+            self.in_main_nav = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "html":
             self.lang = attrs.get("lang")
+        if tag == "nav":
+            self.in_main_nav = attrs.get("id") == "nav"
+        if tag == "a" and self.in_main_nav:
+            self.nav_links.append(attrs["href"])
+            if attrs.get("aria-current") == "page":
+                self.selected.append(attrs["href"])
+        if tag == "footer":
+            self.has_footer = True
+        if tag == "source" and attrs.get("srcset"):
+            self.urls.extend(item.strip().split()[0] for item in attrs["srcset"].split(","))
+        if tag == "video" and attrs.get("poster"):
+            self.urls.append(attrs["poster"])
         if tag == "title":
             self.title = True
         if attrs.get("id"):
@@ -61,7 +82,19 @@ for page in ROOT.glob("*.html"):
     assert "javascript:" not in source.lower()
     docs[page.name] = (parsed, source)
 
-assert {"index.html", "demos.html", "download.html", "requirements.html", "deployment.html"} <= set(docs)
+routes = {
+    "index.html", "demos.html", "download.html", "requirements.html",
+    "deployment.html", "linux64-installed.html", "linux64-screenshots.html", "changelog.html",
+}
+assert routes <= set(docs)
+for page in routes:
+    parsed, _ = docs[page]
+    assert set(parsed.nav_links) == routes, (page, "incomplete navigation")
+    assert parsed.selected == [page] and parsed.has_footer, (page, "shared layout")
+    assert {"nav", "menu", "theme", "main"} <= parsed.ids, (page, "navigation controls")
+for asset in re.findall(r'url\("([^"]+)"\)', (ROOT / "style.css").read_text(encoding="utf-8")):
+    assert (ROOT / asset).is_file(), ("missing stylesheet asset", asset)
+print("PASS: all eight public routes, active links, shared controls and local assets")
 assert 'href="deployment.html"' in docs["download.html"][1]
 assert 'id="latest-dual-installer"' in docs["download.html"][1]
 assert f'/releases/download/v{OFFICIAL}/{OFFICIAL_ISO}' in docs['download.html'][1]
@@ -89,6 +122,8 @@ beta6_iso = "MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso"
 assert f'id="primary-iso" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.6/{beta6_iso}"' in home
 assert 'href="requirements.html#linux64-beta6"' in home
 assert 'src="media/linux64-beta6-desktop.png"' in home
+assert 'srcset="media/linux64-beta6-desktop-1080p.png"' in home
+assert f'/releases/download/v0.5.4-beta.6/{beta6_iso}.sha256' in home
 assert docs["download.html"][1].index('id="linux64-low-memory-installed"') < docs["download.html"][1].index('id="stable"')
 assert "linux64-beta6" in docs["requirements.html"][0].ids
 for detail in ("512 MiB", "256 MiB", "128 MiB", "64 MiB", "5 GiB", "512 字节", "47528401086"):

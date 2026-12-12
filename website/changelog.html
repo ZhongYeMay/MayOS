@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#050506">
+<meta name="theme-color" content="#060910">
 <meta name="description" content="MayOS 完整版本更新日志：正式版、预览版、源码预览版及历史版本，内容依据 GitHub Releases，查看每次更新的真实变化。">
 <title>版本更新日志 · MayOS</title>
 <link rel="stylesheet" href="style.css">
-<script src="site.js" defer></script>
-<script src="changelog.js" defer></script>
-
+<script src="site.js" defer>
+</script>
+<script src="changelog.js" defer>
+</script>
 <link rel="canonical" href="https://zhongyemay.github.io/MayOS/changelog.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MayOS">
@@ -27,36 +28,48 @@
 <meta name="twitter:description" content="MayOS 完整版本更新日志：正式版、预览版、源码预览版及历史版本，内容依据 GitHub Releases，查看每次更新的真实变化。">
 <meta name="twitter:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-wordmark.png">
 <meta name="twitter:image:alt" content="黑色背景上的白色 MayOS 字标">
+
+<link rel="icon" href="media/mayos.svg" type="image/svg+xml">
 </head>
-<body>
-<a href="#main" class="skip">跳到主要内容</a>
-<header class="site-header"><div class="container nav-inner">
-<a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a>
-<nav id="nav" class="nav-links" aria-label="主导航">
-<a href="index.html">概览</a><a href="index.html#project">项目</a>
-<a href="demos.html">运行演示</a>
-<a href="changelog.html" aria-current="page">更新日志</a>
-<a href="download.html">下载</a>
-<a href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener">GitHub ↗</a>
-</nav>
-<div class="nav-actions">
-<button type="button" id="theme" class="icon-btn" aria-label="切换深浅主题" title="切换主题">
-<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-</button>
-<button type="button" id="menu" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航">
-<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-</div>
-</div></header>
-<main id="main">
-<section class="page-hero container updates-intro">
-<p class="eyebrow">Release notes / all versions</p>
-<h1>每一次更新，<br><span class="gradient-text">都有迹可循。</span></h1>
-<p class="lead">查看 GitHub Releases 的版本记录，也可了解尚未发布的开发进度。</p>
-<div class="updates-summary" aria-label="更新记录概览">
+<body class="changelog">
+<a class="skip" href="#main">跳到主要内容</a>
+<header class="site-header">
+  <div class="nav-inner wrap">
+    <a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark" aria-hidden="true">M</span>MayOS</a>
+    <nav id="nav" class="nav-links" aria-label="主导航">
+      <a href="index.html">概览</a>
+      <a href="linux64-screenshots.html">桌面应用</a>
+      <a href="linux64-installed.html">安装与升级</a>
+      <a href="requirements.html">硬件要求</a>
+      <a href="changelog.html" aria-current="page">更新日志</a>
+      <a href="download.html" class="extra-route">下载中心</a>
+      <a href="deployment.html" class="extra-route">部署指南</a>
+      <a href="demos.html" class="extra-route">运行演示</a>
+    </nav>
+    <div class="nav-actions">
+      <button type="button" id="theme" class="icon-btn" aria-label="切换浅色主题"><svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2M22 12h-2M12 20v2M2 12h2M5 5l1.5 1.5M19 5l-1.5 1.5M19 19l-1.5-1.5M5 19l1.5-1.5M16.4 12a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0"/></svg><svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14a9 9 0 1 1-11-11A7 7 0 0 0 21 14Z"/></svg></button>
+      <a class="repo" href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener" aria-label="在新标签页打开 MayOS GitHub 仓库"><svg class="icon icon-github" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7C5.7.7.6 5.8.6 12.1c0 5 3.2 9.3 7.8 10.8.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.3-3.9-1.3-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.4.9.1-.7.4-1.2.7-1.5-2.5-.3-5.2-1.3-5.2-5.6 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.1 1.2a10.6 10.6 0 0 1 5.8 0C17 5 18 5.3 18 5.3c.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.3-2.7 5.3-5.2 5.6.4.4.8 1 .8 2.1v3.1c0 .3.2.7.8.6a11.42 11.42 0 0 0 7.7-10.8C23.4 5.8 18.3.7 12 .7Z"/></svg><span>GitHub</span><svg class="icon icon-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 18.4 18.4 5.6m-11 0h11v11"/></svg></a>
+      <button type="button" id="menu" class="icon-btn" aria-expanded="false" aria-controls="nav" aria-label="展开导航"><svg class="icon icon-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+<section class="page-hero container">
+  <p class="eyebrow">MayOS · 发布与开发记录</p>
+  <h1>更新日志</h1>
+  <p class="lead">按版本或关键词搜索发布说明。开发快照单独列出，不代表已发布。</p>
+  <div class="updates-summary" aria-label="更新记录概览">
 <div><span class="updates-summary-label">发布来源</span><strong>GitHub Releases</strong></div>
 <div><span class="updates-summary-label">已收录</span><strong id="log-count">正在加载</strong></div>
 <div><span class="updates-summary-label">数据状态</span><strong id="log-source">核对中</strong></div>
 </div>
+
+  <nav class="page-jumps" aria-label="更新日志页内导航">
+    <a href="#linux64-beta6">Beta 6</a>
+    <a href="#v052-official">正式版 0.5.2</a>
+    <a href="#version-history">搜索版本</a>
+    <a href="#linux64-beta5-development">开发快照</a>
+  </nav>
 </section>
 <section class="container updates-section">
 <div class="updates-unreleased" id="linux64-beta6" aria-labelledby="linux64-beta6-title">
@@ -65,6 +78,8 @@
 <p>同一张 ISO 可安装到空白硬盘或升级已有 A/B 系统。QEMU 已验证 Beta 5 升级后保留用户文件、自动回退和确认后冷启动。</p>
 <div class="actions"><a class="btn blue" href="download.html#linux64-low-memory-installed">下载 Beta 6</a><a class="link" href="linux64-screenshots.html#beta6-apps">应用截图</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.6">GitHub Release</a></div>
 </div>
+<details class="dev-notes" open>
+<summary>更多版本与开发快照</summary>
 <div class="updates-unreleased" id="linux64-beta5-development" aria-labelledby="linux64-beta5-title">
 <div class="updates-unreleased-heading"><span class="updates-kicker">开发快照 · 2026-12-05 · X11 CI 4/4</span>
 <h2 id="linux64-beta5-title">Linux64 Beta 5：原生应用、真实文件与常驻 Dock</h2></div>
@@ -114,7 +129,8 @@
 <p>已实测日语首次开机、法语设置和冷启动恢复。地区格式、输入法、RTL 排版及更多语言仍在开发范围内。</p>
 <p><a class="link" href="download.html#multilingual">下载预览版</a> · <a class="link" href="demos.html#multilingual">查看实测截图</a> · <a class="link" href="https://github.com/ZhongYeMay/MayOS/blob/design/mayos-0.5.2-multilingual/MayOS_0.3.0-pre1/docs/multilingual-0.5.2.md">完整语言清单与验收标准</a></p>
 </div>
-<div class="updates-toolbar">
+</details>
+<div class="updates-toolbar" id="version-history">
 <div>
 <h2 class="updates-list-title">版本历史</h2>
 <p class="updates-hint">按发布日期由新到旧排列 · 可展开查看完整发布说明</p>
@@ -134,9 +150,34 @@
 <div class="updates-footnote"><p>每条记录均可打开对应的 GitHub Release。页面优先读取 GitHub 的公开发布记录；网络不可用时会展示随网站保存的历史快照并明确提示。</p><p>注意：预览版是实验性系统，ISO 是否可用、测试范围及已知限制请以该版本发布说明为准。</p></div>
 </section>
 </main>
-<footer class="site-footer"><div class="container"><div class="footer-grid">
-<div><a class="brand" href="index.html"><span class="brand-mark">M</span>MayOS</a><p>一个桌面，两种内核。开源、探索、持续构建。<br>实验性项目，尚不适合生产环境。</p></div>
-<div><h4>探索</h4><a href="index.html#project">项目介绍</a><a href="demos.html">启动录像</a><a href="changelog.html">版本更新日志</a><a href="download.html">获取 MayOS</a></div>
-<div><h4>社区</h4><a href="https://github.com/ZhongYeMay/MayOS">GitHub 仓库</a><a href="https://github.com/ZhongYeMay/MayOS/issues">问题与建议</a><a href="https://github.com/ZhongYeMay/MayOS/releases">全部 GitHub Releases</a></div>
-</div><div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><span>Built to explore. Made to learn.</span></div></div></footer>
-</body></html>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark" aria-hidden="true">M</span>MayOS</a><p>轻量的开源桌面系统</p></div>
+      <div>
+        <h2>探索</h2>
+        <a href="index.html#project">项目介绍</a>
+        <a href="linux64-screenshots.html">桌面应用</a>
+        <a href="demos.html">运行演示</a>
+        <a href="changelog.html">更新日志</a>
+      </div>
+      <div>
+        <h2>获取 MayOS</h2>
+        <a href="download.html">下载中心</a>
+        <a href="linux64-installed.html">安装与升级</a>
+        <a href="deployment.html">正式版部署指南</a>
+        <a href="requirements.html">硬件要求</a>
+      </div>
+      <div>
+        <h2>开源社区</h2>
+        <a href="https://github.com/ZhongYeMay/MayOS">GitHub 仓库</a>
+        <a href="https://github.com/ZhongYeMay/MayOS/issues">问题与建议</a>
+        <a href="https://github.com/ZhongYeMay/MayOS/releases">版本历史</a>
+        <a href="https://github.com/ZhongYeMay/MayOS/tree/main/versions/0.5.0-pre2-dev/docs/third-party">开源许可</a>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><a href="#main">回到顶部 ↑</a></div>
+  </div>
+</footer>
+</body>
+</html>

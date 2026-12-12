@@ -112,14 +112,18 @@
     empty.hidden = results.length !== 0;
     count.textContent = releases.length + ' 个版本';
     status.textContent = sourceName + ' · 正在显示 ' + results.length + ' / ' + releases.length + ' 个版本';
-    if (location.hash) {
-      const tag = decodeURIComponent(location.hash.slice(1));
-      const target = document.getElementById(tag);
-      if (target) {
-        const details = target.querySelector('details');
-        if (details) details.open = true;
-      }
-    }
+  }
+
+  // Fragment navigation can precede both asynchronous release lists.
+  function revealRelease() {
+    if (!location.hash) return;
+    let tag;
+    try { tag = decodeURIComponent(location.hash.slice(1)); } catch (_) { return; }
+    const target = document.getElementById(tag);
+    if (!target || !list.contains(target)) return;
+    const details = target.querySelector('details');
+    if (details) details.open = true;
+    target.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
   function setData(items, label) {
@@ -133,6 +137,7 @@
     sourceName = label;
     source.textContent = label;
     render();
+    if (!search.value && filter === 'all') revealRelease();
   }
 
   filters.forEach(button => button.addEventListener('click', () => {
@@ -144,13 +149,20 @@
     render();
   }));
   search.addEventListener('input', render);
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', revealRelease);
 
   async function load() {
     try {
-      const res = await fetch(fallback, { cache: 'no-cache' });
-      if (!res.ok) throw new Error('archive not found');
-      const snapshot = await res.json();
+      // The downloadable preview embeds the same snapshot for file:// browsers.
+      const embedded = document.getElementById('release-history-snapshot');
+      let snapshot;
+      if (embedded && location.protocol === 'file:') {
+        snapshot = JSON.parse(embedded.textContent);
+      } else {
+        const res = await fetch(fallback, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('archive not found');
+        snapshot = await res.json();
+      }
       if (snapshot.schema_version !== 1 || !Array.isArray(snapshot.releases))
         throw new Error('archive format invalid');
       setData(snapshot.releases, '历史快照 · ' + snapshot.snapshot_date);

@@ -1,5 +1,12 @@
 # MayOS 官网 · GitHub Pages
 
+## 深色轨道界面 · Linux64 0.5.4 Beta 6
+
+- 在仓库根目录运行 `python3 -B website/check_site.py`，再用 `python3 -m http.server 8080 --directory website` 预览。八个入口共用 `style.css` 与 `site.js`，所有站内路径兼容 `/MayOS/`。历史说明见下文。
+- `index.html` 展示真实的 1920×1080 QEMU UEFI 硬盘桌面（256 MiB）与三张标注为 X11 的应用实测截图。机身和光轨属于官网视觉设计，不表示已在实体机验证。左右键及 Home / End 切换截图，Enter 查看大图，Esc 关闭。
+- `linux64-screenshots.html` 应用图集、`linux64-installed.html` 预览版安装升级、`requirements.html` 硬件实测、`changelog.html` 发布记录、`download.html` 版本下载、`deployment.html` 双内核 0.5.2 正式版部署和 `demos.html` 历史演示均保留原地址和锚点。
+- Manrope 与 DM Mono 采用本地字体，授权说明见 `fonts/*-OFL.txt`。不需要外部字体服务、前端构建工具或运行时依赖。
+
 ## 2026-11-14 · 高级深色 UI 开发预览
 - 首页 `#design-preview` 以**静态 HTML/CSS** 显示新视觉标准：黑色/炭灰、细描边、抗视觉杂讯、圆角信息卡、左侧设置导航与悬浮 Dock；自动适配移动屏幕。
 - 网站默认深色，但保留原有浅色主题切换与可访问性支持。

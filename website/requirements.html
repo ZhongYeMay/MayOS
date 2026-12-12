@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#050506">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#060910">
 <meta name="description" content="MayOS 0.5.2 正式版 Live 与离线安装器的 QEMU 测试配置、硬件限制和数据安全说明。">
 <title>安装与最低硬件要求 · MayOS</title>
-<link rel="stylesheet" href="style.css"><script src="site.js" defer></script>
-
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer>
+</script>
 <link rel="canonical" href="https://zhongyemay.github.io/MayOS/requirements.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MayOS">
@@ -24,15 +26,45 @@
 <meta name="twitter:description" content="MayOS 0.5.2 正式版 Live 与离线安装器的 QEMU 测试配置、硬件限制和数据安全说明。">
 <meta name="twitter:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-wordmark.png">
 <meta name="twitter:image:alt" content="黑色背景上的白色 MayOS 字标">
+
+<link rel="icon" href="media/mayos.svg" type="image/svg+xml">
 </head>
-<body><a class="skip" href="#main">跳到主要内容</a>
-<header class="site-header"><div class="container nav-inner"><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark">M</span>MayOS</a><nav id="nav" class="nav-links" aria-label="主导航"><a href="index.html">概览</a><a href="download.html">下载</a><a href="requirements.html" aria-current="page">硬件要求</a><a href="demos.html">运行演示</a><a href="changelog.html">更新日志</a><a href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener">GitHub</a></nav><div class="nav-actions"><button id="theme" type="button" class="icon-btn" aria-label="切换深浅主题">◐</button><button id="menu" type="button" class="icon-btn menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="展开导航">☰</button></div></div></header>
-<main id="main">
+<body class="requirements">
+<a class="skip" href="#main">跳到主要内容</a>
+<header class="site-header">
+  <div class="nav-inner wrap">
+    <a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark" aria-hidden="true">M</span>MayOS</a>
+    <nav id="nav" class="nav-links" aria-label="主导航">
+      <a href="index.html">概览</a>
+      <a href="linux64-screenshots.html">桌面应用</a>
+      <a href="linux64-installed.html">安装与升级</a>
+      <a href="requirements.html" aria-current="page">硬件要求</a>
+      <a href="changelog.html">更新日志</a>
+      <a href="download.html" class="extra-route">下载中心</a>
+      <a href="deployment.html" class="extra-route">部署指南</a>
+      <a href="demos.html" class="extra-route">运行演示</a>
+    </nav>
+    <div class="nav-actions">
+      <button type="button" id="theme" class="icon-btn" aria-label="切换浅色主题"><svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2M22 12h-2M12 20v2M2 12h2M5 5l1.5 1.5M19 5l-1.5 1.5M19 19l-1.5-1.5M5 19l1.5-1.5M16.4 12a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0"/></svg><svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14a9 9 0 1 1-11-11A7 7 0 0 0 21 14Z"/></svg></button>
+      <a class="repo" href="https://github.com/ZhongYeMay/MayOS" target="_blank" rel="noopener" aria-label="在新标签页打开 MayOS GitHub 仓库"><svg class="icon icon-github" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7C5.7.7.6 5.8.6 12.1c0 5 3.2 9.3 7.8 10.8.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.3-3.9-1.3-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.4.9.1-.7.4-1.2.7-1.5-2.5-.3-5.2-1.3-5.2-5.6 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.1 1.2a10.6 10.6 0 0 1 5.8 0C17 5 18 5.3 18 5.3c.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.3-2.7 5.3-5.2 5.6.4.4.8 1 .8 2.1v3.1c0 .3.2.7.8.6a11.42 11.42 0 0 0 7.7-10.8C23.4 5.8 18.3.7 12 .7Z"/></svg><span>GitHub</span><svg class="icon icon-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 18.4 18.4 5.6m-11 0h11v11"/></svg></a>
+      <button type="button" id="menu" class="icon-btn" aria-expanded="false" aria-controls="nav" aria-label="展开导航"><svg class="icon icon-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1">
 <section class="page-hero container">
-<p class="eyebrow">0.5.4 Beta 6 · Linux64 预览版</p>
-<h1>MayOS 硬件要求</h1>
-<p class="lead">先核对硬盘安装条件，再按使用场景分配内存。以下启动结果来自 Beta 6 的 QEMU 实测。</p>
-<div class="actions"><a class="btn release-primary" href="download.html#linux64-low-memory-installed">下载 Beta 6</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
+  <p class="eyebrow">0.5.4 Beta 6 · Linux64 预览版</p>
+  <h1>硬件要求</h1>
+  <p class="lead">先核对目标硬盘和启动方式，再按用途分配内存。以下结果来自 QEMU，不代表实体电脑兼容性。</p>
+  <div class="actions"><a class="btn release-primary" href="download.html#linux64-low-memory-installed">下载 Beta 6</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
+
+  <nav class="page-jumps" aria-label="硬件要求页内导航">
+    <a href="#linux64-beta6">Beta 6 配置</a>
+    <a href="#live">正式版 Live</a>
+    <a href="#installer">正式版安装</a>
+    <a href="#limitations">待验证项目</a>
+    <a href="#published">历史配置</a>
+  </nav>
 </section>
 <section class="container" aria-label="硬件兼容性">
 <article class="download-panel" id="linux64-beta6">
@@ -42,7 +74,7 @@
   <article class="resource-card"><h3>目标硬盘</h3><p>建议为全新安装准备至少 <strong>5 GiB</strong> 的空白独立硬盘，这是实测虚拟盘容量。安装器最低接受 4163 MiB（约 4.07 GiB）、512 字节逻辑扇区的整盘，并拒绝已有数据的目标盘。离线升级使用已有 MayOS Linux64 A/B 分区。</p></article>
   <article class="resource-card"><h3>显示与设备</h3><p>整机验收使用 QEMU 标准 VGA 和 VirtIO 块设备。显示器、其他显卡与存储控制器组合、真实电脑及 VMware 的 Beta 6 兼容性仍待验证。</p></article>
 </div>
-<table class="hardware-table">
+<div class="table-wrap" tabindex="0" role="region" aria-label="内存配置表"><table class="hardware-table">
   <caption>Beta 6 内存配置与实测结果</caption>
   <thead><tr><th scope="col">内存</th><th scope="col">用途</th><th scope="col">实测配置</th></tr></thead>
   <tbody>
@@ -51,7 +83,7 @@
     <tr><th scope="row">128 MiB</th><td>从硬盘进入桌面，验证基础应用启动</td><td>QEMU 传统 BIOS</td></tr>
     <tr><th scope="row">64 MiB</th><td>从硬盘登录命令行并保存文件，正常关机仍有超时</td><td>QEMU 传统 BIOS</td></tr>
   </tbody>
-</table>
+</table></div>
 <p>安装完成后断开 ISO，再降低虚拟机内存。运行 Firefox ESR 等应用可能需要更多内存。</p>
 <div class="actions"><a class="btn secondary" href="linux64-installed.html#low-memory-install">硬盘安装步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47528401086">查看整机验收 ↗</a></div>
 </article>
@@ -99,5 +131,34 @@
 <div class="actions"><a class="btn secondary" href="download.html#native-pre2">下载 0.5.0-pre2</a></div></article>
 </section>
 </main>
-<footer class="site-footer"><div class="container"><div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><span>Experimental OS · Test on QEMU first</span></div></div></footer>
-</body></html>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div><a class="brand" href="index.html" aria-label="MayOS 首页"><span class="brand-mark" aria-hidden="true">M</span>MayOS</a><p>轻量的开源桌面系统</p></div>
+      <div>
+        <h2>探索</h2>
+        <a href="index.html#project">项目介绍</a>
+        <a href="linux64-screenshots.html">桌面应用</a>
+        <a href="demos.html">运行演示</a>
+        <a href="changelog.html">更新日志</a>
+      </div>
+      <div>
+        <h2>获取 MayOS</h2>
+        <a href="download.html">下载中心</a>
+        <a href="linux64-installed.html">安装与升级</a>
+        <a href="deployment.html">正式版部署指南</a>
+        <a href="requirements.html">硬件要求</a>
+      </div>
+      <div>
+        <h2>开源社区</h2>
+        <a href="https://github.com/ZhongYeMay/MayOS">GitHub 仓库</a>
+        <a href="https://github.com/ZhongYeMay/MayOS/issues">问题与建议</a>
+        <a href="https://github.com/ZhongYeMay/MayOS/releases">版本历史</a>
+        <a href="https://github.com/ZhongYeMay/MayOS/tree/main/versions/0.5.0-pre2-dev/docs/third-party">开源许可</a>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2023–2026 MayOS Team</span><a href="#main">回到顶部 ↑</a></div>
+  </div>
+</footer>
+</body>
+</html>
