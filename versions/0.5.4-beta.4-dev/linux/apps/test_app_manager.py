@@ -36,6 +36,14 @@ def operations(work):
         packages.transaction(work, "firefox-esr", "check")
     assert apt.call_count == 2 and "140.1" in events.call_args.kwargs["message"]
 
+    with (patch.object(packages, "installed_version", return_value="0.5.4~beta.6"),
+          patch.object(packages, "newer_mayos_release", return_value="0.5.4-beta.7") as latest,
+          patch.object(packages, "run_apt") as apt, patch.object(packages, "emit") as events):
+        packages.transaction(work, "mayos-calculator", "check")
+    latest.assert_called_once_with("0.5.4~beta.6")
+    apt.assert_not_called()
+    assert "System Updates" in events.call_args.kwargs["message"]
+
     with (patch.object(packages, "installed_version", return_value="139"),
           patch.object(packages, "approve_plan", return_value=False),
           patch.object(packages, "run_apt", side_effect=["", SIMULATION, URI]) as apt,

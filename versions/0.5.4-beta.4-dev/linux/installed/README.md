@@ -204,7 +204,7 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 
 ### 应用管理与 1080p 验收
 
-安装镜像自带的 Linux64 应用分别登记为 Debian 软件包。应用管理器支持搜索、安装、卸载、检查更新和应用更新。系统自带应用可从本机软件包仓库离线重装。Firefox ESR 与 Poppler 使用 Debian 软件源。发布新版的 MayOS 软件包后，可通过配置的 APT 源检测和安装。不独立运行的组件由系统提供运行代码，代码升级随系统版本交付。
+安装镜像自带的 Linux64 应用分别登记为 Debian 软件包。应用管理器支持搜索、安装、卸载、检查更新和应用更新。系统自带应用可从本机软件包仓库离线重装。Firefox ESR 与 Poppler 使用 Debian 软件源。发布新版的 MayOS 软件包后，可通过配置的 APT 源检测和安装。不独立运行的组件由系统提供运行代码。检查会查询 GitHub 上发布的 Linux64 镜像，代码升级通过系统更新交付。
 
 卸载应用管理器后，如果要恢复，从 Linux 虚拟控制台登录并执行 `sudo mayos-apps restore manager`。卸载应用只移除软件包文件，个人资料和文档仍保存在用户目录中。
 

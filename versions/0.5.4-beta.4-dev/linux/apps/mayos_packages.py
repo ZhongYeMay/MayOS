@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.request import Request, urlopen
 
 PACKAGES = {
     "mayos-files": ("Files", "Browse and manage local files"),
@@ -32,6 +33,9 @@ PACKAGES = {
     "poppler-utils": ("PDF rendering support", "Render and search PDFs in MayOS PDF Reader"),
 }
 OPERATIONS = ("install", "check", "update", "remove")
+SYSTEM_COMPONENTS = frozenset(("mayos-calculator", "mayos-explorer", "mayos-settings",
+                               "mayos-task-manager", "mayos-terminal", "mayos-trash"))
+RELEASES = "https://api.github.com/repos/ZhongYeMay/MayOS/releases?per_page=20"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "DEBIAN_FRONTEND": "noninteractive"}
 
 
@@ -103,6 +107,44 @@ def approve_plan(**data):
     return False
 
 
+def compare_versions(first, relation, second):
+    return subprocess.run(
+        ["/usr/bin/dpkg", "--compare-versions", first, relation, second],
+        env=ENV, check=False,
+    ).returncode == 0
+
+
+def newer_mayos_release(current):
+    request = Request(RELEASES, headers={"Accept": "application/vnd.github+json", "User-Agent": "MayOS-App-Manager"})
+    with urlopen(request, timeout=12) as response:
+        releases = json.loads(response.read(2 * 1024 * 1024))
+    if not isinstance(releases, list):
+        raise ValueError("Unexpected MayOS release information.")
+    best = current
+    for release in releases:
+        if release.get("draft"):
+            continue
+        match = re.fullmatch(r"v(\d+\.\d+\.\d+(?:-(?:beta\.|pre)\d+)?)", release.get("tag_name", ""))
+        if not match:
+            continue
+        version = match[1]
+        asset = f"MayOS-{version}-Linux64-Offline-Installer-x86_64.iso"
+        assets = {item.get("name") for item in release.get("assets", [])}
+        candidate = version.replace("-", "~", 1)
+        if {asset, asset + ".sha256"} <= assets and compare_versions(candidate, "gt", best):
+            best = candidate
+    return best.replace("~", "-", 1) if best != current else ""
+
+
+def report_mayos_update(current):
+    emit("progress", stage="Checking MayOS releases", percent=None)
+    candidate = newer_mayos_release(current)
+    if candidate:
+        emit("done", message=f"MayOS {candidate} is available. Update this component through System Updates.")
+    else:
+        emit("done", message="This application is current for the published Linux64 system release.")
+
+
 def transaction(work, package, action):
     before = installed_version(package)
     options = [
@@ -131,7 +173,11 @@ def transaction(work, package, action):
 
     if action in ("check", "update") and not before:
         raise RuntimeError("Install this package before checking for an update.")
-    if action == "install" and package.startswith("mayos-"):
+    if action in ("check", "update") and package in SYSTEM_COMPONENTS:
+        report_mayos_update(before)
+        return
+    local_install = action == "install" and package.startswith("mayos-")
+    if local_install:
         options += ["-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/mayos-local-apps.list",
                     "-o", "Dir::Etc::sourceparts=-"]
     emit("progress", stage="Checking repositories", percent=None)
@@ -146,19 +192,27 @@ def transaction(work, package, action):
     if not changed:
         if not before:
             raise RuntimeError("The repository did not provide an installable candidate.")
-        emit("done", message="This package is already up to date.")
+        if action == "check" and package.startswith("mayos-"):
+            report_mayos_update(before)
+        else:
+            emit("done", message="This package is already up to date.")
         return
     candidate = changed[1]
     if action == "check":
         emit("done", message=f"Update available · {before} → {candidate}. Choose Update to install it.")
         return
     install_args = [*args, "install", f"{package}={candidate}"]
-    uris = run_apt(options, ["--print-uris", "--download-only", *install_args], capture=True)
+    uris = "" if local_install else run_apt(
+        options, ["--print-uris", "--download-only", *install_args], capture=True)
     if not approve_plan(current=before, candidate=candidate, bytes=download_bytes(uris)):
         emit("done", message="Cancelled.")
         return
-    run_apt(options, ["--download-only", *install_args], stage="Downloading")
-    run_apt(options, ["--no-download", *install_args], stage="Installing")
+    if local_install:
+        # APT uses file: packages in place and does not copy them to its archives cache.
+        run_apt(options, install_args, stage="Installing")
+    else:
+        run_apt(options, ["--download-only", *install_args], stage="Downloading")
+        run_apt(options, ["--no-download", *install_args], stage="Installing")
     if installed_version(package) != candidate:
         raise RuntimeError("The package manager did not report the expected installed version.")
     emit("done", message=f"Installed version {candidate}.")

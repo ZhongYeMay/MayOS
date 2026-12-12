@@ -7,7 +7,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-from mayos_packages import PACKAGES, installed_version
+from mayos_packages import PACKAGES, SYSTEM_COMPONENTS, installed_version
 from mayos_ui import ACCENT, BORDER, INK, SURFACE, setup
 
 PYTHON = "/usr/bin/python3"
@@ -98,6 +98,8 @@ class AppManager:
         self.detail.configure(text=PACKAGES[package][1] if package else "No matching applications.")
         for action, button in self.buttons.items():
             enabled = package and not self.process and (not version if action == "install" else version)
+            if action == "update" and package in SYSTEM_COMPONENTS:
+                enabled = False
             button.configure(state="normal" if enabled else "disabled")
 
     def start_selected(self, action):
