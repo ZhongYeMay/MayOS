@@ -438,7 +438,7 @@ int platform_browser_open(void) {
         pid_t pid = fork();
         if (pid < 0) return 0;
         if (!pid) {
-            execl("/usr/bin/firefox-esr", "firefox-esr", "about:blank", (char *)NULL);
+            execl("/usr/bin/firefox-esr", "firefox-esr", "--width", "1050", "--height", "720", "about:blank", (char *)NULL);
             _exit(127);
         }
         firefox_children[i] = pid;
@@ -498,4 +498,13 @@ int platform_window_effects(void) {
     static int enabled = -1;
     if (enabled < 0) enabled = getenv("MAYOS_NO_WINDOW_EFFECTS") == NULL;
     return enabled;
+}
+
+int platform_app_available(const char *name) {
+    static int catalog = -1;
+    if (catalog < 0) catalog = access("/usr/share/mayos/app-packages/Packages", R_OK) == 0;
+    if (!catalog) return 1;
+    char marker[96];
+    snprintf(marker, sizeof(marker), "/usr/share/mayos/app-components/mayos-%s", name);
+    return access(marker, R_OK) == 0;
 }

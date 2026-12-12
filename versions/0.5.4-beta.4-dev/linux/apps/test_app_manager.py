@@ -31,6 +31,12 @@ def operations(work):
         assert events.call_args.args == ("done",)
 
     with (patch.object(packages, "installed_version", return_value="139"),
+          patch.object(packages, "run_apt", side_effect=["", SIMULATION]) as apt,
+          patch.object(packages, "emit") as events):
+        packages.transaction(work, "firefox-esr", "check")
+    assert apt.call_count == 2 and "140.1" in events.call_args.kwargs["message"]
+
+    with (patch.object(packages, "installed_version", return_value="139"),
           patch.object(packages, "approve_plan", return_value=False),
           patch.object(packages, "run_apt", side_effect=["", SIMULATION, URI]) as apt,
           patch.object(packages, "emit") as events):
@@ -58,13 +64,18 @@ def operations(work):
 def interface(output):
     window = setup("MayOS Application Manager", "660x510", (540, 460), icon_name="Apps")
     try:
-        with patch("mayos_app_manager.installed_version", side_effect=["", "25.03"] * 2):
+        with patch("mayos_app_manager.installed_version", side_effect=lambda name: "" if name == "firefox-esr" else "25.03"):
             app = AppManager(window)
-            assert str(app.buttons["firefox-esr"][0][1].cget("state")) == "normal"
-            assert str(app.buttons["poppler-utils"][1][1].cget("state")) == "normal"
+            assert len(app.catalog.get_children()) == len(packages.PACKAGES)
+            app.search.set("firefox")
+            assert app.catalog.get_children() == ("firefox-esr",)
+            assert str(app.buttons["install"].cget("state")) == "normal"
+            app.search.set("poppler")
+            assert str(app.buttons["check"].cget("state")) == "normal"
+            app.search.set("")
             window.geometry("540x460")
             window.update()
-            last = app.buttons["poppler-utils"][-1][1]
+            last = app.buttons["update"]
             assert last.winfo_rootx() + last.winfo_width() <= window.winfo_rootx() + window.winfo_width()
             window.geometry("660x510")
             window.update()
@@ -85,7 +96,8 @@ def interface(output):
                 app.events.put(event)
             app.poll()
             assert app.process is None and app.status.cget("text") == "Repository unavailable"
-            assert str(app.buttons["firefox-esr"][0][1].cget("state")) == "normal"
+            app.search.set("firefox")
+            assert str(app.buttons["install"].cget("state")) == "normal"
     finally:
         window.destroy()
 

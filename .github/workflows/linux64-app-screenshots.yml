@@ -2,7 +2,7 @@ name: MayOS Linux64 application screenshots
 
 on:
   push:
-    branches: [qa/linux64-app-screenshots]
+    branches: [qa/linux64-app-screenshots, feat/linux64-app-catalog-1080p]
   workflow_dispatch:
 
 permissions:
@@ -32,24 +32,26 @@ jobs:
           install -d /usr/share/themes/MayOS/openbox-3 /usr/lib/mayos/apps
           install -m 0644 linux/installed/openbox-theme/* /usr/share/themes/MayOS/openbox-3/
           python3 linux/installed/configure-openbox.py /etc/xdg/openbox/rc.xml /usr/lib/mayos/openbox.xml
-          install -m 0755 build/linux/mayos-{archive,files,photos,screenshot} /usr/bin/
-          install -m 0755 linux/apps/mayos_*.py /usr/lib/mayos/apps/
-          for entry in Editor AppManager PDF Paint Clock Photos Archive; do
-            install -D -m 0644 "linux/installed/org.mayos.$entry.desktop" "/usr/share/applications/org.mayos.$entry.desktop"
-          done
+          python3 linux/installed/package-apps.py / "$(cat VERSION)" "$PWD/build/linux"
+          install -m 0644 linux/apps/mayos_{ui,packages}.py /usr/lib/mayos/apps/
+          install -D -m 0755 linux/installed/mayos-apps /usr/sbin/mayos-apps
+          install -D -m 0644 linux/installed/firefox/policies.json /etc/firefox/policies/policies.json
+          python3 linux/apps/test_offline_app_packages.py
           useradd --create-home screenshot-test
           install -d -o screenshot-test build/app-screenshots
       - name: Capture the fallback browser without Firefox
         run: |
           executable=$(readlink -f /usr/bin/firefox-esr)
           chmod 0750 "$executable"
-          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1280x720x24 -nolisten tcp' \
+          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' \
             bash linux/apps/ci_app_screenshots.sh build/app-screenshots explorer
           chmod 0755 "$executable"
       - name: Capture the desktop and every available application
         run: |
-          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1280x720x24 -nolisten tcp' \
+          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' \
             bash linux/apps/ci_app_screenshots.sh build/app-screenshots
+          runuser -u screenshot-test -- xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' \
+            python3 linux/apps/test_app_manager.py build/app-screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

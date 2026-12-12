@@ -267,7 +267,7 @@ def verify_size(width, height):
 
 
 if __name__ == "__main__":
-    window = setup("MayOS Paint", "960x650", (700, 420), icon_name="Paint")
+    window = setup("MayOS Paint", "850x585", (700, 420), icon_name="Paint")
     paint = Paint(window)
     if len(sys.argv) == 2:
         paint.open_path(sys.argv[1])

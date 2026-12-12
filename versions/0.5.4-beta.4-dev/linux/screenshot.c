@@ -76,7 +76,7 @@ static void label(int x, int y, int width, const char *text, unsigned hex, XftFo
                color(hex >> 16, (hex >> 8) & 255, hex & 255));
 }
 
-static int bar_width(void) { return sw > 656 ? 640 : sw - 16; }
+static int bar_width(void) { return sw > 576 ? 560 : sw - 16; }
 static int bar_left(void) { return (sw - bar_width()) / 2; }
 static int button_width(void) { return (bar_width() - 18) / ACTION_COUNT; }
 

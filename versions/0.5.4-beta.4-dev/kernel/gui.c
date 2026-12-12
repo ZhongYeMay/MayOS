@@ -1131,6 +1131,7 @@ enum SettingsTab {
     SETTINGS_PERSONAL, SETTINGS_UPDATES, SETTINGS_ABOUT, SETTINGS_LANGUAGE,
     SETTINGS_CREDITS, SETTINGS_TAB_COUNT
 };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_PDF, APP_CLOCK, APP_PAINT, APP_MANAGER, APP_COUNT };
 enum DesktopMenu {
     MENU_MAYOS, MENU_APP, MENU_FILE, MENU_EDIT, MENU_GO, MENU_SECTIONS,
     MENU_INPUT, MENU_SHELL, MENU_NAVIGATE, MENU_VIEW, MENU_WINDOW, MENU_HELP, MENU_COUNT
@@ -1155,10 +1156,17 @@ static int dock_slot_x(int slot, int count) {
     return (W - (16 + count * 57 + 14)) / 2 + 9 + slot * 57 +
            (slot == count - 1 ? 14 : 0);
 }
+#ifdef MAYOS_INSTALLED_X11
+#define WINDOW_CONTROL_SIZE 25
+#define WINDOW_TITLE_HEIGHT 32
+#define APP_TITLE_HEIGHT 32
+#else
 #define WINDOW_CONTROL_SIZE 33
+#define WINDOW_TITLE_HEIGHT 36
+#define APP_TITLE_HEIGHT 42
+#endif
 #define WINDOW_CONTROL_GAP 3
 #define WINDOW_CONTROL_TOP 5
-#define WINDOW_TITLE_HEIGHT 36
 static u32 animation_frame;
 static void animate_window(int id) {
     animation_started[id] = ticks;
@@ -1184,18 +1192,25 @@ static int animation_step(int mx, int my) {
     }
     return changed;
 }
-static Window windows[WINDOW_COUNT] = {{275, 105, 730, 510, 0, 0, 0, 0, 0, 0, 0, "Files"},
-                            {228, 128, 824, 436, 0, 0, 0, 0, 0, 0, 0, "Settings"},
-                            {290, 136, 700, 448, 0, 0, 0, 0, 0, 0, 0, "终端 / Terminal"},
-                            {315, 112, 650, 490, 0, 0, 0, 0, 0, 0, 0, "文本编辑器 / Editor"},
-                            {240, 100, 800, 520, 0, 0, 0, 0, 0, 0, 0, "MayOS Explorer (Preview)"},
+#ifdef MAYOS_INSTALLED_X11
+#define APP_GEOMETRY(x, y, w, h, cx, cy, cw, ch) cx, cy, cw, ch
+#else
+#define APP_GEOMETRY(x, y, w, h, cx, cy, cw, ch) x, y, w, h
+#endif
+static Window windows[WINDOW_COUNT] = {
+    {APP_GEOMETRY(275, 105, 730, 510, 300, 119, 680, 482), 0, 0, 0, 0, 0, 0, 0, "Files"},
+    {APP_GEOMETRY(228, 128, 824, 436, 248, 128, 784, 436), 0, 0, 0, 0, 0, 0, 0, "Settings"},
+    {APP_GEOMETRY(290, 136, 700, 448, 325, 152, 630, 416), 0, 0, 0, 0, 0, 0, 0, "终端 / Terminal"},
+    {APP_GEOMETRY(315, 112, 650, 490, 335, 129, 610, 456), 0, 0, 0, 0, 0, 0, 0, "文本编辑器 / Editor"},
+    {APP_GEOMETRY(240, 100, 800, 520, 280, 124, 720, 472), 0, 0, 0, 0, 0, 0, 0, "MayOS Explorer (Preview)"},
 #ifdef MAYOS_TASK_MANAGER
-                            {62, 56, 1156, 570, 0, 0, 0, 0, 0, 0, 0, "MayOS Task Manager"},
+    {APP_GEOMETRY(62, 56, 1156, 570, 120, 75, 1040, 532), 0, 0, 0, 0, 0, 0, 0, "MayOS Task Manager"},
 #endif
 #ifdef MAYOS_INSTALLED_X11
-                            {356, 112, 568, 445, 0, 0, 0, 0, 0, 0, 0, "Calculator"},
+    {361, 118, 558, 433, 0, 0, 0, 0, 0, 0, 0, "Calculator"},
 #endif
 };
+#undef APP_GEOMETRY
 static int order[WINDOW_COUNT] = {0, 2, 3, 4,
 #ifdef MAYOS_TASK_MANAGER
                                  TASK_WINDOW,
@@ -1206,7 +1221,7 @@ static int order[WINDOW_COUNT] = {0, 2, 3, 4,
                                  1}, focus = -1, dirty = 1;
 static int mx = 640, my = 360, buttons, oldbuttons, drag = -1, dragx, dragy;
 #ifdef MAYOS_INSTALLED_X11
-enum { SETTINGS_MIN_WIDTH = 824, SETTINGS_MIN_HEIGHT = 436, RESIZE_CORNER = 18 };
+enum { SETTINGS_MIN_WIDTH = 784, SETTINGS_MIN_HEIGHT = 436, RESIZE_CORNER = 18 };
 static int settings_resizing, settings_resize_x, settings_resize_y;
 #endif
 static int start_open = 0, context_open = 0, ctxx, ctxy, folder = 1, selected = -1, clip = -1,
@@ -1378,7 +1393,36 @@ static void minimize_window(int id) {
     if (id == focus) focus_visible_window();
 }
 
+#ifdef MAYOS_INSTALLED_X11
+static int app_installed(enum AppId id) {
+    static const char *const names[APP_COUNT] = {
+        [APP_FILES] = "files", [APP_SETTINGS] = "settings", [APP_TERMINAL] = "terminal",
+        [APP_EDITOR] = "editor", [APP_EXPLORER] = "explorer", [APP_TRASH] = "trash",
+        [APP_TASK] = "task-manager", [APP_CALCULATOR] = "calculator", [APP_PHOTOS] = "photos",
+        [APP_SCREENSHOT] = "screenshot", [APP_ARCHIVE] = "archive", [APP_PDF] = "pdf",
+        [APP_CLOCK] = "clock", [APP_PAINT] = "paint", [APP_MANAGER] = "app-manager",
+    };
+    return id < APP_COUNT && (!names[id] || platform_app_available(names[id]));
+}
+
+static enum AppId window_app(int id) {
+    static const enum AppId built_in[] = {APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER};
+    if (id == 0 && folder == 3) return APP_TRASH;
+#ifdef MAYOS_TASK_MANAGER
+    if (id == TASK_WINDOW) return APP_TASK;
+#endif
+    if (id == CALCULATOR_WINDOW) return APP_CALCULATOR;
+    return built_in[id];
+}
+#endif
+
 static void raise_window(int id) {
+#ifdef MAYOS_INSTALLED_X11
+    if (!app_installed(window_app(id))) {
+        notify("Application is not installed.");
+        return;
+    }
+#endif
     if (id == 1 && !windows[id].open) {
         language_choice = display_language;
         language_save_failed = 0;
@@ -2407,7 +2451,7 @@ static void frame(int id) {
     ui_card(w->x, w->y, w->w, w->h, 25, panel);
 #endif
     if (id != 1) {
-        rect(w->x + 24, w->y + 43, w->w - 48, 1, line);
+        rect(w->x + 24, w->y + APP_TITLE_HEIGHT + (APP_TITLE_HEIGHT == 42), w->w - 48, 1, line);
         int icon = id == 0 ? 0 : id == 4 ? 4 : id == 3 ? 5 : 2;
         const char *title = id < 4 ? window_menu_name(id) : w->title;
 #ifdef MAYOS_INSTALLED_X11
@@ -2416,8 +2460,13 @@ static void frame(int id) {
             title = window_menu_name(id);
         }
 #endif
+#ifdef MAYOS_INSTALLED_X11
+        symbol(w->x + 18, w->y + 7, icon, 16, muted);
+        text(w->x + 44, w->y + 7, title, focus == id ? ink : muted);
+#else
         symbol(w->x + 18, w->y + 11, icon, 22, muted);
         text(w->x + 48, w->y + 11, title, focus == id ? ink : muted);
+#endif
 #ifndef MAYOS_LINUX
         for (int i = 0; i < 3; i++)
             stroke(w->x + w->w - 8 - i * 5, w->y + w->h - 4,
@@ -2429,7 +2478,11 @@ static void frame(int id) {
         int x = w->x + window_control_x(w, i), y = w->y + WINDOW_CONTROL_TOP;
         int hover = focus == id && inside(mx, my, x, y, WINDOW_CONTROL_SIZE, WINDOW_CONTROL_SIZE);
         if (hover) soft_roundrect(x, y, WINDOW_CONTROL_SIZE, WINDOW_CONTROL_SIZE, 9, selected_fill);
+#ifdef MAYOS_INSTALLED_X11
+        symbol(x + 5, y + 5, kinds[i], 15, hover ? ink : muted);
+#else
         symbol(x + 6, y + 6, kinds[i], 20, hover ? ink : muted);
+#endif
     }
 #ifndef MAYOS_LINUX
     if (high_contrast)
@@ -3680,25 +3733,33 @@ static int dock_window(int item) {
 
 static int dock_layout(int items[DOCK_SLOT_COUNT]) {
     int count = 0;
-    for (int i = DOCK_LAUNCHER; i <= DOCK_TERMINAL; i++) items[count++] = i;
+    items[count++] = DOCK_LAUNCHER;
 #ifdef MAYOS_INSTALLED_X11
-    items[count++] = DOCK_EDITOR;
+    if (app_installed(APP_FILES)) items[count++] = DOCK_FILES;
+    if (app_installed(APP_SETTINGS)) items[count++] = DOCK_SETTINGS;
+    if (app_installed(APP_TERMINAL)) items[count++] = DOCK_TERMINAL;
+    if (app_installed(APP_EDITOR)) items[count++] = DOCK_EDITOR;
     if (windows[4].open) items[count++] = DOCK_EXPLORER;
 #ifdef MAYOS_TASK_MANAGER
-    items[count++] = DOCK_TASK;
+    if (app_installed(APP_TASK)) items[count++] = DOCK_TASK;
 #endif
-    items[count++] = DOCK_CALCULATOR;
+    if (app_installed(APP_CALCULATOR)) items[count++] = DOCK_CALCULATOR;
     if (platform_photos_ready() || platform_photos_state()) items[count++] = DOCK_PHOTOS;
     if (platform_screenshot_ready()) items[count++] = DOCK_SCREENSHOT;
     if (platform_archive_ready() || platform_archive_state()) items[count++] = DOCK_ARCHIVE;
 #else
+    for (int i = DOCK_FILES; i <= DOCK_TERMINAL; i++) items[count++] = i;
     for (int id = 3; id < BASE_WINDOW_COUNT; id++)
         if (windows[id].open) items[count++] = id + 1;
 #endif
 #ifdef MAYOS_LINUX
     if (platform_browser_ready()) items[count++] = DOCK_FIREFOX;
 #endif
+#ifdef MAYOS_INSTALLED_X11
+    if (app_installed(APP_TRASH)) items[count++] = DOCK_TRASH;
+#else
     items[count++] = DOCK_TRASH;
+#endif
     return count;
 }
 
@@ -3866,7 +3927,6 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_PDF, APP_CLOCK, APP_PAINT, APP_MANAGER, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3909,6 +3969,7 @@ static int apps_list(AppEntry *result) {
         if (entry.id == APP_EXPLORER && platform_browser_ready()) continue;
 #endif
 #ifdef MAYOS_INSTALLED_X11
+        if (!app_installed(entry.id)) continue;
         if (entry.id == APP_PHOTOS && !platform_photos_ready()) continue;
         if (entry.id == APP_ARCHIVE && !platform_archive_ready()) continue;
         if (entry.id >= APP_PDF && entry.id <= APP_PAINT &&
@@ -3932,6 +3993,12 @@ static void toggle_launcher(void) {
 }
 static void launch_app(enum AppId id) {
     start_open = 0;
+#ifdef MAYOS_INSTALLED_X11
+    if (!app_installed(id)) {
+        notify("Application is not installed.");
+        return;
+    }
+#endif
     switch (id) {
     case APP_COUNT: return;
     case APP_FILES:
@@ -4924,7 +4991,7 @@ static void left_click(void) {
             return;
         }
 #endif
-        if (ry < (id == 1 ? WINDOW_TITLE_HEIGHT : 42)) {
+        if (ry < (id == 1 ? WINDOW_TITLE_HEIGHT : APP_TITLE_HEIGHT)) {
             if (!w->max) {
                 drag = id;
                 dragx = rx;

@@ -4,7 +4,7 @@
 #include <X11/Xatom.h>
 #include <X11/extensions/shape.h>
 
-enum { CHROME_TITLE = 44, CHROME_CONTROL = 33, CHROME_GAP = 3, CHROME_RADIUS = 12 };
+enum { CHROME_TITLE = 32, CHROME_CONTROL = 25, CHROME_GAP = 3, CHROME_RADIUS = 12 };
 static int chrome_hover = -1, chrome_focused = 1, chrome_maximized;
 static Atom chrome_state, chrome_horz, chrome_vert, chrome_move;
 static unsigned long from_hex(unsigned n) { return rgb((n>>16)&255,(n>>8)&255,n&255); }
@@ -72,14 +72,14 @@ static void chrome_mask(int x,int y,int size,int icon,unsigned base,unsigned ink
 static void chrome_draw(int app_icon, const char *app_title) {
     unsigned edge=chrome_focused?0x5b5c64:MAY_DARK_LINE;
     fill(0,0,width,height,from_hex(edge));fill(1,1,width-2,height-2,panel);
-    chrome_mask(18,11,22,app_icon,MAY_DARK_PANEL,MAY_DARK_MUTED);
-    label(48,28,app_title,chrome_focused?fg:muted);
-    fill(24,43,width-48,1,from_hex(MAY_DARK_LINE));
+    chrome_mask(18,7,16,app_icon,MAY_DARK_PANEL,MAY_DARK_MUTED);
+    label(44,21,app_title,chrome_focused?fg:muted);
+    fill(24,CHROME_TITLE-1,width-48,1,from_hex(MAY_DARK_LINE));
     int icons[]={LINUX_ICON_MINIMIZE,chrome_maximized?LINUX_ICON_RESTORE:LINUX_ICON_MAXIMIZE,LINUX_ICON_CLOSE};
     for(int i=0;i<3;i++){
         unsigned base=chrome_hover==i?MAY_DARK_SELECTION:MAY_DARK_PANEL;
-        if(chrome_hover==i)rounded(control_x(i),5,33,33,9,from_hex(base));
-        chrome_mask(control_x(i)+6,11,20,icons[i],base,chrome_hover==i?MAY_DARK_INK:MAY_DARK_MUTED);
+        if(chrome_hover==i)rounded(control_x(i),5,CHROME_CONTROL,CHROME_CONTROL,7,from_hex(base));
+        chrome_mask(control_x(i)+5,10,15,icons[i],base,chrome_hover==i?MAY_DARK_INK:MAY_DARK_MUTED);
     }
 }
 static int chrome_click(XButtonEvent *e) {

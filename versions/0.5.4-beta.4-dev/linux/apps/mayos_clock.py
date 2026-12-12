@@ -154,6 +154,6 @@ class Clock:
 
 
 if __name__ == "__main__":
-    window = setup("MayOS Clock", "520x435", (470, 420))
+    window = setup("MayOS Clock", "480x420", (470, 420))
     Clock(window)
     window.mainloop()

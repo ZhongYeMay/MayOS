@@ -37,7 +37,7 @@ static enum Edit edit;
 static enum Clipboard clipboard;
 static char home[PATH_MAX], current[PATH_MAX], previous[PATH_MAX], copied[PATH_MAX];
 static char query[256], input[PATH_MAX], status[256];
-static int running = 1, width = 1020, height = 610, last_row = -1;
+static int running = 1, width = 930, height = 555, last_row = -1;
 static Time last_click;
 static Display *d;
 static Window win;

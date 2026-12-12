@@ -27,49 +27,83 @@ class AppManager:
         self.process = None
         self.result = None
         self.action = None
-        self.buttons = {}
-        self.states = {}
-        page = ttk.Frame(root, padding=24)
+        self.versions = {}
+        page = ttk.Frame(root, padding=16)
         page.pack(fill="both", expand=True)
         ttk.Label(page, text="Application Manager", style="Title.TLabel").pack(anchor="w")
+        self.search = tk.StringVar()
+        search = ttk.Entry(page, textvariable=self.search)
+        search.pack(fill="x", pady=(6, 8))
+        search.configure(takefocus=True)
+        ttk.Label(page, text="Search applications", style="Muted.TLabel").pack(anchor="w", before=search)
+        self.search.trace_add("write", lambda *_: self.show_catalog())
+        listing = ttk.Frame(page)
+        listing.pack(fill="both", expand=True)
         style = ttk.Style(root)
-        style.configure("Package.TFrame", background=SURFACE, borderwidth=1, relief="solid")
-        style.configure("Package.TLabel", background=SURFACE, foreground=INK,
-                        font=("DejaVu Sans", 13, "bold"))
-        style.configure("PackageInfo.TLabel", background=SURFACE)
+        style.configure("Treeview", background=SURFACE, fieldbackground=SURFACE,
+                        foreground=INK, rowheight=23, bordercolor=BORDER)
+        style.map("Treeview", background=[("selected", "#344155")], foreground=[("selected", INK)])
+        self.catalog = ttk.Treeview(listing, columns=("status",), show="tree headings", selectmode="browse")
+        self.catalog.heading("#0", text="Application", anchor="w")
+        self.catalog.heading("status", text="Installed version", anchor="w")
+        self.catalog.column("#0", width=245, minwidth=165)
+        self.catalog.column("status", width=190, minwidth=120)
+        scroll = ttk.Scrollbar(listing, command=self.catalog.yview)
+        self.catalog.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.catalog.pack(side="left", fill="both", expand=True)
+        self.catalog.bind("<<TreeviewSelect>>", lambda _: self.select())
+        self.detail = ttk.Label(page, style="Muted.TLabel")
+        self.detail.pack(anchor="w", pady=(7, 3))
+        controls = ttk.Frame(page)
+        controls.pack(fill="x")
+        self.buttons = {}
+        for action, label in (("install", "Install"), ("remove", "Uninstall"),
+                              ("check", "Check update"), ("update", "Update")):
+            button = ttk.Button(controls, text=label, command=lambda key=action: self.start_selected(key))
+            button.pack(side="left", padx=(0, 5))
+            self.buttons[action] = button
         style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=SURFACE,
                         bordercolor=BORDER, lightcolor=ACCENT, darkcolor=ACCENT)
-        for package, (title, description) in PACKAGES.items():
-            row = ttk.Frame(page, padding=(14, 10), style="Package.TFrame")
-            row.pack(fill="x", pady=(12, 0))
-            ttk.Label(row, text=title, style="Package.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
-            ttk.Label(row, text=description, style="PackageInfo.TLabel").grid(row=1, column=0, columnspan=3, sticky="w")
-            self.states[package] = ttk.Label(row, style="PackageInfo.TLabel")
-            self.states[package].grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
-            row.columnconfigure(0, weight=1)
-            self.buttons[package] = []
-            for col, (action, label) in enumerate(
-                    (("install", "Install"), ("update", "Check update"), ("remove", "Remove"))):
-                button = ttk.Button(row, text=label, command=lambda p=package, a=action: self.start(p, a))
-                button.grid(row=3, column=col, sticky="e", padx=(4, 0), pady=(4, 0))
-                button.configure(width=12)
-                self.buttons[package].append((action, button))
-
         self.progress = ttk.Progressbar(page, mode="determinate")
-        self.progress.pack(fill="x", pady=(18, 7))
-        self.status = ttk.Label(page, text="Select an application to manage.", style="Muted.TLabel", wraplength=560)
+        self.progress.pack(fill="x", pady=(10, 5))
+        self.status = ttk.Label(page, text="Select an application to manage.", style="Muted.TLabel", wraplength=520)
         self.status.pack(anchor="w")
-        page.bind("<Configure>", lambda event: self.status.configure(wraplength=max(120, event.width - 48)))
+        page.bind("<Configure>", lambda event: self.status.configure(wraplength=max(120, event.width - 32)))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.refresh()
 
     def refresh(self):
-        for package, label in self.states.items():
-            version = installed_version(package)
-            label.configure(text=f"Installed · {version}" if version else "Available to install")
-            for action, button in self.buttons[package]:
-                enabled = not self.process and (bool(version) if action != "install" else not version)
-                button.configure(state="normal" if enabled else "disabled")
+        self.versions = {package: installed_version(package) for package in PACKAGES}
+        self.show_catalog()
+
+    def show_catalog(self):
+        previous = self.catalog.selection()
+        query = self.search.get().strip().casefold()
+        self.catalog.delete(*self.catalog.get_children())
+        for package, (title, description) in PACKAGES.items():
+            if query in f"{title} {description} {package}".casefold():
+                self.catalog.insert("", "end", iid=package, text=title, values=(self.versions[package] or "Available",))
+        if previous and self.catalog.exists(previous[0]):
+            self.catalog.selection_set(previous[0])
+        items = self.catalog.get_children()
+        if items and not self.catalog.selection():
+            self.catalog.selection_set(items[0])
+        self.select()
+
+    def select(self):
+        selected = self.catalog.selection()
+        package = selected[0] if selected else ""
+        version = self.versions.get(package)
+        self.detail.configure(text=PACKAGES[package][1] if package else "No matching applications.")
+        for action, button in self.buttons.items():
+            enabled = package and not self.process and (not version if action == "install" else version)
+            button.configure(state="normal" if enabled else "disabled")
+
+    def start_selected(self, action):
+        selected = self.catalog.selection()
+        if selected:
+            self.start(selected[0], action)
 
     def start(self, package, action):
         if self.process:
@@ -97,10 +131,11 @@ class AppManager:
             self.refresh()
             return
         self.action = action
+        self.package = package
         self.result = None
         self.status.configure(text="Authorizing…")
         self.set_progress(None)
-        self.refresh()
+        self.select()
         threading.Thread(target=self.read_events, args=(self.process,), daemon=True).start()
         self.root.after(60, self.poll)
 
@@ -150,6 +185,8 @@ class AppManager:
         self.set_progress(0)
         if self.action == "remove":
             detail = f"Remove version {plan['current']} from this system slot?"
+            if self.package == "mayos-app-manager":
+                detail += "\n\nTo restore it later, run sudo mayos-apps restore manager in a Linux console."
         else:
             before = f"Current version  {plan['current']}\n" if plan["current"] else ""
             detail = f"{before}Version to install  {plan['candidate']}\nEstimated download  {format_bytes(plan['bytes'])}"
@@ -170,6 +207,6 @@ class AppManager:
 
 
 if __name__ == "__main__":
-    window = setup("MayOS Application Manager", "660x510", (540, 460), icon_name="Apps")
+    window = setup("MayOS Application Manager", "580x435", (530, 405), icon_name="Apps")
     AppManager(window)
     window.mainloop()

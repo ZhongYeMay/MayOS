@@ -18,6 +18,11 @@ def apply(source, destination):
         if setting is None:
             setting = ET.SubElement(theme, f"{{{NS}}}{key}")
         setting.text = value
+    for font in theme.findall(f"{{{NS}}}font"):
+        if font.get("place") in ("ActiveWindow", "InactiveWindow"):
+            size = font.find(f"{{{NS}}}size")
+            if size is not None:
+                size.text = "9"
     tree.write(destination, encoding="utf-8", xml_declaration=True)
 
 

@@ -13,9 +13,25 @@ import tempfile
 import time
 
 PACKAGES = {
+    "mayos-files": ("Files", "Browse and manage local files"),
+    "mayos-settings": ("Settings", "Change system and desktop preferences"),
+    "mayos-terminal": ("Terminal", "Open the MayOS shell"),
+    "mayos-editor": ("Text Editor", "Edit local text files"),
     "firefox-esr": ("Firefox ESR", "Web browser with the ESR update channel"),
-    "poppler-utils": ("PDF Reader support", "Render and search local PDFs in MayOS"),
+    "mayos-explorer": ("MayOS Explorer", "Lightweight built-in browser"),
+    "mayos-task-manager": ("Task Manager", "View resource activity"),
+    "mayos-calculator": ("Calculator", "Standard and scientific calculations"),
+    "mayos-photos": ("Photos", "View and edit local images"),
+    "mayos-screenshot": ("Screenshot", "Capture a screen or selected region"),
+    "mayos-archive": ("Archive Manager", "Browse, extract and create archives"),
+    "mayos-pdf": ("PDF Reader", "Open and search local PDFs"),
+    "mayos-clock": ("Clock", "Timer, stopwatch and alarm"),
+    "mayos-paint": ("Paint", "Draw and edit images"),
+    "mayos-app-manager": ("Application Manager", "Manage the installed application catalog"),
+    "mayos-trash": ("Trash", "Review or restore deleted desktop items"),
+    "poppler-utils": ("PDF rendering support", "Render and search PDFs in MayOS PDF Reader"),
 }
+OPERATIONS = ("install", "check", "update", "remove")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "DEBIAN_FRONTEND": "noninteractive"}
 
 
@@ -113,12 +129,15 @@ def transaction(work, package, action):
         emit("done", message="Package removed.")
         return
 
-    if action == "update" and not before:
+    if action in ("check", "update") and not before:
         raise RuntimeError("Install this package before checking for an update.")
+    if action == "install" and package.startswith("mayos-"):
+        options += ["-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/mayos-local-apps.list",
+                    "-o", "Dir::Etc::sourceparts=-"]
     emit("progress", stage="Checking repositories", percent=None)
     run_apt(options, ["-o", "APT::Update::Error-Mode=any", "update"], stage="Checking repositories")
     args = ["--yes", "--no-install-recommends", "--no-remove"]
-    if action == "update":
+    if action in ("check", "update"):
         args.append("--only-upgrade")
     simulation = run_apt(options, ["-s", *args, "install", package], capture=True)
     # Read the candidate selected by APT, including when the target is already current.
@@ -130,6 +149,9 @@ def transaction(work, package, action):
         emit("done", message="This package is already up to date.")
         return
     candidate = changed[1]
+    if action == "check":
+        emit("done", message=f"Update available · {before} → {candidate}. Choose Update to install it.")
+        return
     install_args = [*args, "install", f"{package}={candidate}"]
     uris = run_apt(options, ["--print-uris", "--download-only", *install_args], capture=True)
     if not approve_plan(current=before, candidate=candidate, bytes=download_bytes(uris)):
@@ -144,7 +166,7 @@ def transaction(work, package, action):
 
 def main():
     try:
-        if len(sys.argv) != 3 or sys.argv[1] not in PACKAGES or sys.argv[2] not in ("install", "update", "remove"):
+        if len(sys.argv) != 3 or sys.argv[1] not in PACKAGES or sys.argv[2] not in OPERATIONS:
             raise ValueError("Choose an application and a supported operation.")
         if os.geteuid() != 0:
             raise RuntimeError("Administrator authorization is required.")

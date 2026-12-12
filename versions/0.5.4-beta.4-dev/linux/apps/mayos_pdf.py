@@ -243,7 +243,7 @@ class Reader:
 
 
 if __name__ == "__main__":
-    window = setup("MayOS PDF Reader", "940x690", (720, 380))
+    window = setup("MayOS PDF Reader", "825x600", (720, 380))
     reader = Reader(window)
     if len(sys.argv) == 2:
         reader.open_path(sys.argv[1])

@@ -20,7 +20,7 @@ static Window win;
 static GC gc;
 static XFontSet fonts;
 static XIC input;
-static int width = 900, height = 600, running = 1;
+static int width = 810, height = 530, running = 1;
 static unsigned long bg, fg, muted, panel, button;
 static char source[PATH_CAP], destination[PATH_CAP], status[MAY_ARCHIVE_ERROR];
 static char archive_path[PATH_CAP];

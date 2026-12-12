@@ -1,0 +1,12 @@
+#!/bin/sh
+# Recovery entry point when Application Manager itself has been removed.
+set -eu
+case "${1:-} ${2:-}" in
+    'restore manager')
+        test "$(id -u)" = 0 || { printf '%s\n' 'Run sudo mayos-apps restore manager.' >&2; exit 1; }
+        set -- /usr/share/mayos/app-packages/mayos-app-manager_*.deb
+        test "$#" = 1 && test -f "$1"
+        exec dpkg --install "$1"
+        ;;
+    *) printf '%s\n' 'Usage: sudo mayos-apps restore manager' >&2; exit 2 ;;
+esac

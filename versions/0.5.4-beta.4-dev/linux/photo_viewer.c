@@ -30,7 +30,7 @@ static int pan_x, pan_y, panning, mouse_x, mouse_y;
 enum PhotoAction { OPEN, PREVIOUS, NEXT, ZOOM_OUT, ZOOM_IN, FIT, ROTATE, ACTION_COUNT };
 static const char *const captions[] = {"Open", "Previous", "Next", "−", "+", "Fit", "Rotate"};
 static Visual *visual;
-static int depth, width = 900, height = 620, rotation, zoom = 100, editing, running = 1;
+static int depth, width = 810, height = 550, rotation, zoom = 100, editing, running = 1;
 static PhotoImage photo;
 static char path[PATH_CAP], entry[PATH_CAP], status[256] = "Open a local JPG, PNG or WebP image.";
 static unsigned long bg, fg, muted, panel, button;

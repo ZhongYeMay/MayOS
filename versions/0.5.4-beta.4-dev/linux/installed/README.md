@@ -201,3 +201,11 @@ python3 linux/import_miku_wallpaper.py /path/to/miku-wallpaper.jpg
 硬盘版保留 Openbox 的窗口管理和快捷键，使用 MayOS 的深色无投影边框及右上角按钮。Picom 用 XRender 合成外部应用窗口，提供圆角和淡入淡出。设置窗口可从右下角拖动调整大小。
 
 当 Linux 可用的物理内存总量低于 192 MiB 时，系统跳过 Picom 和自绘窗口的淡入效果。也可以在用户配置目录中创建 `mayos/disable-window-effects`，下次登录时关闭效果。窗口移动、缩放和 Dock 恢复仍由窗口管理逻辑处理。
+
+### 应用管理与 1080p 验收
+
+安装镜像自带的 Linux64 应用分别登记为 Debian 软件包。应用管理器支持搜索、安装、卸载、检查更新和应用更新。系统自带应用可从本机软件包仓库离线重装。Firefox ESR 与 Poppler 使用 Debian 软件源。发布新版的 MayOS 软件包后，可通过配置的 APT 源检测和安装。不独立运行的组件由系统提供运行代码，代码升级随系统版本交付。
+
+卸载应用管理器后，如果要恢复，从 Linux 虚拟控制台登录并执行 `sudo mayos-apps restore manager`。卸载应用只移除软件包文件，个人资料和文档仍保存在用户目录中。
+
+窗口界面的验收分辨率为 1920×1080。应用使用紧凑的标题栏和默认窗口尺寸。

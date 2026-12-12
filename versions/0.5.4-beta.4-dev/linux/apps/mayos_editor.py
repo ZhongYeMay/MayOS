@@ -325,7 +325,7 @@ class Editor:
 
 
 if __name__ == "__main__":
-    window = setup("MayOS Text Editor", "780x570", (590, 330), icon_name="Editor")
+    window = setup("MayOS Text Editor", "700x510", (590, 330), icon_name="Editor")
     editor = Editor(window)
     if len(sys.argv) == 2:
         editor.open_path(Path(sys.argv[1]))

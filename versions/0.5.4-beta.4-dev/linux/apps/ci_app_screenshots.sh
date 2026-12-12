@@ -35,14 +35,14 @@ stop_desktop() {
 }
 
 launchpad() {
-    xdotool mousemove --window "$desktop" 50 16 click 1
+    xdotool mousemove --window "$desktop" 75 24 click 1
     sleep .2
-    xdotool mousemove --window "$desktop" 70 54 click 1
+    xdotool mousemove --window "$desktop" 105 81 click 1
     sleep .3
 }
 
 capture() {
-    xdotool mousemove 1248 648
+    xdotool mousemove 1872 972
     sleep .45
     scrot --overwrite "$output/$1.png"
     printf 'Captured %s\n' "$1"
@@ -100,7 +100,7 @@ external() {
     local pid=$!
     window=$(timeout 25 xdotool search --sync --onlyvisible --limit 1 --name "$title")
     id=$(printf '0x%x' "$window")
-    wmctrl -i -r "$id" -e '0,130,42,-1,-1'
+    wmctrl -i -r "$id" -e '0,190,62,-1,-1'
     capture "$name"
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
@@ -117,7 +117,6 @@ external application-manager '^MayOS Application Manager$' /usr/lib/mayos/apps/m
 
 mkdir -p "$output/firefox-profile"
 cat >"$output/firefox-profile/user.js" <<'PREFERENCES'
-user_pref("browser.tabs.inTitlebar", 0);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.startup.firstrunSkipsHomepage", true);
@@ -125,7 +124,7 @@ user_pref("datareporting.policy.firstRunURL", "");
 PREFERENCES
 printf '<!doctype html><meta charset="utf-8"><title>MayOS Firefox Test</title><h1>MayOS Linux64</h1><p>Firefox ESR · Local test page</p>\n' >"$output/sample/browser.html"
 external firefox 'Mozilla Firefox' env MOZ_ENABLE_WAYLAND=0 firefox-esr --no-remote \
-    --profile "$output/firefox-profile" "file://$output/sample/browser.html"
+    --width 1050 --height 720 --profile "$output/firefox-profile" "file://$output/sample/browser.html"
 
 mayos-screenshot "$output/sample/capture.png" >"$output/screenshot-tool.log" 2>&1 &
 screenshot_pid=$!
