@@ -1,0 +1,38 @@
+{
+  "source_packages": {
+    "linux 6.12.121-1": [
+      {
+        "bytes": 290424,
+        "name": "linux_6.12.121-1.dsc",
+        "sha256": "f797eb2d85d439f91bb4a9b581a66194f1f562448f0f868fe47ec956d05fead3",
+        "url": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.121-1.dsc"
+      },
+      {
+        "bytes": 152123912,
+        "name": "linux_6.12.121.orig.tar.xz",
+        "sha256": "62da24bb5ea2645455afe626a41c9ad939ef615814d2a619a626d980f55424dd",
+        "url": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.121.orig.tar.xz"
+      },
+      {
+        "bytes": 2061388,
+        "name": "linux_6.12.121-1.debian.tar.xz",
+        "sha256": "4b4d643a56b6e2600f69920e0ae9d35f687eb2736f77497280b4cd2e8ab26b81",
+        "url": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux_6.12.121-1.debian.tar.xz"
+      }
+    ],
+    "linux-signed-amd64 6.12.121+1": [
+      {
+        "bytes": 10935,
+        "name": "linux-signed-amd64_6.12.121+1.dsc",
+        "sha256": "4096180450394e7f999d61984da0de84191c1cf1a96ba0be25984d491237c71c",
+        "url": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-signed-amd64_6.12.121+1.dsc"
+      },
+      {
+        "bytes": 1180328,
+        "name": "linux-signed-amd64_6.12.121+1.tar.xz",
+        "sha256": "1af22ae8587186c47f1c65a6c5c3a0a41b53c89a66b032c14df41074991f7ac7",
+        "url": "https://deb.debian.org/debian-security/pool/updates/main/l/linux-signed-amd64/linux-signed-amd64_6.12.121+1.tar.xz"
+      }
+    ]
+  }
+}

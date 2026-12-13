@@ -1,0 +1,182 @@
+name: MayOS Hardware Preview 5 — driver disc only
+
+on:
+  push:
+    branches: ['release/linux64-hw5-drivers']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mayos-linux64-hw5-drivers-only
+  cancel-in-progress: false
+
+env:
+  TAG: v0.5.4-hw-preview.5
+  PARENT: 765f7fad7943831d8e2f728cc675a4d0f3cf2f65
+  BRANCH: release/linux64-hw5-drivers
+  DISC: MayOS-Linux64-Hardware-Preview-5-Drivers.iso
+  SOURCES: MayOS-Linux64-Hardware-Preview-5-Linux-Sources.tar
+  DISC_SHA: 8c816c28dfc98a3de7392e653907493a9168cc334be438d35398e8aea026ebe4
+  SOURCES_SHA: 5dc6b222aba0744053f8a95b2eaf908dda7355d4dfb9b945c4a5d080be61d5ab
+  DISC_PIN: bce3a28d78affafea7b2693ccaf7bcaf981bda24930aa230ae09f30a8a9866fc
+  TITLE: 'MayOS 0.5.4 Hardware Preview 5 · Linux64 独立驱动盘'
+
+jobs:
+  reproduce:
+    if: >-
+      github.repository == 'ZhongYeMay/MayOS' && github.repository_id == '1031409422' &&
+      github.ref == 'refs/heads/release/linux64-hw5-drivers' &&
+      github.event.after == github.sha && !github.event.deleted && !github.event.forced &&
+      (github.event.created || github.event.before == '765f7fad7943831d8e2f728cc675a4d0f3cf2f65') &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            versions/0.5.4-beta.4-dev/linux/installed/hardware
+            versions/0.5.4-beta.4-dev/scripts
+            release/hw5
+      - name: Check direct stable parent and rebuild from 7 Debian packages and both signed-index source sets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $PARENT"
+          test "$(id -u)" != 0
+          python3 -IB release/hw5/build.py --cache "$RUNNER_TEMP/inputs" --output "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out"
+          printf '%s  %s\n' "$DISC_SHA" "$DISC" "$SOURCES_SHA" "$SOURCES" "$DISC_PIN" "$DISC.json" | sha256sum --strict -c -
+          printf '%s  %s\n' "$DISC_SHA" "$DISC" | cmp - "$DISC.sha256"
+          printf '%s  %s\n' "$SOURCES_SHA" "$SOURCES" | cmp - "$SOURCES.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: tested
+        with:
+          name: hw5-accepted-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/out/${{ env.DISC }}
+            ${{ runner.temp }}/out/${{ env.DISC }}.sha256
+            ${{ runner.temp }}/out/${{ env.SOURCES }}
+            ${{ runner.temp }}/out/${{ env.SOURCES }}.sha256
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+    outputs:
+      accepted: ${{ steps.tested.outputs.artifact-id }}
+
+  publish:
+    needs: reproduce
+    if: >-
+      github.repository == 'ZhongYeMay/MayOS' && github.repository_id == '1031409422' &&
+      github.ref == 'refs/heads/release/linux64-hw5-drivers' &&
+      github.run_attempt == '1' && needs.reproduce.outputs.accepted != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # No checkout and no execution of any artifact with the write token.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.reproduce.outputs.accepted }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/accepted
+      - name: Verify bytes and draft; publish one prerelease, never latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'ZhongYeMay/MayOS'
+          test "$GITHUB_REF" = "refs/heads/$BRANCH"
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          cd "$RUNNER_TEMP/accepted"
+          assets=("$DISC" "$DISC.sha256" "$SOURCES" "$SOURCES.sha256")
+          test "$(find . -mindepth 1 | wc -l)" -eq 4
+          for name in "${assets[@]}"; do test -f "$name" && test ! -L "$name" || exit 1; done
+          printf '%s  %s\n' "$DISC_SHA" "$DISC" "$SOURCES_SHA" "$SOURCES" | sha256sum --strict -c -
+          printf '%s  %s\n' "$DISC_SHA" "$DISC" | cmp - "$DISC.sha256"
+          printf '%s  %s\n' "$SOURCES_SHA" "$SOURCES" | cmp - "$SOURCES.sha256"
+
+          repo="repos/$GITHUB_REPOSITORY"
+          stable() {
+            gh api "$repo/releases/latest" --jq '[.id,.tag_name] | @tsv'
+          }
+          current() {
+            test "$(gh api "$repo/git/ref/heads/$BRANCH" --jq .object.sha)" = "$GITHUB_SHA"
+            test "$(gh api "$repo/commits/$GITHUB_SHA" --jq '[.parents[].sha] | join(",")')" = "$PARENT"
+            test "$(gh api "$repo/git/ref/tags/v0.5.4" --jq .object.sha)" = "$PARENT"
+            test "$(stable)" = "$before"
+            gh api "$repo/git/matching-refs/tags/$TAG" |
+              jq -e --arg tag "refs/tags/$TAG" 'type == "array" and all(.[]; .ref != $tag)' >/dev/null
+          }
+          before="$(stable)"
+          [[ "$before" =~ ^[0-9]+[[:space:]]v0\.5\.4$ ]]
+          current
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name' > tags
+          if grep -Fqx "$TAG" tags; then echo "Existing release or draft; no overwrite." >&2; exit 1; fi
+          cat > notes <<'NOTES'
+          **只提供驱动数据盘，不是安装盘，也不是系统升级包。** 仅供配套的 MayOS Linux64 Hardware Preview 5 x86_64 基础系统使用，内核 ABI 为 6.12.121+deb13-amd64。不适用于普通 0.5.4、0.6.0 Beta 精简版或旧硬件预览版。
+
+          在已安装配套系统的虚拟机上挂载驱动 ISO，打开驱动光盘提示，依次选择“校验光盘”和“安装驱动包”，再重启。请勿从本盘启动，也不要将 ISO 当作系统镜像刷写。测试范围为虚拟机，不能据此确认实体电脑上的设备兼容性。
+
+          驱动 ISO 的 SHA-256：`8c816c28dfc98a3de7392e653907493a9168cc334be438d35398e8aea026ebe4`。配套系统内置的驱动清单 SHA-256 为 `bce3a28d78affafea7b2693ccaf7bcaf981bda24930aa230ae09f30a8a9866fc`。请勿替换该清单或绕过不匹配提示。
+
+          驱动盘包含 441 个 Linux 模块、1,432 个原样固件文件。固件采用各厂商条款，并非全部开源；许可和来源详见盘内 LICENSES、SOURCES.TSV。未获厂商背书。
+
+          同一预发布中的 Linux-Sources.tar 提供本盘 Linux 模块的完整对应 Debian 源包（linux 6.12.121-1 与 linux-signed-amd64 6.12.121+1），包括补丁、构建脚本和许可证。两份下载均附 SHA-256 校验文件。此处不提供可启动基础镜像。
+          NOTES
+          id=$(gh api --method POST "$repo/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            -F draft=true -F prerelease=true -f make_latest=false -f name="$TITLE" -F body=@notes --jq .id)
+          [[ "$id" =~ ^[1-9][0-9]*$ ]]
+          echo "Created draft id $id. Any failed check leaves the draft unpublished."
+          review() {
+            gh api "$repo/releases/$id" > state.json
+            jq -e --argjson draft "$1" --argjson n "$2" --argjson id "$id" --arg tag "$TAG" \
+              --arg sha "$GITHUB_SHA" --arg name "$TITLE" --rawfile body notes '
+              .id==$id and .draft==$draft and .prerelease and .tag_name==$tag and
+              .target_commitish==$sha and .name==$name and
+              (.body|gsub("\r\n";"\n")|rtrimstr("\n"))==($body|rtrimstr("\n")) and
+              (.assets|length)==$n and all(.assets[]; .state=="uploaded")' state.json >/dev/null
+          }
+          inventory() {
+            for name in "${assets[@]}"; do
+              jq -re --arg name "$name" --arg sha "sha256:$(sha256sum "$name" | cut -d' ' -f1)" \
+                --argjson len "$(stat -c %s "$name")" '
+                [.assets[] | select(.name==$name and .digest==$sha and .size==$len)] |
+                if length==1 then .[0].id else error("incorrect asset") end' state.json
+            done
+          }
+          review true 0
+          current
+          for name in "${assets[@]}"; do
+            printf 'Authorization: Bearer %s\n' "$GH_TOKEN" |
+              curl -q --proto '=https' --fail --silent --show-error --max-time 300 \
+              -H @- -H 'Content-Type: application/octet-stream' --data-binary "@$name" \
+              "https://uploads.github.com/$repo/releases/$id/assets?name=$name" -o upload.json
+            jq -e --arg name "$name" '.name==$name and .state=="uploaded"' upload.json >/dev/null
+          done
+          review true 4
+          inventory > ids
+          mapfile -t ids < ids
+          test "${#ids[@]}" = 4
+          for i in 0 1 2 3; do
+            [[ "${ids[$i]}" =~ ^[1-9][0-9]*$ ]]
+            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/${ids[$i]}" > retrieved
+            cmp "${assets[$i]}" retrieved
+          done
+          current
+          review true 4
+          inventory > final-ids
+          cmp ids final-ids
+          gh api --method PATCH "$repo/releases/$id" -F draft=false -F prerelease=true -f make_latest=false >/dev/null
+          review false 4
+          inventory > public-ids
+          cmp ids public-ids
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(stable)" = "$before"
+          jq -r '.html_url' state.json
