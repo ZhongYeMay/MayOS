@@ -11,7 +11,7 @@ import tempfile
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from mayos_ui import MUTED, setup
+from mayos_ui import CANVAS, MUTED, EDGE, HEADER, TOOLBAR, AppMenu, compact, setup
 
 
 def poppler(command, *arguments, output=subprocess.PIPE):
@@ -59,11 +59,13 @@ class Reader:
         self.last_query = ""
         self.controls = []
 
-        header = ttk.Frame(root, padding=(18, 12))
+        header = ttk.Frame(root, padding=HEADER)
         header.pack(fill="x")
-        ttk.Label(header, text="PDF Reader", style="Title.TLabel").pack(side="left")
+        self.caption = tk.StringVar(value="No document")
+        ttk.Label(header, textvariable=self.caption, style="Title.TLabel", width=1).pack(
+            side="left", fill="x", expand=True)
         self.button(header, "Open PDF…", self.open_dialog, side="right")
-        bar = ttk.Frame(root, padding=(18, 0, 18, 10))
+        bar = ttk.Frame(root, padding=TOOLBAR)
         bar.pack(fill="x")
         self.previous = self.button(bar, "‹", lambda: self.go(self.number - 1))
         self.following = self.button(bar, "›", lambda: self.go(self.number + 1))
@@ -82,10 +84,10 @@ class Reader:
         self.query.bind("<Return>", self.search)
 
         content = ttk.Frame(root)
-        content.pack(fill="both", expand=True, padx=18)
+        content.pack(fill="both", expand=True, padx=EDGE)
         content.columnconfigure(0, weight=1)
         content.rowconfigure(0, weight=1)
-        self.canvas = tk.Canvas(content, bg="#090b10", highlightthickness=0)
+        self.canvas = tk.Canvas(content, bg=CANVAS, highlightthickness=0)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         for orient, row, column, method, sticky in [
             ("vertical", 0, 1, self.canvas.yview, "ns"),
@@ -98,9 +100,12 @@ class Reader:
         self.canvas.bind("<Button-5>", lambda _: self.canvas.yview_scroll(3, "units"))
         self.canvas.bind("<Configure>", lambda _: self.paint())
         self.status = tk.StringVar(value="Open a local PDF to get started.")
-        ttk.Label(root, textvariable=self.status, style="Muted.TLabel").pack(anchor="w", padx=18, pady=10)
+        ttk.Label(root, textvariable=self.status, style="Muted.TLabel").pack(anchor="w", padx=EDGE, pady=compact(10))
         root.bind("<Control-o>", lambda _: self.open_dialog())
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.menu = AppMenu(root, OPEN=self.open_dialog, PREVIOUS=lambda: self.go(self.number - 1),
+                            NEXT=lambda: self.go(self.number + 1), ZOOM_IN=lambda: self.zoom(250),
+                            ZOOM_OUT=lambda: self.zoom(-250))
         self.paint()
         self.refresh_controls()
 
@@ -113,6 +118,10 @@ class Reader:
         return widget
 
     def refresh_controls(self):
+        ready = self.path and not self.busy
+        self.menu.update(OPEN=not self.busy, PREVIOUS=ready and self.number > 1,
+                         NEXT=ready and self.number < self.total,
+                         ZOOM_IN=ready and self.size < 2000, ZOOM_OUT=ready and self.size > 500)
         for widget in self.controls:
             widget.configure(state="normal" if self.path and not self.busy else "disabled")
         if self.path and not self.busy:
@@ -165,6 +174,7 @@ class Reader:
             total, pixels = result
             self.show(pixels, 1)
             self.path, self.total, self.size = path, total, 1000
+            self.caption.set(" ".join(path.name.splitlines()))
             self.matches, self.last_query = [], ""
             self.page_total.configure(text=f"/ {total}")
             self.status.set(path.name)
@@ -181,7 +191,7 @@ class Reader:
             self.canvas.configure(scrollregion=(0, 0, width, self.picture.height() + 32))
         else:
             self.canvas.create_text(viewport // 2, self.canvas.winfo_height() // 2,
-                                    text="Open a PDF", fill=MUTED, font=("DejaVu Sans", 17))
+                                    text="Open a PDF", fill=MUTED, font=("DejaVu Sans", compact(17)))
 
     def show(self, data, page):
         self.picture = tk.PhotoImage(data=data, format="PPM")

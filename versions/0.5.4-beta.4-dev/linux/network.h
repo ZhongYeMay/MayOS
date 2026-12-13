@@ -181,8 +181,7 @@ int platform_media_poll(int *percent) {
 /* Lightweight IPv4/IPv6 diagnostics for MayOS Settings, Explorer and MayShell.
    Reports actual Linux interface, DHCP-assigned address, default route and DNS.
    Not a Wi-Fi manager or custom-kernel network stack. */
-int platform_network_status(char *destination, int capacity) {
-    if (!destination || capacity < 16) return 0;
+int platform_network_snapshot(MayNetworkSnapshot *info) {
     char iface[32] = "none", address[INET_ADDRSTRLEN] = "unassigned";
     char gateway[INET_ADDRSTRLEN] = "none", dns[64] = "none";
     char ipv6[INET6_ADDRSTRLEN] = "unassigned";
@@ -237,8 +236,20 @@ int platform_network_status(char *destination, int capacity) {
             if (sscanf(row, "nameserver %63s", dns) == 1) break;
         fclose(resolv);
     }
+    snprintf(info->device, sizeof(info->device), "%s", iface);
+    snprintf(info->ipv4, sizeof(info->ipv4), "%s", address);
+    snprintf(info->ipv6, sizeof(info->ipv6), "%s", ipv6);
+    snprintf(info->gateway, sizeof(info->gateway), "%s", gateway);
+    snprintf(info->dns, sizeof(info->dns), "%s", dns);
+    return connected || has_ipv6;
+}
+int platform_network_status(char *destination, int capacity) {
+    if (!destination || capacity < 16) return 0;
+    MayNetworkSnapshot info;
+    int connected = platform_network_snapshot(&info);
     snprintf(destination, (size_t)capacity,
              "Network: %s\nDevice: %s\nIPv4: %s\nIPv6: %s\nIPv4 gateway: %s\nDNS: %s",
-             connected || has_ipv6 ? "IP assigned" : "waiting for address", iface, address, ipv6, gateway, dns);
-    return connected || has_ipv6;
+             connected ? "IP assigned" : "waiting for address",
+             info.device, info.ipv4, info.ipv6, info.gateway, info.dns);
+    return connected;
 }

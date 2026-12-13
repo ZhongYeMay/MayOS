@@ -101,7 +101,9 @@ impl Canvas {
 const NAV: i32 = 274;
 const START: i32 = NAV + 12;
 const DEVICE_TOP: i32 = 49;
-const DEVICE_HEIGHT: i32 = 76;
+// Only the installed X11 target enables this flag; Live/MayKernel keep
+// their existing grid. Drawing and pointer/keyboard selection share the pitch.
+const DEVICE_HEIGHT: i32 = if cfg!(mayos_compact) { 69 } else { 76 };
 const HISTORY: usize = 60;
 
 #[derive(Clone, Copy)]
@@ -521,11 +523,11 @@ pub extern "C" fn may_task_draw(x: i32, y: i32, w: i32, h: i32, dark: i32) {
     for (index, device) in Device::LIST.into_iter().enumerate() {
         let y = DEVICE_TOP + index as i32 * DEVICE_HEIGHT;
         if index == state.device && !process_page {
-            canvas.rounded(6, y, NAV - 12, 69, 8, c.active);
+            canvas.rounded(6, y, NAV - 12, DEVICE_HEIGHT - 7, 8, c.active);
         }
         chart(
             &canvas,
-            (14, y + 8, 80, 53),
+            (14, y + 8, 80, DEVICE_HEIGHT - 23),
             if matches!(device, Device::Gpu) && perf.gpu.is_none() {
                 &state.frames
             } else {
@@ -900,7 +902,7 @@ fn draw_performance(canvas: &Canvas, state: &State, w: i32, h: i32) {
 #[cfg(target_os = "linux")]
 const ROW_TOP: i32 = 115;
 #[cfg(target_os = "linux")]
-const ROW_HEIGHT: i32 = 27;
+const ROW_HEIGHT: i32 = if cfg!(mayos_compact) { 24 } else { 27 };
 
 #[cfg(target_os = "linux")]
 fn visible_rows(h: i32) -> usize {
@@ -939,9 +941,9 @@ fn draw_processes(canvas: &Canvas, state: &State, w: i32, h: i32) {
     for (index, process) in filtered.skip(page.offset).take(visible_rows(h)).enumerate() {
         let y = ROW_TOP + index as i32 * ROW_HEIGHT;
         if page.selected == Some(process.id) {
-            canvas.rounded(START, y, w - START - 24, 25, 7, c.active);
+            canvas.rounded(START, y, w - START - 24, ROW_HEIGHT - 2, 7, c.active);
         } else if index % 2 == 0 {
-            canvas.rounded(START, y, w - START - 24, 25, 7, c.card);
+            canvas.rounded(START, y, w - START - 24, ROW_HEIGHT - 2, 7, c.card);
         }
         canvas.text(
             START + 12,

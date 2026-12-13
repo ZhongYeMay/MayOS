@@ -9,7 +9,7 @@ from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageTk
 
-from mayos_ui import ACCENT, setup
+from mayos_ui import CANVAS, ACCENT, BODY_FONT, EDGE, HEADER, TOOLBAR, AppMenu, compact, setup
 
 MAX_PIXELS = 8_000_000
 MAX_SIDE = 8192
@@ -33,18 +33,20 @@ class Paint:
         self.scale = 1
         self.redraw_pending = False
 
-        head = ttk.Frame(root, padding=(18, 12))
+        head = ttk.Frame(root, padding=HEADER)
         head.pack(fill="x")
-        ttk.Label(head, text="Paint", style="Title.TLabel").pack(side="left")
+        self.caption = tk.StringVar(value="Untitled")
+        ttk.Label(head, textvariable=self.caption, style="Title.TLabel", width=1).pack(
+            side="left", fill="x", expand=True)
         ttk.Button(head, text="Save as…", command=self.save_dialog).pack(side="right")
         ttk.Button(head, text="Open…", command=self.open_dialog).pack(side="right", padx=6)
-        bar = ttk.Frame(root, padding=(18, 0, 18, 10))
+        bar = ttk.Frame(root, padding=TOOLBAR)
         bar.pack(fill="x")
         for name in ("Brush", "Text", "Crop"):
             ttk.Radiobutton(bar, text=name, value=name, variable=self.tool,
                             command=self.change_tool).pack(side="left", padx=(0, 7))
         self.swatch = tk.Button(bar, text="Color", command=self.choose_color,
-                                bg=self.color, fg="white", relief="flat", padx=8)
+                                bg=self.color, fg="white", font=BODY_FONT, relief="flat", padx=8)
         self.swatch.pack(side="left", padx=6)
         ttk.Button(bar, text="Resize…", command=self.resize_dialog).pack(side="right")
         self.crop_button = ttk.Button(bar, text="Apply crop", command=self.crop)
@@ -52,25 +54,29 @@ class Paint:
         self.undo_button = ttk.Button(bar, text="Undo", command=self.undo)
         self.undo_button.pack(side="right", padx=4)
 
-        self.canvas = tk.Canvas(root, bg="#090b10", highlightthickness=0, cursor="crosshair")
-        self.canvas.pack(fill="both", expand=True, padx=18)
+        self.canvas = tk.Canvas(root, bg=CANVAS, highlightthickness=0, cursor="crosshair")
+        self.canvas.pack(fill="both", expand=True, padx=EDGE)
         self.canvas.bind("<Configure>", self.queue_redraw)
         self.canvas.bind("<Button-1>", self.press)
         self.canvas.bind("<B1-Motion>", self.drag)
         self.canvas.bind("<ButtonRelease-1>", self.release)
-        ttk.Label(root, textvariable=self.status, style="Muted.TLabel").pack(anchor="w", padx=18, pady=10)
+        ttk.Label(root, textvariable=self.status, style="Muted.TLabel").pack(anchor="w", padx=EDGE, pady=compact(10))
         root.bind("<Control-o>", lambda _: self.open_dialog())
         root.bind("<Control-s>", lambda _: self.save_dialog())
         root.bind("<Control-z>", lambda _: self.undo())
         root.bind("<Escape>", lambda _: self.change_tool())
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.menu = AppMenu(root, OPEN=self.open_dialog, SAVE_AS=self.save_dialog,
+                            UNDO=self.undo, RESIZE=self.resize_dialog, COLOR=self.choose_color)
         self.update_status()
 
     def update_status(self, message=None):
         name = self.path.name if self.path else "Untitled"
         width, height = self.image.size
+        self.caption.set(" ".join(name.splitlines()) + (" •" if self.dirty else ""))
         self.status.set(message or f"{name}{' • Unsaved' if self.dirty else ''}    {width} × {height} px")
         self.undo_button.configure(state="normal" if self.previous else "disabled")
+        self.menu.update(UNDO=self.previous is not None)
         self.crop_button.configure(state="normal" if self.selection else "disabled")
 
     def queue_redraw(self, _event=None):

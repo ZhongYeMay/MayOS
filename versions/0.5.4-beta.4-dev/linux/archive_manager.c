@@ -13,12 +13,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-enum { PATH_CAP = MAY_ARCHIVE_PATH, FILES_MAX = 4096, ROW_HEIGHT = 28 };
+#include "x11_text.h"
+
+enum { PATH_CAP = MAY_ARCHIVE_PATH, FILES_MAX = 4096, ROW_HEIGHT = 25 };
 enum { PREVIEW, EXTRACT, CREATE };
 static Display *d;
 static Window win;
 static GC gc;
-static XFontSet fonts;
+static MayText typography;
 static XIC input;
 static int width = 900, height = 600, running = 1;
 static unsigned long bg, fg, muted, panel, button;
@@ -39,13 +41,16 @@ static void fill(int x, int y, int w, int h, unsigned long color) {
 }
 
 static void label(int x, int y, const char *string, unsigned long color) {
-    XSetForeground(d, gc, color);
-    int length = (int)strlen(string);
-    if (fonts) Xutf8DrawString(d, win, fonts, gc, x, y, string, length);
-    else XDrawString(d, win, gc, x, y, string, length);
+    text_paint(&typography, typography.normal, x, y, width - x - 24, string, color);
 }
 
 #include "app_chrome.h"
+
+enum { FIELD_HEIGHT = 31 };
+#define TAB_TOP (chrome_toolbar())
+#define SOURCE_TOP (TAB_TOP + 57)
+#define DESTINATION_TOP (SOURCE_TOP + 58)
+#define PREVIEW_TOP (DESTINATION_TOP + FIELD_HEIGHT + 9)
 
 static void clear_text(char *out, size_t cap, const char *text) {
     size_t i = 0;
@@ -83,7 +88,7 @@ static void preview(const char *path) {
 }
 
 static int visible_rows(void) {
-    return (height - 254) / ROW_HEIGHT;
+    return (height - PREVIEW_TOP - 38) / ROW_HEIGHT;
 }
 
 static void move_scroll(int change) {
@@ -94,53 +99,61 @@ static void move_scroll(int change) {
 }
 
 static void paint_field(int y, const char *text, int active) {
-    rounded(24, y, width - 48, 34, 9, active ? from_hex(MAY_DARK_SELECTION) : button);
-    XRectangle clip = {34, (short)y, (unsigned short)(width - 68), 34};
-    XSetClipRectangles(d, gc, 0, 0, &clip, 1, Unsorted);
-    size_t length = strlen(text);
-    const char *start = length > (size_t)(width / 9) ? text + length - width / 9 : text;
-    while (((unsigned char)*start & 0xc0) == 0x80) start++;
-    label(34, y + 22, start, fg);
-    XSetClipMask(d, gc, None);
+    rounded(24, y, width - 48, FIELD_HEIGHT, 8, active ? from_hex(MAY_DARK_SELECTION) : button);
+    /* Fit the tail by rendered glyph width, not UTF-8 byte length. */
+    const char *start = text + strlen(text);
+    int room = width - 68;
+    while (start > text && typography.normal) {
+        const char *previous = start - 1;
+        while (previous > text && ((unsigned char)*previous & 0xc0) == 0x80) previous--;
+        const char *cursor = previous;
+        FcChar32 cp = may_utf8_next(&cursor);
+        XftFont *face = text_face(&typography, d, typography.normal, cp);
+        XGlyphInfo size;
+        XftTextExtents32(d, face, &cp, 1, &size);
+        if (size.xOff > room) break;
+        room -= size.xOff;
+        start = previous;
+    }
+    text_paint(&typography, typography.normal, 34, y + 20, width - 68, start, fg);
 }
 
 static void draw(void) {
+    unsigned actions = MAY_BIT(MAY_CMD_SOURCE) | MAY_BIT(MAY_CMD_DESTINATION);
+    if (scroll > 0) actions |= MAY_BIT(MAY_CMD_PREVIOUS);
+    if (scroll + visible_rows() < row_count) actions |= MAY_BIT(MAY_CMD_NEXT);
+    chrome_menu(worker ? 0 : actions);
     chrome_draw(LINUX_ICON_ARCHIVE, "Archive Manager");
     const char *tabs[] = {"Browse & extract", "Create ZIP"};
     for (int i = 0; i < 2; i++) {
-        rounded(24 + i * 170, 56, 159, 34, 9, (mode == CREATE) == i ? from_hex(MAY_DARK_SELECTION) : button);
-        label(37 + i * 170, 78, tabs[i], fg);
+        rounded(24 + i * 153, TAB_TOP, 143, FIELD_HEIGHT, 8, (mode == CREATE) == i ? from_hex(MAY_DARK_SELECTION) : button);
+        label(36 + i * 153, TAB_TOP + 20, tabs[i], fg);
     }
-    label(25, 110, mode == CREATE ? "Local file path" : "Archive path (ZIP, 7z, tar, tar.gz)", muted);
-    paint_field(120, source, field == 0);
-    label(25, 174, mode == CREATE ? "New ZIP file path" : "New folder for extraction", muted);
-    paint_field(184, destination, field == 1);
+    label(25, SOURCE_TOP - 8, mode == CREATE ? "Local file path" : "Archive path (ZIP, 7z, tar, tar.gz)", muted);
+    paint_field(SOURCE_TOP, source, field == 0);
+    label(25, DESTINATION_TOP - 8, mode == CREATE ? "New ZIP file path" : "New folder for extraction", muted);
+    paint_field(DESTINATION_TOP, destination, field == 1);
 
-    int right = width - 136;
-    rounded(right, 56, 112, 34, 9, worker ? button : from_hex(MAY_DARK_SELECTION));
-    label(right + 15, 78, mode == CREATE ? "Create" : "Extract", worker ? muted : fg);
+    int right = width - 125;
+    rounded(right, TAB_TOP, 101, FIELD_HEIGHT, 8, worker ? button : from_hex(MAY_DARK_SELECTION));
+    label(right + 13, TAB_TOP + 20, mode == CREATE ? "Create" : "Extract", worker ? muted : fg);
     if (mode != CREATE) {
-        rounded(right - 104, 56, 94, 34, 9, button);
-        label(right - 89, 78, "Open", worker ? muted : fg);
+        rounded(right - 94, TAB_TOP, 84, FIELD_HEIGHT, 8, button);
+        label(right - 81, TAB_TOP + 20, "Open", worker ? muted : fg);
         if (archive_path[0]) {
-            rounded(24, 228, width - 48, height - 266, 12, bg);
-            XRectangle clip = {34, 229, (unsigned short)(width - 165), (unsigned short)(height - 269)};
+            rounded(24, PREVIEW_TOP, width - 48, height - PREVIEW_TOP - 38, 12, bg);
             for (int i = 0; i < visible_rows() && scroll + i < row_count; i++) {
-                int y = 247 + i * ROW_HEIGHT;
-                if (i & 1) fill(26, y - 16, width - 52, 26, panel);
-                XSetClipRectangles(d, gc, 0, 0, &clip, 1, Unsorted);
-                label(35, y, rows[scroll + i].name, fg);
-                XSetClipMask(d, gc, None);
+                int y = PREVIEW_TOP + 18 + i * ROW_HEIGHT;
+                if (i & 1) fill(26, y - 15, width - 52, ROW_HEIGHT - 2, panel);
+                text_paint(&typography, typography.normal, 35, y, width - 165,
+                           rows[scroll + i].name, fg);
                 char size[40];
                 snprintf(size, sizeof(size), "%" PRId64 " B", rows[scroll + i].bytes);
                 label(width - 118, y, size, muted);
             }
         }
     }
-    XRectangle footer = {24, (short)(height - 30), (unsigned short)(width - 48), 25};
-    XSetClipRectangles(d, gc, 0, 0, &footer, 1, Unsorted);
     label(25, height - 12, status, muted);
-    XSetClipMask(d, gc, None);
     XFlush(d);
 }
 
@@ -237,20 +250,20 @@ static void mouse_press(XButtonEvent *event) {
     }
     if (event->button != Button1) return;
     int x = event->x, y = event->y;
-    if (y >= 56 && y < 90) {
-        int right = width - 136;
+    if (y >= TAB_TOP && y < TAB_TOP + FIELD_HEIGHT) {
+        int right = width - 125;
         if (x >= right && x < width - 24) start_job();
-        else if (mode != CREATE && x >= right - 104 && x < right - 10) preview(source);
-        else if (x >= 24 && x < 353 && (x < 183 || x >= 194)) {
-            mode = x < 183 ? PREVIEW : CREATE;
+        else if (mode != CREATE && x >= right - 94 && x < right - 10) preview(source);
+        else if (x >= 24 && x < 320 && (x < 167 || x >= 177)) {
+            mode = x < 167 ? PREVIEW : CREATE;
             field = 0;
             source[0] = destination[0] = archive_path[0] = 0;
             row_count = scroll = 0;
             say(mode == CREATE ? "Enter a local file and a new ZIP path." : "Open a local archive to preview its contents.");
         }
     } else if (x >= 24 && x < width - 24) {
-        if (y >= 120 && y < 154) field = 0;
-        else if (y >= 184 && y < 218) field = 1;
+        if (y >= SOURCE_TOP && y < SOURCE_TOP + FIELD_HEIGHT) field = 0;
+        else if (y >= DESTINATION_TOP && y < DESTINATION_TOP + FIELD_HEIGHT) field = 1;
     }
 }
 
@@ -273,6 +286,11 @@ static int cli(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     setlocale(LC_ALL, "");
+    /* A minimal installed session may have no LANG. libarchive uses LC_CTYPE
+     * for pathname conversion; keep the UTF-8 locale process-local. */
+    const char *ctype = setlocale(LC_CTYPE, NULL);
+    if (!ctype || !strcmp(ctype, "C") || !strcmp(ctype, "POSIX"))
+        (void)setlocale(LC_CTYPE, "C.UTF-8");
     if (argc > 2 || (argc == 2 && argv[1][0] == '-')) return cli(argc, argv);
     d = XOpenDisplay(NULL);
     if (!d) {
@@ -292,18 +310,13 @@ int main(int argc, char **argv) {
     muted = from_hex(MAY_DARK_MUTED);
     win = XCreateSimpleWindow(d, RootWindow(d, screen), 40, 40, (unsigned)width, (unsigned)height, 0, 0, bg);
     gc = XCreateGC(d, win, 0, NULL);
+    typography = text_open(d, win);
     XStoreName(d, win, "MayOS Archive Manager");
     XClassHint app = {.res_name = "mayos-archive", .res_class = "MayOSArchive"};
     XSetClassHint(d, win, &app);
     chrome_init(LINUX_ICON_ARCHIVE);
     XSizeHints sizing = {.flags = PMinSize, .min_width = 690, .min_height = 360};
-    XSetWMNormalHints(d, win, &sizing);
-    Atom close_window = XInternAtom(d, "WM_DELETE_WINDOW", False);
-    XSetWMProtocols(d, win, &close_window, 1);
-    char **missing = NULL, *fallback = NULL;
-    int count;
-    fonts = XCreateFontSet(d, "-*-*-medium-r-normal--14-*-*-*-*-*-*-*", &missing, &count, &fallback);
-    if (missing) XFreeStringList(missing);
+    chrome_place(&sizing);
     XSetLocaleModifiers("");
     XIM method = XOpenIM(d, NULL, NULL, NULL);
     if (method) input = XCreateIC(method, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
@@ -313,7 +326,7 @@ int main(int argc, char **argv) {
         strcpy(source, argv[1]);
         preview(source);
     }
-    XSelectInput(d, win, ExposureMask | StructureNotifyMask | KeyPressMask | ButtonPressMask |
+    XSelectInput(d, win, ExposureMask | StructureNotifyMask | KeyPressMask | ButtonPressMask | ButtonReleaseMask |
                          FocusChangeMask | PointerMotionMask | LeaveWindowMask | PropertyChangeMask);
     XMapWindow(d, win);
     XFlush(d);
@@ -336,7 +349,16 @@ int main(int argc, char **argv) {
         XEvent event;
         XNextEvent(d, &event);
         if (XFilterEvent(&event, win)) continue;
-        if (event.type == ClientMessage && (Atom)event.xclient.data.l[0] == close_window) running = 0;
+        if (event.type == ClientMessage) {
+            switch (chrome_command(&event.xclient)) {
+            case MAY_CMD_SOURCE: field = 0; break;
+            case MAY_CMD_DESTINATION: field = 1; break;
+            case MAY_CMD_PREVIOUS: move_scroll(-visible_rows()); break;
+            case MAY_CMD_NEXT: move_scroll(visible_rows()); break;
+            case MAY_CMD_CLOSE: running = 0; break;
+            default: continue;
+            }
+        }
         else if (event.type == ConfigureNotify) {
             width = event.xconfigure.width;
             height = event.xconfigure.height;
@@ -345,13 +367,16 @@ int main(int argc, char **argv) {
         } else if (event.type == PropertyNotify && event.xproperty.atom == chrome_state) chrome_update_state();
         else if (event.type == KeyPress) key_press(&event.xkey);
         else if (event.type == ButtonPress) mouse_press(&event.xbutton);
+        else if (event.type == ButtonRelease) chrome_release(&event.xbutton);
         else if (event.type == MotionNotify) {
+            if (chrome_drag(&event.xmotion)) continue;
             int hover = chrome_hit(event.xmotion.x, event.xmotion.y);
             if (hover == chrome_hover) continue;
             chrome_hover = hover;
         } else if (event.type == LeaveNotify) chrome_hover = -1;
         else if (event.type == FocusIn || event.type == FocusOut) {
             chrome_focused = event.type == FocusIn;
+            if (!chrome_focused) chrome_cancel();
             if (input) {
                 if (chrome_focused) XSetICFocus(input);
                 else XUnsetICFocus(input);
@@ -362,7 +387,7 @@ int main(int argc, char **argv) {
     }
     if (input) XDestroyIC(input);
     if (method) XCloseIM(method);
-    if (fonts) XFreeFontSet(d, fonts);
+    text_close(d, &typography);
     XFreeGC(d, gc);
     XCloseDisplay(d);
     return 0;

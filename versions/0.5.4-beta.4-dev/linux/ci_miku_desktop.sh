@@ -22,9 +22,8 @@ click() {
 }
 # The installed desktop pins Editor, Task Manager and Calculator.
 click 545 665
-click 300 399
-click 700 229
-click 552 346
+click 300 368  # Appearance
+click 958 415  # Miku wallpaper tile
 for i in {1..20}; do
   if grep -Fq 'MayOS: Miku local wallpaper ready' build/ci-desktop/desktop.log; then break; fi
   kill -0 "$pid"
@@ -36,7 +35,7 @@ sleep 1
 ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci-desktop/miku-settings.png
 "$XDO" windowsize "$win" 1280 720
 sleep 0.5
-click 1020 149
+click 1020 146
 "$XDO" windowsize "$win" 1920 1080
 sleep 1
 ffmpeg -hide_banner -loglevel error -y -f x11grab -video_size 1920x1080 -i "$DISPLAY" -frames:v 1 build/ci-desktop/miku-desktop.png

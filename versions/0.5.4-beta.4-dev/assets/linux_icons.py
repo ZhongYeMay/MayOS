@@ -20,6 +20,7 @@ GENERATED = {
     "PDF": "pdf.png",
     "CLOCK": "clock.png",
     "PAINT": "paint.png",
+    "PLAYER": "player.png",
 }
 SIZE = 48
 

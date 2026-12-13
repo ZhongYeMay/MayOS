@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Media Player
+Name[zh_CN]=媒体播放器
+Comment=Play local audio and video
+Exec=/usr/lib/mayos/apps/mayos_player.py %f
+TryExec=/usr/lib/mayos/apps/mayos_player.py
+Icon=org.mayos.Player
+Terminal=false
+Categories=AudioVideo;Player;
+MimeType=audio/mpeg;audio/flac;video/mp4;
+StartupWMClass=MayOSMediaPlayer

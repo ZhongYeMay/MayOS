@@ -104,7 +104,7 @@ try:
         print('PASS full screen pixels; overlay excluded')
         start(root / 'clipboard-only.png')
         drag(100, 200, 320, 360)
-        button_x = (expected.width - 640) // 2 + 9 + 2 * ((640 - 18) // 5) + 15
+        button_x = (expected.width - 576) // 2 + 9 + 2 * ((576 - 18) // 5) + 15
         move(button_x, 45)
         t.XTestFakeButtonEvent(d, 1, 1, 0)
         t.XTestFakeButtonEvent(d, 1, 0, 0)

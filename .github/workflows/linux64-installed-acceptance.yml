@@ -39,7 +39,7 @@ jobs:
           docker run --rm --volume "$PWD:/src" --workdir /src debian:trixie bash -euc '
             apt-get update -qq
             apt-get install -y --no-install-recommends build-essential rustc pkg-config python3-pil \
-              fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libxft-dev libcurl4-openssl-dev \
+              fonts-noto-cjk fonts-dejavu-core libx11-dev libxrandr-dev libxext-dev libxft-dev libcurl4-openssl-dev \
               libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev
             make -j2 linux-installed-desktop linux-installed-apps
             chown -R "$1:$2" build

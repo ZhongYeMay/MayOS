@@ -22,10 +22,15 @@ typedef unsigned long uptr;
 #define MAYOS_KEY_SELECT_ALL 0x111
 #define MAYOS_KEY_REDO 0x112
 #define MAYOS_KEY_SCREENSHOT 0x113
+#define MAYOS_KEY_FULLSCREEN 0x114
 int platform_display_cycle(int direction);
 int platform_display_finish(int keep);
 int platform_display_has_modes(void);
 int platform_audio_volume(void);
+#ifdef MAYOS_INSTALLED_X11
+int platform_audio_rescan(void);
+int platform_scale_fits(unsigned width, unsigned height, int mode);
+#endif
 int platform_audio_set_volume(int level);
 int platform_web_start(const char *url);
 void platform_web_cancel(void);
@@ -47,6 +52,7 @@ static inline int may_control_key(int key, int shift) {
 #define LEGACY_FILE_CAP 4096
 #define FS_MAX 96
 #define FILE_CAP 32768
+enum MayWindowState { MAY_WINDOW_CLOSED, MAY_WINDOW_RUNNING, MAY_WINDOW_FOCUSED, MAY_WINDOW_MINIMIZED };
 #ifdef MAYOS_LINUX
 #include <string.h>
 /* Keep freestanding helper names separate from libc's size_t ABI. */
@@ -56,6 +62,10 @@ static inline int may_control_key(int key, int shift) {
 #define strcmp mayos_strcmp
 #define reboot mayos_reboot
 const char *platform_kernel(void);
+typedef struct {
+    char device[32], ipv4[16], ipv6[46], gateway[16], dns[64];
+} MayNetworkSnapshot;
+int platform_network_snapshot(MayNetworkSnapshot *info);
 int platform_network_status(char *destination, int capacity);
 int platform_media_start(const char *url, const char *digest, u32 bytes);
 int platform_media_poll(int *percent);
@@ -68,6 +78,29 @@ int platform_browser_open(void);
 int platform_browser_state(void);
 void platform_browser_window_action(int close);
 #ifdef MAYOS_INSTALLED_X11
+#include "files_place.h"
+#include "app_menu.h"
+enum NativeApp {
+    NATIVE_NONE, NATIVE_FILES, NATIVE_PHOTOS, NATIVE_ARCHIVE,
+    NATIVE_PDF, NATIVE_CLOCK, NATIVE_PAINT, NATIVE_PLAYER, NATIVE_FIREFOX, NATIVE_OTHER
+};
+typedef struct {
+    enum NativeApp app;
+    char name[25];
+    unsigned actions;
+    int maximized, dialog, fullscreen;
+} NativeMenu;
+const NativeMenu *platform_menu(void);
+int platform_menu_overlay(int bar_end, int x, int y, int width, int height);
+void platform_menu_invoke(int action, enum FilesPlace place);
+void platform_menu_end(int activate_desktop);
+void gui_cancel_menu(int dismiss_status);
+void gui_cancel_title_press(void);
+void gui_desktop_lost_focus(void);
+void gui_exit_fullscreen(void);
+void platform_fullscreen(int entering, int cx, int cy, int animate);
+void platform_fullscreen_motion(int enabled);
+int platform_files_location(enum FilesPlace place);
 int platform_files_ready(void);
 int platform_files_open(void);
 int platform_files_state(void);
@@ -82,9 +115,13 @@ int platform_archive_state(void);
 void platform_archive_window_action(int close);
 int platform_screenshot_ready(void);
 int platform_screenshot_open(void);
-enum PlatformSystemApp { SYSTEM_APP_PDF, SYSTEM_APP_CLOCK, SYSTEM_APP_PAINT, SYSTEM_APP_COUNT };
+enum PlatformSystemApp { SYSTEM_APP_PDF, SYSTEM_APP_CLOCK, SYSTEM_APP_PAINT, SYSTEM_APP_PLAYER, SYSTEM_APP_COUNT };
 int platform_system_app_open(enum PlatformSystemApp app);
 int platform_system_app_ready(enum PlatformSystemApp app);
+int platform_system_app_state(enum PlatformSystemApp app);
+void platform_system_app_window_action(enum PlatformSystemApp app, int close);
+int platform_desktop_focused(void);
+void platform_desktop_layer(int foreground);
 int platform_miku_wallpaper_load(u32 *pixels);
 #endif
 void platform_idle(void);

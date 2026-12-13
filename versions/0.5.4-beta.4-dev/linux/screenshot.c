@@ -76,7 +76,7 @@ static void label(int x, int y, int width, const char *text, unsigned hex, XftFo
                color(hex >> 16, (hex >> 8) & 255, hex & 255));
 }
 
-static int bar_width(void) { return sw > 656 ? 640 : sw - 16; }
+static int bar_width(void) { return sw > 592 ? 576 : sw - 16; }
 static int bar_left(void) { return (sw - bar_width()) / 2; }
 static int button_width(void) { return (bar_width() - 18) / ACTION_COUNT; }
 
@@ -96,8 +96,8 @@ static void draw(void) {
     }
     if (!dragging) {
         int left = bar_left(), span = bar_width(), step = button_width();
-        round_box(left, 8, span, 81, 13, MAY_DARK_LINE);
-        round_box(left + 1, 9, span - 2, 79, 12, MAY_DARK_PANEL);
+        round_box(left, 8, span, 74, 12, MAY_DARK_LINE);
+        round_box(left + 1, 9, span - 2, 72, 11, MAY_DARK_PANEL);
         for (int y = 0; y < 18; y++)
             for (int x = 0; x < 18; x++)
                 if (linux_icons[LINUX_ICON_SCREENSHOT][y * LINUX_ICON_SIZE / 18 * LINUX_ICON_SIZE +
@@ -114,10 +114,10 @@ static void draw(void) {
             if (sw < 420 && i == FULL) caption = "Full";
             if (sw < 420 && i == COPY) caption = "Copy";
             if (sw < 420 && i == SAVE) caption = "Save";
-            round_box(x, 35, step - 4, 24, 7, fill_color);
-            label(x + 7, 51, step - 12, caption, ink, typography.small);
+            round_box(x, 35, step - 4, 22, 7, fill_color);
+            label(x + 7, 50, step - 12, caption, ink, typography.small);
         }
-        label(left + 10, 77, span - 20, status, MAY_DARK_MUTED, typography.small);
+        label(left + 10, 72, span - 20, status, MAY_DARK_MUTED, typography.small);
     }
     XFlush(d);
 }
@@ -209,7 +209,7 @@ static int choose_default_output(void) {
 }
 static int button_at(int x, int y) {
     int offset = x - bar_left() - 9, step = button_width();
-    if (y < 35 || y >= 59 || offset < 0 || offset / step >= ACTION_COUNT || offset % step >= step - 4)
+    if (y < 35 || y >= 57 || offset < 0 || offset / step >= ACTION_COUNT || offset % step >= step - 4)
         return -1;
     return offset / step;
 }
@@ -217,7 +217,7 @@ static int button_at(int x, int y) {
 static void capture_event(XEvent *event, int *done) {
     if (event->type == ButtonPress && event->xbutton.button == Button1) {
         int x = event->xbutton.x, y = event->xbutton.y;
-        if (y >= 8 && y < 89 && x >= bar_left() && x < bar_left() + bar_width()) {
+        if (y >= 8 && y < 82 && x >= bar_left() && x < bar_left() + bar_width()) {
             int button = button_at(x, y);
             if (button >= 0)
                 *done = perform((enum CaptureAction)button);

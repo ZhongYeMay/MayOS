@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix="mayos-chrome-") as tmp:
         im = ImageGrab.grab()
         assert im.size == (1920,1080)
         im.save(evidence / "photos-unified.png")
-        click(x + 24 + 4 * 65 + 30, y + 70)
+        click(x + 22 + 4 * 59 + 27, y + 68)
         until(lambda: "125% | 0 deg" in title(w))
         key("r")
         until(lambda: "125% | 90 deg" in title(w))

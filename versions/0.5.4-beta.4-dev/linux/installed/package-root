@@ -18,11 +18,10 @@ if [[ $# == 5 ]]; then
 fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
-# Install optional native applications built alongside the desktop.
+# Files is the only file browser on the installed desktop; never package a silent fallback.
 app_dir=$(dirname "$desktop")
-if [[ -x "$app_dir/mayos-files" ]]; then
-    install -D -m 0755 "$app_dir/mayos-files" "$root/usr/bin/mayos-files"
-fi
+install -D -m 0755 "$app_dir/mayos-files" "$root/usr/bin/mayos-files"
+install -D -m 0644 "$source_dir/org.mayos.Files.desktop" "$root/usr/share/applications/org.mayos.Files.desktop"
 if [[ -x "$app_dir/mayos-photos" ]]; then
     install -D -m 0755 "$app_dir/mayos-photos" "$root/usr/bin/mayos-photos"
     install -D -m 0644 "$source_dir/org.mayos.Photos.desktop" \
@@ -37,11 +36,13 @@ if [[ -x "$app_dir/mayos-archive" ]]; then
     install -D -m 0644 "$source_dir/../../assets/generated-app-icons/archive.png" \
         "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.Archive.png"
 fi
-for app in mayos_pdf mayos_clock mayos_paint; do
+for app in mayos_pdf mayos_clock mayos_paint mayos_player; do
     install -D -m 0755 "$source_dir/../apps/$app.py" "$root/usr/lib/mayos/apps/$app.py"
 done
+install -D -m 0644 "$source_dir/../../assets/linux-icons.png" "$root/usr/lib/mayos/apps/linux-icons.png"
 install -D -m 0644 "$source_dir/../apps/mayos_ui.py" "$root/usr/lib/mayos/apps/mayos_ui.py"
-for app in PDF Clock Paint; do
+install -D -m 0644 "$source_dir/../apps/mayos_media.py" "$root/usr/lib/mayos/apps/mayos_media.py"
+for app in PDF Clock Paint Player; do
     install -D -m 0644 "$source_dir/org.mayos.$app.desktop" "$root/usr/share/applications/org.mayos.$app.desktop"
     install -D -m 0644 "$source_dir/../../assets/generated-app-icons/${app,,}.png" \
         "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.$app.png"
@@ -53,6 +54,7 @@ fi
 install -D -m 0755 "$source_dir/disk.py" "$root/usr/sbin/mayos-linux-update"
 install -D -m 0755 "$source_dir/memory-generator" \
     "$root/usr/lib/systemd/system-generators/mayos-memory-generator"
+install -D -m 0755 "$source_dir/install-player" "$root/usr/sbin/mayos-install-player"
 install -D -m 0755 "$source_dir/install-firefox" "$root/usr/sbin/mayos-install-firefox"
 install -D -m 0644 "$source_dir/low-memory-xorg.conf" "$root/usr/lib/mayos/low-memory-xorg.conf"
 for file in start-desktop desktop-session mount-home; do

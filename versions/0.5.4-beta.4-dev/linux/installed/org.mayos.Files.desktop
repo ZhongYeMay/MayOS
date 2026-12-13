@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Files
+Name[zh_CN]=文件
+Comment=Browse local folders
+Exec=mayos-files %f
+TryExec=mayos-files
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+StartupWMClass=MayOSFiles

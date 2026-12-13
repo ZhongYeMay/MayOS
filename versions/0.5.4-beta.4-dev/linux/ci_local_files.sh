@@ -109,7 +109,7 @@ xdotool windowactivate --sync "$files"
 sleep .2
 
 # Go to a real directory from the sidebar, search it, and open the result.
-xdotool mousemove --window "$files" 80 221 click 1 key ctrl+f
+xdotool mousemove --window "$files" 80 205 click 1 key ctrl+f
 xdotool type --clearmodifiers 'Local photo'
 xdotool key Return Down Return
 photo=$(visible_window --class '^MayOSPhotos$')
@@ -124,7 +124,7 @@ from PIL import ImageGrab
 import sys
 ImageGrab.grab().save(sys.argv[1])
 PY
-xdotool mousemove --window "$files" 290 289 click --repeat 2 1
+xdotool mousemove --window "$files" 290 264 click --repeat 2 1
 archive=$(visible_window --class '^MayOSArchive$')
 xdotool windowactivate --sync "$archive" key Escape
 xdotool windowactivate --sync "$files"

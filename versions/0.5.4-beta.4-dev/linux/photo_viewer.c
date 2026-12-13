@@ -15,7 +15,9 @@
 #include "x11_text.h"
 
 #define PATH_CAP 4096
-#define TOOLBAR 94
+#define TOOLBAR (chrome_toolbar() + 34)
+#define TOOL_STEP 59
+#define TOOL_X 22
 #define FOOTER 30
 static Display *d;
 static Window win;
@@ -23,7 +25,7 @@ static GC gc;
 static MayText typography;
 static XIM im;
 static XIC ic;
-static Atom wm_delete, clipboard, utf8, paste_property;
+static Atom clipboard, utf8, paste_property;
 static XImage *preview;
 static int preview_dirty = 1;
 static int pan_x, pan_y, panning, mouse_x, mouse_y;
@@ -163,19 +165,27 @@ static void clipped_label(int x, int y, const char *text, unsigned long ink) {
 }
 
 static void draw(void) {
+    unsigned actions = MAY_BIT(MAY_CMD_OPEN);
+    if (photo.rgba) {
+        actions |= MAY_BIT(MAY_CMD_PREVIOUS) | MAY_BIT(MAY_CMD_NEXT) |
+                   MAY_BIT(MAY_CMD_FIT) | MAY_BIT(MAY_CMD_ROTATE);
+        if (zoom < 400) actions |= MAY_BIT(MAY_CMD_ZOOM_IN);
+        if (zoom > 25) actions |= MAY_BIT(MAY_CMD_ZOOM_OUT);
+    }
+    chrome_menu(editing ? 0 : actions);
     chrome_draw(LINUX_ICON_PHOTOS, "Photos");
     rounded(12, TOOLBAR, width - 24, height - TOOLBAR - FOOTER, 12, bg);
     for (int i = 0; i < ACTION_COUNT; i++) {
         unsigned fill = i == OPEN ? MAY_DARK_ACTION : MAY_DARK_SURFACE;
         unsigned ink = i == OPEN ? MAY_DARK_ON_ACTION : photo.rgba ? MAY_DARK_INK : MAY_DARK_MUTED;
-        rounded(24 + i * 65, 56, 60, 30, 8, from_hex(fill));
-        text_paint(&typography, typography.small, 31 + i * 65, 76, 54, captions[i], from_hex(ink));
+        rounded(TOOL_X + i * TOOL_STEP, chrome_toolbar(), TOOL_STEP - 4, 27, 8, from_hex(fill));
+        text_paint(&typography, typography.small, TOOL_X + 4 + i * TOOL_STEP, chrome_toolbar() + 18, TOOL_STEP - 8, captions[i], from_hex(ink));
     }
     if (width > 620) {
         char detail[64];
         snprintf(detail, sizeof(detail), "%d%%  |  %d deg", zoom, rotation * 90);
-        rounded(width - 151, 56, 127, 30, 8, button);
-        text_paint(&typography, typography.small, width - 139, 76, 111, detail, muted);
+        rounded(width - 137, chrome_toolbar(), 115, 27, 8, button);
+        text_paint(&typography, typography.small, width - 126, chrome_toolbar() + 18, 100, detail, muted);
     }
     if (preview_dirty) render_preview();
     if (preview) {
@@ -186,7 +196,7 @@ static void draw(void) {
         chrome_mask(30, TOOLBAR + 26, 46, LINUX_ICON_PHOTOS, MAY_DARK_BACKGROUND, MAY_DARK_MUTED);
         text_paint(&typography, typography.strong, 92, TOOLBAR + 47, width - 120, "Open a photo", fg);
         label(92, TOOLBAR + 72, "JPG, PNG or WebP  ·  Ctrl+O", muted);
-    } else label(26, 125, "Unable to draw the image.", muted);
+    } else label(26, TOOLBAR + 36, "Unable to draw the image.", muted);
     fill(24, height - 28, width - 48, 1, from_hex(MAY_DARK_LINE));
     if (photo.rgba && !editing) {
         const char *name = strrchr(path, '/');
@@ -284,9 +294,9 @@ static void key_press(XKeyEvent *event) {
 static void mouse_press(XButtonEvent *event) {
     if (chrome_click(event)) return;
     int x = event->x, y = event->y;
-    if (event->button == Button1 && y >= 56 && y < 86 &&
-        x >= 24 && x < 24 + ACTION_COUNT * 65 && (x - 24) % 65 < 60)
-        action((enum PhotoAction)((x - 24) / 65));
+    if (event->button == Button1 && y >= chrome_toolbar() && y < chrome_toolbar() + 27 &&
+        x >= TOOL_X && x < TOOL_X + ACTION_COUNT * TOOL_STEP && (x - TOOL_X) % TOOL_STEP < TOOL_STEP - 4)
+        action((enum PhotoAction)((x - TOOL_X) / TOOL_STEP));
     else if (editing) return;
     else if (event->button == Button4) action(ZOOM_IN);
     else if (event->button == Button5) action(ZOOM_OUT);
@@ -314,6 +324,7 @@ static int handle_event(XEvent *event) {
         chrome_update_state();
         break;
     case MotionNotify:
+        if (chrome_drag(&event->xmotion)) return 0;
         if (panning) {
             pan_x -= event->xmotion.x - mouse_x;
             pan_y -= event->xmotion.y - mouse_y;
@@ -334,13 +345,27 @@ static int handle_event(XEvent *event) {
         chrome_focused = event->type == FocusIn;
         if (ic && chrome_focused) XSetICFocus(ic);
         if (ic && !chrome_focused) XUnsetICFocus(ic);
-        if (!chrome_focused) panning = 0;
+        if (!chrome_focused) {
+            panning = 0;
+            chrome_cancel();
+        }
         break;
     case ClientMessage:
-        if ((Atom)event->xclient.data.l[0] == wm_delete) running = 0;
+        switch (chrome_command(&event->xclient)) {
+        case MAY_CMD_OPEN: action(OPEN); break;
+        case MAY_CMD_PREVIOUS: action(PREVIOUS); break;
+        case MAY_CMD_NEXT: action(NEXT); break;
+        case MAY_CMD_ZOOM_IN: action(ZOOM_IN); break;
+        case MAY_CMD_ZOOM_OUT: action(ZOOM_OUT); break;
+        case MAY_CMD_FIT: action(FIT); break;
+        case MAY_CMD_ROTATE: action(ROTATE); break;
+        case MAY_CMD_CLOSE: running = 0; break;
+        default: return 0;
+        }
         break;
     case ButtonPress: mouse_press(&event->xbutton); break;
     case ButtonRelease:
+        chrome_release(&event->xbutton);
         if (event->xbutton.button == Button1) panning = 0;
         return 0;
     case KeyPress: key_press(&event->xkey); break;
@@ -383,13 +408,11 @@ int main(int argc, char **argv) {
     im = XOpenIM(d, NULL, NULL, NULL);
     if (im) ic = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
                           XNClientWindow, win, XNFocusWindow, win, NULL);
-    wm_delete = XInternAtom(d, "WM_DELETE_WINDOW", False);
     clipboard = XInternAtom(d, "CLIPBOARD", False);
     utf8 = XInternAtom(d, "UTF8_STRING", False);
     paste_property = XInternAtom(d, "_MAYOS_PHOTO_PATH", False);
-    XSetWMProtocols(d, win, &wm_delete, 1);
     XSizeHints hints = {.flags = PMinSize, .min_width = 500, .min_height = 240};
-    XSetWMNormalHints(d, win, &hints);
+    chrome_place(&hints);
     XSelectInput(d, win, ExposureMask | StructureNotifyMask | KeyPressMask | ButtonPressMask |
                         ButtonReleaseMask | FocusChangeMask | PointerMotionMask | LeaveWindowMask |
                         PropertyChangeMask);

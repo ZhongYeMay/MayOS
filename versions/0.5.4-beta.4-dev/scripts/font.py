@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 chars=set(range(32,127))
 sources = sorted((root/'kernel').glob('*.c')) + [
     root/'kernel/locale.h', root/'kernel/locale_strings.h', root/'kernel/ime.h',
-    root/'linux/installer-ui.c']
+    root/'linux/installer-ui.c', root/'linux/installed/settings.h']
 for source in sources:
     chars.update(map(ord,source.read_text()))
 # Native story literals are generated before font.h when SUMMER_SITE is set.

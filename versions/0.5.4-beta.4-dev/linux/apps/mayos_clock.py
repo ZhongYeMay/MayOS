@@ -5,7 +5,7 @@ import math
 import time
 from tkinter import StringVar, ttk
 
-from mayos_ui import ACCENT, setup
+from mayos_ui import ACCENT, AppMenu, compact, setup
 
 
 class Clock:
@@ -17,13 +17,13 @@ class Clock:
         self.watch_elapsed = 0.0
         self.alarm_at = None
 
-        body = ttk.Frame(root, padding=24)
+        body = ttk.Frame(root, padding=compact(24))
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text="Clock", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(body, text="Local time", style="Title.TLabel").pack(anchor="w")
         self.wall = ttk.Label(body, style="Time.TLabel")
         self.wall.pack(anchor="w", pady=(10, 0))
         self.date = ttk.Label(body, style="Muted.TLabel")
-        self.date.pack(anchor="w", pady=(0, 18))
+        self.date.pack(anchor="w", pady=(0, compact(18)))
         tabs = ttk.Notebook(body)
         tabs.pack(fill="both", expand=True)
         timer = self.tab(tabs, "Timer")
@@ -33,7 +33,7 @@ class Clock:
         self.timer_button = self.actions(timer, "Start", self.toggle_timer, self.reset_timer)
         watch = self.tab(tabs, "Stopwatch")
         self.watch_display = ttk.Label(watch, style="Time.TLabel")
-        self.watch_display.pack(anchor="w", pady=(0, 15))
+        self.watch_display.pack(anchor="w", pady=(0, compact(15)))
         self.watch_button = self.actions(watch, "Start", self.toggle_watch, self.reset_watch)
         alarm = self.tab(tabs, "Alarm")
         self.alarm_input = self.field(alarm, "Local time (24-hour)", "07:00")
@@ -41,12 +41,19 @@ class Clock:
         self.alarm_display = ttk.Label(alarm, text="No alarm set", style="Muted.TLabel")
         self.alarm_display.pack(anchor="w", pady=(12, 0))
         self.status = StringVar(value="Alarms ring while Clock is open.")
-        ttk.Label(body, textvariable=self.status, foreground=ACCENT).pack(anchor="w", pady=(13, 0))
+        self.menu = AppMenu(root, TIMER=lambda: tabs.select(timer),
+                            STOPWATCH=lambda: tabs.select(watch), ALARM=lambda: tabs.select(alarm))
+        ttk.Label(body, textvariable=self.status, foreground=ACCENT).pack(anchor="w", pady=(compact(13), 0))
         self.tick()
+        root.bind("<Destroy>", self.stop_ticking, add="+")
+
+    def stop_ticking(self, event):
+        if event.widget is self.root:
+            self.root.after_cancel(self.scheduled_tick)
 
     @staticmethod
     def tab(tabs, name):
-        frame = ttk.Frame(tabs, padding=(12, 10))
+        frame = ttk.Frame(tabs, padding=(compact(12), compact(10)))
         tabs.add(frame, text=name)
         return frame
 
@@ -150,7 +157,7 @@ class Clock:
         if self.alarm_at is not None and time.time() >= self.alarm_at:
             self.clear_alarm()
             self.ring("Alarm ringing")
-        self.root.after(100, self.tick)
+        self.scheduled_tick = self.root.after(100, self.tick)
 
 
 if __name__ == "__main__":

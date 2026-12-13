@@ -206,7 +206,7 @@ build:
 build/config-flags.txt: FORCE | build
 	@printf '%s\n' '$(CFLAGS)' 'RUST=$(MAYOS_RUST)' 'SIGNATURE=$(MAYOS_RELEASE_SIGNATURE)' 'KEY=$(MAYOS_RELEASE_PUBKEY_HEX)' 'TESTKEY=$(MAYOS_ALLOW_TEST_RELEASE_KEY)' 'ABDIAG=$(MAYOS_AB_DISK_DIAGNOSTIC)' 'STAGEDIAG=$(MAYOS_STAGE_DISK_DIAGNOSTIC)' 'SIGNSTREAMDIAG=$(MAYOS_SIGNED_STREAM_DIAGNOSTIC)' 'SIGNEDATADIAG=$(MAYOS_SIGNED_ATA_STREAM_DIAGNOSTIC)' 'X509DIAG=$(MAYOS_TLS_X509_DIAGNOSTIC)' > $@.tmp
 	@if ! cmp -s $@.tmp $@; then mv $@.tmp $@; else rm -f $@.tmp; fi
-build/font.h: scripts/font.py $(wildcard kernel/*.c) kernel/ime.h kernel/locale.h kernel/locale_strings.h linux/installer-ui.c | build
+build/font.h: scripts/font.py $(wildcard kernel/*.c) kernel/ime.h kernel/locale.h kernel/locale_strings.h linux/installer-ui.c linux/installed/settings.h | build
 	$(PYTHON) scripts/font.py
 build/ime_data.h: scripts/ime_assets.py assets/ime/mandarin.tsv assets/ime/phrases.tsv | build
 	$(PYTHON) scripts/ime_assets.py
@@ -430,15 +430,25 @@ build/memory_map_test: tests/memory_map_test.c kernel/memory_map.h kernel/core.h
 .PHONY: linux-installed-desktop
 X11_CFLAGS ?= $(shell pkg-config --cflags x11)
 X11_LIBS ?= $(shell pkg-config --libs x11)
+# Standalone apps already use XShape. Keep desktop-only X11 builds optional.
+ifneq ($(shell pkg-config --exists xext && echo yes),)
+MENU_SHAPE_CFLAGS ?= -DMAYOS_MENU_SHAPE $(shell pkg-config --cflags xext)
+MENU_SHAPE_LIBS ?= $(shell pkg-config --libs xext)
+endif
+# Installed mode changes are optional when building an X11-only rescue shell.
+ifneq ($(shell pkg-config --exists xrandr && echo yes),)
+RANDR_CFLAGS ?= -DMAYOS_XRANDR $(shell pkg-config --cflags xrandr)
+RANDR_LIBS ?= $(shell pkg-config --libs xrandr)
+endif
 linux-installed-desktop: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/linux_icons.h build/linux/mayos-bing-wallpaper
 	mkdir -p build/linux
 	rustc --edition=2021 --crate-name mayos_task_manager --crate-type=staticlib \
-		--target x86_64-unknown-linux-gnu -C panic=abort -C opt-level=s \
+		--target x86_64-unknown-linux-gnu --cfg mayos_compact -C panic=abort -C opt-level=s \
 		rust/task_manager/lib.rs -o build/linux/task-installed.a
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fno-pie -no-pie -Ikernel -Ibuild \
-		$(X11_CFLAGS) -DMAYOS_LINUX -DMAYOS_LINUX_TASK_MANAGER -DMAYOS_INSTALLED_X11 \
+		$(X11_CFLAGS) $(MENU_SHAPE_CFLAGS) $(RANDR_CFLAGS) -DMAYOS_LINUX -DMAYOS_LINUX_TASK_MANAGER -DMAYOS_INSTALLED_X11 \
 		linux/desktop.c linux/calculator.c kernel/fs.c linux/profile_persist.c kernel/cursor.c kernel/gui.c \
-		build/linux/task-installed.a $(X11_LIBS) -o build/linux/mayos-desktop-installed
+		build/linux/task-installed.a $(X11_LIBS) $(MENU_SHAPE_LIBS) $(RANDR_LIBS) -o build/linux/mayos-desktop-installed
 
 build/linux/mayos-bing-wallpaper: linux/bing-wallpaper.c kernel/wallpaper.h
 	mkdir -p $(@D)
@@ -447,7 +457,7 @@ build/linux/mayos-bing-wallpaper: linux/bing-wallpaper.c kernel/wallpaper.h
 
 # Static framebuffer desktop for the low-memory Linux64 Live image.
 build/linux/mayos-desktop-low-memory: build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/linux_icons.h \
-		linux/desktop.c linux/profile_persist.c kernel/fs.c kernel/gui.c kernel/cursor.c rust/task_manager/lib.rs
+		linux/desktop.c linux/desktop_clock.h linux/profile_persist.c kernel/fs.c kernel/gui.c kernel/cursor.c rust/task_manager/lib.rs
 	mkdir -p $(@D)
 	rustc --edition=2021 --crate-name mayos_task_manager --crate-type=staticlib \
 		--target x86_64-unknown-linux-gnu -C panic=abort -C opt-level=s \
@@ -459,7 +469,7 @@ build/linux/mayos-desktop-low-memory: build/font.h build/ime_data.h build/cat_im
 # Optional standalone installed-X11 photos application; does not affect Live/MayKernel builds.
 .PHONY: linux-photo-viewer
 linux-photo-viewer: build/linux/mayos-photos
-build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h linux/app_chrome.h linux/x11_text.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_image.h linux/app_chrome.h linux/chrome_metrics.h linux/menu_protocols.h kernel/app_menu.h linux/x11_text.h kernel/utf8.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild linux/photo_viewer.c linux/photo_image.c \
 		$(shell pkg-config --cflags --libs x11 xext xft libpng libjpeg libwebp) -o $@
@@ -467,7 +477,7 @@ build/linux/mayos-photos: linux/photo_viewer.c linux/photo_image.c linux/photo_i
 # Optional X11 screenshot utility.
 .PHONY: linux-screenshot
 linux-screenshot: build/linux/mayos-screenshot
-build/linux/mayos-screenshot: linux/screenshot.c linux/screenshot_png.c linux/screenshot_png.h linux/x11_text.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-screenshot: linux/screenshot.c linux/screenshot_png.c linux/screenshot_png.h linux/x11_text.h kernel/utf8.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild linux/screenshot.c linux/screenshot_png.c \
 		$(shell pkg-config --cflags --libs x11 xft libpng) -o $@
@@ -477,17 +487,17 @@ build/linux/mayos-screenshot: linux/screenshot.c linux/screenshot_png.c linux/sc
 linux-installed-apps: linux-photo-viewer linux-screenshot linux-archive linux-files
 
 .PHONY: linux-archive
-ARCHIVE_CFLAGS ?= $(shell pkg-config --cflags libarchive xext)
-ARCHIVE_LIBS ?= $(shell pkg-config --libs libarchive xext)
+ARCHIVE_CFLAGS ?= $(shell pkg-config --cflags libarchive xext xft)
+ARCHIVE_LIBS ?= $(shell pkg-config --libs libarchive xext xft)
 linux-archive: build/linux/mayos-archive
-build/linux/mayos-archive: linux/archive_manager.c linux/archive_tool.c linux/archive_tool.h linux/app_chrome.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-archive: linux/archive_manager.c linux/archive_tool.c linux/archive_tool.h linux/app_chrome.h linux/chrome_metrics.h linux/menu_protocols.h kernel/app_menu.h linux/x11_text.h kernel/utf8.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild $(X11_CFLAGS) $(ARCHIVE_CFLAGS) \
 		linux/archive_manager.c linux/archive_tool.c $(X11_LIBS) $(ARCHIVE_LIBS) -o $@
 
 .PHONY: linux-files
 linux-files: build/linux/mayos-files
-build/linux/mayos-files: linux/files_local.c linux/x11_text.h linux/app_chrome.h kernel/design_palette.h build/linux_icons.h
+build/linux/mayos-files: linux/files_local.c linux/system_apps.h kernel/files_place.h linux/x11_text.h kernel/utf8.h linux/app_chrome.h linux/chrome_metrics.h linux/menu_protocols.h kernel/app_menu.h kernel/design_palette.h build/linux_icons.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ibuild $< \
 		$(shell pkg-config --cflags --libs x11 xext xft) -o $@

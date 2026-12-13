@@ -20,8 +20,21 @@
 #include <unistd.h>
 
 #include "x11_text.h"
+#include "system_apps.h"
+#include "chrome_metrics.h"
+#include "../kernel/files_place.h"
 
-enum { SIDE = 182, TOP = 164, ROW = 36, LIMIT = 12000 };
+/* Keep drawing, paging and hit-testing on the same compact grid. */
+enum {
+    SIDE = 164, ROW = 32, LIMIT = 12000,
+    SIDE_ROW = 36, TOOL_LEFT = SIDE + 13, TOOL_H = 26,
+    MENU_WIDTH = 184, MENU_ROW = 32, ADDRESS_H = 29, SEARCH_WIDTH = 184
+};
+#define SIDE_TOP (chrome_height() + 36)
+#define TOOL_TOP (chrome_toolbar())
+#define MENU_TOP (TOOL_TOP + TOOL_H + 4)
+#define ADDRESS_TOP (TOOL_TOP + TOOL_H + 8)
+#define TOP (ADDRESS_TOP + ADDRESS_H + 34)
 enum Edit { VIEW, FIND, ADDRESS, FOLDER, RENAME };
 enum Clipboard { NO_CLIP, COPY, CUT };
 typedef struct {
@@ -37,6 +50,12 @@ static enum Edit edit;
 static enum Clipboard clipboard;
 static char home[PATH_MAX], current[PATH_MAX], previous[PATH_MAX], copied[PATH_MAX];
 static char query[256], input[PATH_MAX], status[256];
+static char trash_path[PATH_MAX];
+
+static int inside_trash(void) {
+    size_t n = strlen(trash_path);
+    return n && !strncmp(current, trash_path, n) && (!current[n] || current[n] == '/');
+}
 static int running = 1, width = 1020, height = 610, last_row = -1;
 static Time last_click;
 static Display *d;
@@ -118,10 +137,15 @@ static int load_directory(const char *directory) {
 static void navigate(const char *path) {
     char target[PATH_MAX];
     if (!realpath(path, target)) {
-        note(strerror(errno));
-        return;
-    }
-    if (!load_directory(target)) return;
+        if (errno != ENOENT || !trash_path[0] || strcmp(path, trash_path)) {
+            note(strerror(errno));
+            return;
+        }
+        /* GIO creates the Trash lazily. Show an empty view, not the home folder. */
+        strcpy(target, trash_path);
+        count = 0;
+        limited = 0;
+    } else if (!load_directory(target)) return;
     if (strcmp(current, target)) strcpy(previous, current);
     strcpy(current, target);
     query[0] = 0;
@@ -131,6 +155,10 @@ static void navigate(const char *path) {
 }
 
 static void up(void) {
+    if (inside_trash() && !strcmp(current, trash_path)) {
+        navigate(home);
+        return;
+    }
     char parent[PATH_MAX];
     strcpy(parent, current);
     char *slash = strrchr(parent, '/');
@@ -139,8 +167,37 @@ static void up(void) {
     navigate(parent);
 }
 
+static void show_place(long place) {
+    if (edit == RENAME || edit == FOLDER || operation) {
+        note("Finish the current operation first.");
+        return;
+    }
+    open_menu = 0;
+    char path[PATH_MAX];
+    switch (place) {
+    case FILES_DOCUMENTS:
+    case FILES_DESKTOP:
+        if (join(path, home, place == FILES_DESKTOP ? "Desktop" : "Documents")) navigate(path);
+        break;
+    case FILES_HOME: navigate(home); break;
+    case FILES_PARENT: up(); break;
+    case FILES_TRASH:
+        if (trash_path[0]) navigate(trash_path);
+        else note("Trash is unavailable.");
+        break;
+    }
+}
+
+static int page_rows(void) {
+    int rows = (height - TOP - 36) / ROW;
+    return rows > 0 ? rows : 1;
+}
+
+/* Keyboard and toolbar operations must never act on a hidden row. */
 static Entry *marked(void) {
-    return selected >= 0 && selected < visible_count ? &entries[visible[selected]] : NULL;
+    if (selected < scroll || selected >= scroll + page_rows() || selected >= visible_count)
+        return NULL;
+    return &entries[visible[selected]];
 }
 
 static int spawn(char *const *args, pid_t *pid) {
@@ -155,10 +212,21 @@ static int global_action_busy(void) {
     return 1;
 }
 
-static const char *const open_labels[] = {"Default application", "MayOS Photos", "Archive Manager", "MayOS Paint"};
+static const struct { const char *label; char *program; } open_apps[] = {
+    {"Default application", "xdg-open"},
+    {"MayOS Photos", "mayos-photos"},
+    {"Archive Manager", "mayos-archive"},
+    {"MayOS Paint", MAYOS_PAINT_PATH},
+    {"Media Player", MAYOS_PLAYER_PATH},
+};
+static int open_indices[sizeof(open_apps) / sizeof(open_apps[0])];
 
 static int open_choice_count(void) {
-    return access("/usr/lib/mayos/apps/mayos_paint.py", X_OK) == 0 ? 4 : 3;
+    int count = 0;
+    for (unsigned i = 0; i < sizeof(open_apps) / sizeof(open_apps[0]); i++)
+        if (open_apps[i].program[0] != '/' || access(open_apps[i].program, X_OK) == 0)
+            open_indices[count++] = (int)i;
+    return count;
 }
 
 static void open_marked(int application) {
@@ -174,10 +242,10 @@ static void open_marked(int application) {
         navigate(path);
     } else if (S_ISREG(info.st_mode)) {
         if (global_action_busy()) return;
-        char *programs[] = {"xdg-open", "mayos-photos", "mayos-archive", "/usr/lib/mayos/apps/mayos_paint.py"};
-        char *args[] = {programs[application], path, NULL};
+        if (application < 0 || application >= open_choice_count()) return;
+        char *args[] = {open_apps[open_indices[application]].program, path, NULL};
         pid_t child;
-        if (spawn(args, &child)) note("Opening…");
+        if (spawn(args, &child)) note("");
     }
 }
 
@@ -187,6 +255,7 @@ static int valid_name(const char *name) {
 }
 
 static void begin_edit(enum Edit action) {
+    if (inside_trash() && (action == RENAME || action == FOLDER)) return;
     Entry *entry = marked();
     if (action == RENAME && !entry) return;
     edit = action;
@@ -233,6 +302,7 @@ static void complete_edit(void) {
 }
 
 static void remember(enum Clipboard action) {
+    if (inside_trash() && action == CUT) return;
     Entry *entry = marked();
     if (entry && join(copied, current, entry->name)) {
         clipboard = action;
@@ -270,7 +340,7 @@ static int copy_item(const char *source, const char *target) {
 }
 
 static void paste(void) {
-    if (!clipboard || global_action_busy()) return;
+    if (inside_trash() || !clipboard || global_action_busy()) return;
     char target[PATH_MAX];
     if (!join(target, current, strrchr(copied, '/') + 1)) return;
     struct stat info;
@@ -308,7 +378,7 @@ static void paste(void) {
 static void trash(void) {
     Entry *entry = marked();
     char path[PATH_MAX];
-    if (!entry || global_action_busy() || !join(path, current, entry->name)) return;
+    if (inside_trash() || !entry || global_action_busy() || !join(path, current, entry->name)) return;
     char *args[] = {"gio", "trash", "--", path, NULL};
     if (spawn(args, &operation)) {
         note("Moving to Trash…");
@@ -330,30 +400,49 @@ static void reap_children(void) {
     }
 }
 
-static int page_rows(void) { return (height - TOP - 36) / ROW; }
-
 static void scroll_rows(int change) {
     int maximum = visible_count - page_rows();
     scroll += change;
     if (scroll > maximum) scroll = maximum;
     if (scroll < 0) scroll = 0;
     last_row = -1;
+    if (!marked()) {
+        selected = -1;
+        open_menu = 0;
+    }
 }
 
 static void select_row(int row) {
     if (row < 0 || row >= visible_count) return;
-    selected = row;
     if (row < scroll) scroll_rows(row - scroll);
     if (row >= scroll + page_rows()) scroll_rows(row - scroll - page_rows() + 1);
+    selected = row;
+}
+
+static void page_move(int direction) {
+    int change = direction * page_rows();
+    int target = selected + change;
+    int had_selection = marked() != NULL;
+    scroll_rows(change);
+    if (had_selection)
+        select_row(target < 0 ? 0 : target >= visible_count ? visible_count - 1 : target);
 }
 
 static const char *const tools[] = {"Back", "Up", "New folder", "Rename", "Copy", "Cut", "Paste", "Trash", "Open with"};
-static const int tool_widths[] = {55, 42, 100, 77, 59, 49, 63, 65, 96};
+static const int tool_widths[] = {50, 38, 90, 69, 53, 44, 57, 59, 86};
 static const char *const sidebar[] = {"Home", "Desktop", "Documents", "Downloads", "Pictures", "Root disk"};
 static const int side_icons[] = {LINUX_ICON_FOLDER, LINUX_ICON_DESKTOP, LINUX_ICON_DOCUMENT,
                                 LINUX_ICON_TARGET_DISK, LINUX_ICON_PHOTOS, LINUX_ICON_DRIVE};
 
+static int open_menu_left(void) {
+    int anchor = TOOL_LEFT;
+    for (int i = 0; i < 8; i++) anchor += tool_widths[i];
+    int limit = width - MENU_WIDTH - 12;
+    return anchor > limit ? limit : anchor;
+}
+
 static int tool_enabled(int index) {
+    if (inside_trash() && index != 0 && index != 1 && index != 4 && index != 8) return 0;
     return (index == 0 && previous[0]) || index == 1 || index == 2 ||
            ((index == 3 || index == 4 || index == 5 || index == 7 || index == 8) && marked()) ||
            (index == 6 && clipboard != NO_CLIP);
@@ -375,22 +464,22 @@ static void toolbar_action(int index) {
 }
 
 static void draw_sidebar(void) {
-    fill(1, 44, SIDE - 1, height - 45, MAY_DARK_SURFACE);
-    fill(SIDE, 44, 1, height - 45, MAY_DARK_LINE);
-    text_paint(&typography, typography.small, 20, 72, SIDE - 40, "Locations", muted);
+    fill(1, chrome_height(), SIDE - 1, height - chrome_height() - 1, MAY_DARK_SURFACE);
+    fill(SIDE, chrome_height(), 1, height - chrome_height() - 1, MAY_DARK_LINE);
+    text_paint(&typography, typography.small, 18, chrome_height() + 25, SIDE - 36, "Locations", muted);
     for (unsigned i = 0; i < sizeof sidebar / sizeof *sidebar; i++) {
-        int y = 84 + (int)i * 40;
+        int y = SIDE_TOP + (int)i * SIDE_ROW;
         char location[PATH_MAX];
         if (i == 0) strcpy(location, home);
         else if (i == 5) strcpy(location, "/");
         else if (!join(location, home, sidebar[i])) continue;
         int active = !strcmp(current, location);
         unsigned color = active ? MAY_DARK_SELECTION : MAY_DARK_SURFACE;
-        if (active) rounded(11, y, SIDE - 22, 34, 8, color);
-        chrome_mask(20, y + 7, 20, side_icons[i], color, active ? MAY_DARK_INK : MAY_DARK_MUTED);
-        label(48, y + 22, sidebar[i], active ? fg : muted);
+        if (active) rounded(11, y, SIDE - 22, 31, 7, color);
+        chrome_mask(19, y + 6, 18, side_icons[i], color, active ? MAY_DARK_INK : MAY_DARK_MUTED);
+        label(44, y + 20, sidebar[i], active ? fg : muted);
     }
-    rounded(11, height - 48, SIDE - 22, 34, 8, hidden ? MAY_DARK_SELECTION : MAY_DARK_PANEL);
+    rounded(11, height - 48, SIDE - 22, 31, 7, hidden ? MAY_DARK_SELECTION : MAY_DARK_PANEL);
     text_paint(&typography, typography.small, 20, height - 26, SIDE - 40,
                hidden ? "Hidden files shown" : "Show hidden files", muted);
 }
@@ -402,6 +491,9 @@ static int file_icon(const Entry *entry) {
         if (!strcasecmp(extension, ".png") || !strcasecmp(extension, ".jpg") ||
             !strcasecmp(extension, ".jpeg") || !strcasecmp(extension, ".webp"))
             return LINUX_ICON_PHOTOS;
+        if (!strcasecmp(extension, ".mp3") || !strcasecmp(extension, ".flac") ||
+            !strcasecmp(extension, ".mp4"))
+            return LINUX_ICON_PLAYER;
         if (!strcasecmp(extension, ".zip") || !strcasecmp(extension, ".7z") ||
             !strcasecmp(extension, ".tar") || !strcasecmp(extension, ".gz"))
             return LINUX_ICON_ARCHIVE;
@@ -410,18 +502,25 @@ static int file_icon(const Entry *entry) {
 }
 
 static void draw(void) {
+    unsigned actions = 0;
+    if (edit == VIEW && !operation) {
+        actions = MAY_BIT(MAY_CMD_SEARCH) | MAY_BIT(MAY_CMD_LOCATION) |
+                  MAY_BIT(MAY_CMD_REFRESH) | MAY_BIT(MAY_CMD_HIDDEN);
+        if (!inside_trash()) actions |= MAY_BIT(MAY_CMD_NEW_FOLDER);
+    }
+    chrome_menu(actions);
     chrome_draw(LINUX_ICON_FOLDER, "Files");
     draw_sidebar();
-    int x = SIDE + 14;
+    int x = TOOL_LEFT;
     for (int i = 0; i < 9; i++) {
-        rounded(x, 56, tool_widths[i] - 5, 29, 7, MAY_DARK_SURFACE);
-        text_paint(&typography, typography.small, x + 8, 75, tool_widths[i] - 12, tools[i],
+        rounded(x, TOOL_TOP, tool_widths[i] - 4, TOOL_H, 7, MAY_DARK_SURFACE);
+        text_paint(&typography, typography.small, x + 7, TOOL_TOP + 18, tool_widths[i] - 10, tools[i],
                    tool_enabled(i) ? fg : muted);
         x += tool_widths[i];
     }
-    int search_x = width - 204;
-    rounded(SIDE + 14, 94, search_x - SIDE - 22, 32, 8, MAY_DARK_SURFACE);
-    rounded(search_x, 94, 189, 32, 8, MAY_DARK_SURFACE);
+    int search_x = width - SEARCH_WIDTH;
+    rounded(TOOL_LEFT, ADDRESS_TOP, search_x - TOOL_LEFT - 7, ADDRESS_H, 8, MAY_DARK_SURFACE);
+    rounded(search_x, ADDRESS_TOP, SEARCH_WIDTH - 14, ADDRESS_H, 8, MAY_DARK_SURFACE);
     char short_path[PATH_MAX + 1];
     const char *address = current;
     size_t home_length = strlen(home);
@@ -430,10 +529,11 @@ static void draw(void) {
         snprintf(short_path, sizeof short_path, "~%s", current + home_length);
         address = short_path;
     }
-    text_paint(&typography, typography.normal, SIDE + 25, 115, search_x - SIDE - 38,
+    if (inside_trash() && !strcmp(current, trash_path)) address = "Trash";
+    text_paint(&typography, typography.normal, SIDE + 23, ADDRESS_TOP + 19, search_x - SIDE - 38,
                edit == ADDRESS ? input : address, fg);
-    chrome_mask(search_x + 8, 101, 17, LINUX_ICON_SEARCH, MAY_DARK_SURFACE, MAY_DARK_MUTED);
-    text_paint(&typography, typography.small, search_x + 31, 115, 149,
+    chrome_mask(search_x + 7, ADDRESS_TOP + 7, 15, LINUX_ICON_SEARCH, MAY_DARK_SURFACE, MAY_DARK_MUTED);
+    text_paint(&typography, typography.small, search_x + 28, ADDRESS_TOP + 19, SEARCH_WIDTH - 48,
                query[0] ? query : "Search this folder", query[0] ? fg : muted);
 
     text_paint(&typography, typography.small, SIDE + 24, TOP - 10, width - SIDE - 240, "Name", muted);
@@ -446,8 +546,8 @@ static void draw(void) {
         unsigned background = row == selected ? MAY_DARK_SELECTION : (i % 2 ? MAY_DARK_SURFACE : MAY_DARK_PANEL);
         rounded(SIDE + 10, y, width - SIDE - 22, ROW - 2, 6, background);
         int icon = file_icon(entry);
-        chrome_mask(SIDE + 20, y + 7, 21, icon, background, MAY_DARK_MUTED);
-        text_paint(&typography, typography.normal, SIDE + 50, y + 22, width - SIDE - 260, entry->name, fg);
+        chrome_mask(SIDE + 19, y + 6, 19, icon, background, MAY_DARK_MUTED);
+        text_paint(&typography, typography.normal, SIDE + 45, y + 20, width - SIDE - 255, entry->name, fg);
         char bytes[40], date[36];
         struct tm local;
         if (S_ISDIR(entry->mode)) strcpy(bytes, "Folder");
@@ -455,14 +555,15 @@ static void draw(void) {
         else if (entry->bytes >= 1024) snprintf(bytes, sizeof bytes, "%.1f KB", (double)entry->bytes / 1024);
         else snprintf(bytes, sizeof bytes, "%lld B", (long long)entry->bytes);
         if (!localtime_r(&entry->modified, &local) || !strftime(date, sizeof date, "%Y-%m-%d", &local)) date[0] = 0;
-        text_paint(&typography, typography.small, width - 201, y + 22, 80, bytes, muted);
-        text_paint(&typography, typography.small, width - 110, y + 22, 94, date, muted);
+        text_paint(&typography, typography.small, width - 201, y + 20, 80, bytes, muted);
+        text_paint(&typography, typography.small, width - 110, y + 20, 94, date, muted);
     }
     if (!visible_count) label(SIDE + 30, TOP + 36, query[0] ? "No matching files" : "This folder is empty", muted);
     fill(SIDE + 12, height - 34, width - SIDE - 25, 1, MAY_DARK_LINE);
     char footer[300];
+    const char *message = status[0] ? status : inside_trash() ? "Local Trash · Copy items out to recover them." : "";
     snprintf(footer, sizeof footer, "%d item%s%s%s%s", visible_count, visible_count == 1 ? "" : "s",
-             limited ? " (first 12,000)" : "", status[0] ? "   ·   " : "", status);
+             limited ? " (first 12,000)" : "", message[0] ? "   ·   " : "", message);
     text_paint(&typography, typography.small, SIDE + 23, height - 13, width - SIDE - 38, footer, muted);
     if (edit == FOLDER || edit == RENAME) {
         int left = SIDE + (width - SIDE - 440) / 2, top = height / 2 - 55;
@@ -476,12 +577,12 @@ static void draw(void) {
                    status[0] ? status : "Enter to confirm · Esc to cancel", muted);
     }
     if (open_menu) {
-        int left = SIDE + 525;
+        int left = open_menu_left();
         int choices = open_choice_count();
-        rounded(left, 89, 195, choices * 35 + 6, 10, MAY_DARK_LINE);
-        rounded(left + 1, 90, 193, choices * 35 + 4, 9, MAY_DARK_PANEL);
+        rounded(left, MENU_TOP, MENU_WIDTH, choices * MENU_ROW + 6, 10, MAY_DARK_LINE);
+        rounded(left + 1, MENU_TOP + 1, MENU_WIDTH - 2, choices * MENU_ROW + 4, 9, MAY_DARK_PANEL);
         for (int i = 0; i < choices; i++)
-            label(left + 12, 111 + i * 35, open_labels[i], fg);
+            label(left + 11, MENU_TOP + 22 + i * MENU_ROW, open_apps[open_indices[i]].label, fg);
     }
     XFlush(d);
 }
@@ -539,10 +640,13 @@ static void key_press(XKeyEvent *event) {
     case XK_F2: begin_edit(RENAME); break;
     case XK_Delete: trash(); break;
     case XK_BackSpace: up(); break;
-    case XK_Up: select_row(selected - 1); break;
-    case XK_Down: select_row(selected + 1); break;
-    case XK_Page_Up: scroll_rows(-page_rows()); break;
-    case XK_Page_Down: scroll_rows(page_rows()); break;
+    case XK_Up:
+        select_row(selected >= 0 ? selected - 1 :
+                   scroll + page_rows() < visible_count ? scroll + page_rows() - 1 : visible_count - 1);
+        break;
+    case XK_Down: select_row(selected >= 0 ? selected + 1 : scroll); break;
+    case XK_Page_Up: page_move(-1); break;
+    case XK_Page_Down: page_move(1); break;
     case XK_Return: case XK_KP_Enter: open_marked(0); break;
     }
 }
@@ -555,10 +659,11 @@ static void mouse_press(XButtonEvent *event) {
     }
     int x = event->x, y = event->y;
     if (open_menu) {
-        int left = SIDE + 525;
+        int left = open_menu_left();
         open_menu = 0;
-        if (event->button == Button1 && x >= left && x < left + 195 && y >= 92 && y < 92 + 35 * open_choice_count())
-            open_marked((y - 92) / 35);
+        if (event->button == Button1 && x >= left && x < left + MENU_WIDTH &&
+            y >= MENU_TOP + 3 && y < MENU_TOP + 3 + MENU_ROW * open_choice_count())
+            open_marked((y - MENU_TOP - 3) / MENU_ROW);
         return;
     }
     if (event->button == Button3 && x >= SIDE && y >= TOP && y < TOP + page_rows() * ROW) {
@@ -570,8 +675,8 @@ static void mouse_press(XButtonEvent *event) {
         return;
     }
     if (event->button != Button1) return;
-    if (x < SIDE && y >= 84 && y < 324) {
-        int item = (y - 84) / 40;
+    if (x < SIDE && y >= SIDE_TOP && y < SIDE_TOP + 6 * SIDE_ROW) {
+        int item = (y - SIDE_TOP) / SIDE_ROW;
         char path[PATH_MAX];
         if (item == 0) navigate(home);
         else if (item == 5) navigate("/");
@@ -579,12 +684,12 @@ static void mouse_press(XButtonEvent *event) {
     } else if (x < SIDE && y >= height - 48) {
         hidden = !hidden;
         load_directory(current);
-    } else if (x >= SIDE && y >= 94 && y < 126) {
-        begin_edit(x >= width - 204 ? FIND : ADDRESS);
-    } else if (x >= SIDE && y >= 56 && y < 85) {
-        int left = SIDE + 14;
+    } else if (x >= SIDE && y >= ADDRESS_TOP && y < ADDRESS_TOP + ADDRESS_H) {
+        begin_edit(x >= width - SEARCH_WIDTH ? FIND : ADDRESS);
+    } else if (x >= SIDE && y >= TOOL_TOP && y < TOOL_TOP + TOOL_H) {
+        int left = TOOL_LEFT;
         for (int i = 0; i < 9; i++) {
-            if (x >= left && x < left + tool_widths[i] - 5) { toolbar_action(i); break; }
+            if (x >= left && x < left + tool_widths[i] - 4) { toolbar_action(i); break; }
             left += tool_widths[i];
         }
     } else if (x >= SIDE && y >= TOP && y < TOP + page_rows() * ROW) {
@@ -608,6 +713,15 @@ int main(int argc, char **argv) {
     XSetLocaleModifiers("");
     const char *user_home = getenv("HOME");
     if (!user_home || !realpath(user_home, home)) strcpy(home, "/");
+    const char *data = getenv("XDG_DATA_HOME");
+    char raw[PATH_MAX];
+    int available = data && data[0] == '/' ? join(raw, data, "Trash/files")
+                                            : join(raw, home, ".local/share/Trash/files");
+    if (available) {
+        char resolved[PATH_MAX];
+        if (realpath(raw, resolved)) strcpy(trash_path, resolved);
+        else if (errno == ENOENT) strcpy(trash_path, raw);
+    }
     navigate(argc == 2 ? argv[1] : home);
     if (!current[0]) navigate(home);
     d = XOpenDisplay(NULL);
@@ -628,14 +742,13 @@ int main(int argc, char **argv) {
     XClassHint app = {.res_name = "mayos-files", .res_class = "MayOSFiles"};
     XSetClassHint(d, win, &app);
     chrome_init(LINUX_ICON_FOLDER);
-    XSizeHints minimum = {.flags = PMinSize, .min_width = 820, .min_height = 405};
-    XSetWMNormalHints(d, win, &minimum);
-    Atom close = XInternAtom(d, "WM_DELETE_WINDOW", False);
-    XSetWMProtocols(d, win, &close, 1);
+    XSizeHints minimum = {.flags = PMinSize, .min_width = 752, .min_height = 405};
+    chrome_place(&minimum);
+    Atom place = XInternAtom(d, MAYOS_FILES_NAVIGATE, False);
     XIM method = XOpenIM(d, NULL, NULL, NULL);
     if (method) input_context = XCreateIC(method, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
                                            XNClientWindow, win, XNFocusWindow, win, NULL);
-    XSelectInput(d, win, ExposureMask | StructureNotifyMask | KeyPressMask | ButtonPressMask |
+    XSelectInput(d, win, ExposureMask | StructureNotifyMask | KeyPressMask | ButtonPressMask | ButtonReleaseMask |
                          PointerMotionMask | LeaveWindowMask | FocusChangeMask | PropertyChangeMask);
     XMapWindow(d, win);
     XFlush(d);
@@ -653,23 +766,44 @@ int main(int argc, char **argv) {
         if (XFilterEvent(&event, win)) continue;
         switch (event.type) {
         case Expose: if (event.xexpose.count) continue; break;
-        case ClientMessage: if ((Atom)event.xclient.data.l[0] == close) running = 0; break;
+        case ClientMessage:
+            if (event.xclient.format != 32) continue;
+            if (event.xclient.message_type == place) show_place(event.xclient.data.l[0]);
+            else {
+                open_menu = 0;
+                switch (chrome_command(&event.xclient)) {
+                case MAY_CMD_NEW_FOLDER: begin_edit(FOLDER); break;
+                case MAY_CMD_SEARCH: begin_edit(FIND); break;
+                case MAY_CMD_LOCATION: begin_edit(ADDRESS); break;
+                case MAY_CMD_HIDDEN: hidden = !hidden; load_directory(current); break;
+                case MAY_CMD_REFRESH: load_directory(current); break;
+                case MAY_CMD_CLOSE: running = 0; break;
+                default: continue;
+                }
+            }
+            break;
         case ConfigureNotify:
             width = event.xconfigure.width;
             height = event.xconfigure.height;
             chrome_shape();
+            /* Keep an in-progress rename bound to the same visible entry. */
+            if (edit == RENAME && selected >= 0) select_row(selected);
             scroll_rows(0);
             break;
         case PropertyNotify:
             if (event.xproperty.atom != chrome_state) continue;
             chrome_update_state();
+            if (edit == RENAME && selected >= 0) select_row(selected);
+            scroll_rows(0);
             break;
         case FocusIn: case FocusOut:
             chrome_focused = event.type == FocusIn;
+            if (!chrome_focused) chrome_cancel();
             if (input_context && chrome_focused) XSetICFocus(input_context);
             else if (input_context) XUnsetICFocus(input_context);
             break;
         case MotionNotify: {
+            if (chrome_drag(&event.xmotion)) continue;
             int hover = chrome_hit(event.xmotion.x, event.xmotion.y);
             if (hover == chrome_hover) continue;
             chrome_hover = hover;
@@ -678,6 +812,7 @@ int main(int argc, char **argv) {
         case LeaveNotify: chrome_hover = -1; break;
         case KeyPress: key_press(&event.xkey); break;
         case ButtonPress: mouse_press(&event.xbutton); break;
+        case ButtonRelease: chrome_release(&event.xbutton); continue;
         default: continue;
         }
         if (running) draw();

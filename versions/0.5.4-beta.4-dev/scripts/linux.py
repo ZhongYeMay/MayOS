@@ -57,6 +57,7 @@ INPUT_FILES = {
     "display_modes_policy_sha256": ROOT / "kernel/display_modes.h",
     "framebuffer_geometry_sha256": ROOT / "kernel/framebuffer.h",
     "desktop_gui_sha256": ROOT / "kernel/gui.c",
+    "desktop_clock_sha256": ROOT / "linux/desktop_clock.h",
     "release_feed_sha256": ROOT / "kernel/release_feed.h",
     "task_manager_ui_sha256": ROOT / "rust/task_manager/view.rs",
     "task_manager_linux_sha256": ROOT / "rust/task_manager/linux.rs",

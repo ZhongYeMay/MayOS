@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "../linux/calculator.h"
+#include "../linux/chrome_metrics.h"
 #endif
 #include "design_palette.h"
 #include "fluent_pointer.h"
@@ -19,6 +20,7 @@
 #include "task_manager.h"
 #ifdef MAYOS_LINUX
 #include "linux_icons.h"
+#include "../linux/desktop_clock.h"
 #include "icon_mask.h"
 #else
 #include "material_icons.h"
@@ -212,7 +214,10 @@ static int draw_clip_active, draw_clip_left, draw_clip_top, draw_clip_right, dra
 enum { POINTER_PPM, POINTER_CUR, POINTER_ANI, POINTER_ISO, POINTER_SOURCES };
 static const char *const cursor_source_names[] = {"Cursor.ppm", "Cursor.cur", "Cursor.ani", "ISO"};
 enum { POINTER_DARK, POINTER_LIGHT, POINTER_CUSTOM };
-static int cursor_style = POINTER_LIGHT, cursor_active_source, cursor_choice = POINTER_CUR, desktop_options;
+static int cursor_style = POINTER_LIGHT, cursor_active_source, cursor_choice = POINTER_CUR;
+#ifndef MAYOS_INSTALLED_X11
+static int desktop_options;
+#endif
 static u32 cursor_started, cursor_preview_start;
 static MayCursor custom_cursor, preview_cursor;
 static void draw_pointer_frame(const MayCursorFrame *frame, int x, int y, int side);
@@ -339,10 +344,18 @@ static void cursor_select(int source, int sample) {
     cursor_preview_start = ticks;
     cursor_source_load(source, &preview_cursor, sample);
 }
+#ifdef MAYOS_INSTALLED_X11
+/* Temporary scale is visual only. Even unrelated preference snapshots
+ * must continue to use the last accepted selection. */
+static int trial_old_scale = -1;
+#endif
 #define MAYOS_PREFS_MAGIC 0x4d505246u
 static int preferences_save(void) {
     MayDisplayInfo display_info;
     display_get_info(&display_info);
+#ifdef MAYOS_INSTALLED_X11
+    if (trial_old_scale >= 0) display_info.scale_mode = trial_old_scale;
+#endif
     u32 raw[8] = {MAYOS_PREFS_MAGIC, (u32)dark, (u32)accent_choice,
                   (u32)desktop_style, (u32)pointer_size, (u32)show_brand,
                   (u32)high_contrast | ((u32)cursor_style << 8) |
@@ -385,12 +398,17 @@ static void preferences_load(void) {
 static void preferences_reset(void) {
     dark = 1;
     accent_choice = 0;
+    show_brand = 1;
+    high_contrast = 0;
+#ifdef MAYOS_INSTALLED_X11
+    /* The installed app restores appearance, never display or input settings. */
+    desktop_style = DESKTOP_BING;
+#else
     desktop_style = 0;
     pointer_size = 0;
     cursor_style = POINTER_LIGHT;
-    show_brand = 1;
-    high_contrast = 0;
     display_set_scale_mode(0);
+#endif
     preferences_save();
 }
 static void rect(int x, int y, int w, int h, u32 c) {
@@ -498,9 +516,26 @@ static u8 glyph_alpha(MayGlyph glyph, int index) {
     if (!glyph.packed) return glyph.pixels[index];
     return ((glyph.pixels[index / 4] >> (6 - 2 * (index % 4))) & 3) * 85;
 }
+/* Only the installed desktop's clipped client area uses compact metrics.
+ * The frame, system menus and Dock render outside this scope. Layout and
+ * input use the same constants even when an event occurs between frames. */
+#ifdef MAYOS_INSTALLED_X11
+#define APP_PX(n) (((n) * 9 + 5) / 10)
+#define COMPACT_CONTENT draw_clip_active
+#else
+#define APP_PX(n) (n)
+#define COMPACT_CONTENT 0
+#endif
+enum { APP_CELL = APP_PX(8), APP_LINE = APP_PX(22), APP_GLYPH_HEIGHT = APP_PX(20) };
+
+static int app_advance(int cp) { return glyph_width(cp) / 8 * APP_CELL; }
+
 static int text_width(const char *s) {
     int width = 0;
-    while (*s) width += glyph_width(may_utf8_next(&s));
+    while (*s) {
+        unsigned cp = may_utf8_next(&s);
+        width += COMPACT_CONTENT ? app_advance(cp) : glyph_width(cp);
+    }
     return width;
 }
 static u32 blend(u32 b, u32 f, u32 a) {
@@ -568,17 +603,56 @@ static void maygame_blit(int x,int y,int width,int height,
     }
 }
 #endif
+/* Sample the alpha atlas directly into the framebuffer. Do not scale a
+ * finished window: borders, media, charts and the pointer stay pixel-aligned. */
+#ifdef MAYOS_INSTALLED_X11
+static void app_glyph(int x, int y, MayGlyph bits, int stride, int sw, int sh,
+                      int width, int height, u32 color) {
+    if (width < 1 || height < 1) return;
+    int step_x = (sw << 8) / width, step_y = (sh << 8) / height;
+    for (int j = 0; j < height; ++j) {
+        int py = y + j;
+        if (py < 0 || py >= H || (draw_clip_active && (py < draw_clip_top || py >= draw_clip_bottom))) continue;
+        int fy = j * step_y + step_y / 2 - 128;
+        if (fy < 0) fy = 0;
+        int sy = fy >> 8, sy1 = sy + 1 < sh ? sy + 1 : sy;
+        fy &= 255;
+        for (int i = 0; i < width; ++i) {
+            int px = x + i;
+            if (px < 0 || px >= W || (draw_clip_active && (px < draw_clip_left || px >= draw_clip_right))) continue;
+            int fx = i * step_x + step_x / 2 - 128;
+            if (fx < 0) fx = 0;
+            int sx = fx >> 8, sx1 = sx + 1 < sw ? sx + 1 : sx;
+            fx &= 255;
+            unsigned top = glyph_alpha(bits, sy * stride + sx) * (256 - fx)
+                         + glyph_alpha(bits, sy * stride + sx1) * fx;
+            unsigned bottom = glyph_alpha(bits, sy1 * stride + sx) * (256 - fx)
+                            + glyph_alpha(bits, sy1 * stride + sx1) * fx;
+            unsigned alpha = (top * (256 - fy) + bottom * fy + 32768) >> 16;
+            if (alpha) pixels[py * W + px] = blend(pixels[py * W + px], color, alpha);
+        }
+    }
+}
+#endif
+
 static int text_face(int x, int y, const char *s, u32 color, enum MayLocale locale) {
     int start = x;
     while (*s) {
         int c = may_utf8_next(&s);
         if (c == '\n') {
-            y += 22;
+            y += COMPACT_CONTENT ? APP_LINE : 22;
             x = start;
             continue;
         }
         MayGlyph bits = glyph_pixels(c, locale);
         int width = glyph_width(c);
+#ifdef MAYOS_INSTALLED_X11
+        if (COMPACT_CONTENT) {
+            app_glyph(x, y, bits, 16, width, 20, app_advance(c), APP_GLYPH_HEIGHT, color);
+            x += app_advance(c);
+            continue;
+        }
+#endif
         for (int j = 0; j < 20; j++)
             for (int i = 0; i < width; i++) {
                 int px = x + i, py = y + j;
@@ -769,6 +843,13 @@ static int heading_text(int x, int y, const char *s, u32 color) {
         MayGlyph bits = glyph_pixels(cp, display_language);
         int src_width = glyph_width(cp);
         int out_width = src_width * 3 / 2;
+#ifdef MAYOS_INSTALLED_X11
+        if (COMPACT_CONTENT) {
+            app_glyph(x, y, bits, 16, src_width, 20, APP_PX(out_width), APP_PX(30), color);
+            x += APP_PX(out_width);
+            continue;
+        }
+#endif
         for (int py = 0; py < 30; py++) {
             int sy = py * 2 / 3, fy = (py * 2) % 3;
             int sy1 = sy + 1 < 20 ? sy + 1 : sy;
@@ -811,8 +892,8 @@ static int reference_font_width(const char *s, int title) {
     int total = 0;
     while (*s) {
         int codepoint = may_utf8_next(&s), g = reference_font_glyph(codepoint);
-        total += g >= 0 ? (title ? premium_title_advance[g] :
-                                     premium_body_advance[g]) : 12;
+        int advance = g >= 0 ? (title ? premium_title_advance[g] : premium_body_advance[g]) : 12;
+        total += COMPACT_CONTENT ? APP_PX(advance) : advance;
     }
     return total;
 }
@@ -821,9 +902,19 @@ static void reference_text(int x, int y, const char *s, u32 color, int title) {
     int stride = large ? 36 : 28, height = large ? 40 : small ? 23 : 30;
     while (*s) {
         int codepoint = may_utf8_next(&s), g = reference_font_glyph(codepoint);
-        if (g < 0) { x += 12; continue; }
+        if (g < 0) { x += COMPACT_CONTENT ? APP_PX(12) : 12; continue; }
         const u8 *bitmap = large ? premium_title_bitmap[g] : premium_body_bitmap[g];
         int advance = large ? premium_title_advance[g] : premium_body_advance[g];
+#ifdef MAYOS_INSTALLED_X11
+        if (COMPACT_CONTENT) {
+            int source_width = advance + 3 < stride ? advance + 3 : stride;
+            int drawn = small ? (source_width * 3 + 2) / 4 : source_width;
+            app_glyph(x, y, (MayGlyph){bitmap, 0}, stride, source_width, large ? 40 : 30,
+                      APP_PX(drawn), APP_PX(height), color);
+            x += APP_PX(small ? (advance * 3 + 2) / 4 : advance);
+            continue;
+        }
+#endif
         if (small) advance = (advance * 3 + 2) / 4;
         for (int yy = 0; yy < height; yy++) {
             int py = y + yy;
@@ -1070,8 +1161,9 @@ static void icon(int x, int y, int kind, int size) {
     symbol(x + 4, y + 4, kind, size - 8, ink);
 }
 static void button(int x, int y, int w, const char *s, int primary) {
-    if (primary) soft_roundrect(x, y, w, 30, 10, accent);
-    else ui_card(x, y, w, 30, 10, surface_high);
+    int height = COMPACT_CONTENT ? APP_PX(30) : 30;
+    if (primary) soft_roundrect(x, y, w, height, 10, accent);
+    else ui_card(x, y, w, height, 10, surface_high);
     text(x + 12, y + 4, s, primary ? on_accent : ink);
 }
 enum { LANGUAGE_CELL_H = 47, LANGUAGE_ROW_H = 52, LANGUAGE_GAP = 12 };
@@ -1089,6 +1181,7 @@ static void language_grid(int x, int y, int width, int choice, u32 foreground, u
         }
     }
 }
+#ifndef MAYOS_INSTALLED_X11
 static int language_hit(int px, int py, int x, int y, int width) {
     int cell = (width - LANGUAGE_GAP) / 2;
     for (int i = 0; i < MAY_LOCALE_COUNT; i++) {
@@ -1098,6 +1191,7 @@ static int language_hit(int px, int py, int x, int y, int width) {
     }
     return -1;
 }
+#endif
 static enum MayLocale language_move(enum MayLocale choice, int key) {
     int next = choice;
     if (key == 0x101) next -= 2;       /* Up */
@@ -1126,10 +1220,21 @@ typedef struct {
 static u32 animation_started[WINDOW_COUNT];
 static int animation_running[WINDOW_COUNT];
 static u32 animation_underlay[W * H];
+/* Immersive is a view, not a second maximize. Never overwrite the saved
+ * geometry (including an ordinary maximized window's restore rectangle). */
+#ifdef MAYOS_INSTALLED_X11
+static int immersive = -1;
+#else
+enum { immersive = -1 };
+#endif
 enum SettingsTab {
     SETTINGS_GENERAL, SETTINGS_DISPLAY, SETTINGS_SOUND, SETTINGS_NETWORK,
     SETTINGS_PERSONAL, SETTINGS_UPDATES, SETTINGS_ABOUT, SETTINGS_LANGUAGE,
-    SETTINGS_CREDITS, SETTINGS_TAB_COUNT
+    SETTINGS_CREDITS,
+#ifdef MAYOS_INSTALLED_X11
+    SETTINGS_POINTER, SETTINGS_DATETIME,
+#endif
+    SETTINGS_TAB_COUNT
 };
 enum DesktopMenu {
     MENU_MAYOS, MENU_APP, MENU_FILE, MENU_EDIT, MENU_GO, MENU_SECTIONS,
@@ -1143,10 +1248,15 @@ enum DockItem {
     DOCK_EDITOR, DOCK_EXPLORER, DOCK_TASK, DOCK_TRASH, DOCK_FIREFOX,
 #ifdef MAYOS_INSTALLED_X11
     DOCK_CALCULATOR, DOCK_PHOTOS, DOCK_SCREENSHOT, DOCK_ARCHIVE,
+    /* Running-only slots, in PlatformSystemApp order. */
+    DOCK_PDF, DOCK_CLOCK, DOCK_PAINT, DOCK_PLAYER,
 #endif
     DOCK_COUNT
 };
 #define DOCK_SLOT_COUNT DOCK_COUNT
+#ifdef MAYOS_INSTALLED_X11
+_Static_assert(DOCK_COUNT - DOCK_PDF == SYSTEM_APP_COUNT, "Missing system app Dock slot");
+#endif
 
 static int dock_level[DOCK_COUNT], dock_popup = -1;
 static int dock_layout(int items[DOCK_SLOT_COUNT]);
@@ -1155,10 +1265,35 @@ static int dock_slot_x(int slot, int count) {
     return (W - (16 + count * 57 + 14)) / 2 + 9 + slot * 57 +
            (slot == count - 1 ? 14 : 0);
 }
-#define WINDOW_CONTROL_SIZE 33
-#define WINDOW_CONTROL_GAP 3
-#define WINDOW_CONTROL_TOP 5
-#define WINDOW_TITLE_HEIGHT 36
+/* Keep the original logical client layouts in one coordinate space.
+ * Installed windows shorten only their title strip, not the outer bounds. */
+enum { SETTINGS_ORIGIN = 36, APP_ORIGIN = 43 };
+typedef struct {
+    int height, scale, button, top, icon, radius;
+} WindowBar;
+
+#ifdef MAYOS_INSTALLED_X11
+static int title_px(int pixels, int scale) {
+    return (pixels * 100 + scale / 2) / scale;
+}
+#endif
+
+static WindowBar window_bar(int id) {
+#ifdef MAYOS_INSTALLED_X11
+    if (id == immersive) return (WindowBar){.scale = 100};
+    MayDisplayInfo display;
+    display_get_info(&display);
+    /* Match native clients at 100–150%. Retain readable glyphs at high
+     * DPI and adequate logical drag space on the smaller desktop modes. */
+    int scale = display.scale_percent;
+    scale = scale < 100 ? 100 : scale > 150 ? 150 : scale;
+    int height = title_px(CHROME_TITLE, scale), button = title_px(CHROME_CONTROL, scale);
+    return (WindowBar){height, scale, button, (height - button) / 2,
+                       title_px(CHROME_ICON, scale), title_px(CHROME_HOVER_RADIUS, scale)};
+#else
+    return (WindowBar){id == 1 ? SETTINGS_ORIGIN : 42, 100, 33, 5, 20, 9};
+#endif
+}
 static u32 animation_frame;
 static void animate_window(int id) {
     animation_started[id] = ticks;
@@ -1206,19 +1341,35 @@ static int order[WINDOW_COUNT] = {0, 2, 3, 4,
                                  1}, focus = -1, dirty = 1;
 static int mx = 640, my = 360, buttons, oldbuttons, drag = -1, dragx, dragy;
 static int start_open = 0, context_open = 0, ctxx, ctxy, folder = 1, selected = -1, clip = -1,
-           cut = 0, settings_tab = SETTINGS_ABOUT;
+           cut = 0;
+#ifdef MAYOS_INSTALLED_X11
+static int settings_tab = SETTINGS_GENERAL;
+static int settings_focus = -1, settings_reveal, settings_grid, pref_reset_armed;
+static int pref_snapshot_valid;
+#else
+static int settings_tab = SETTINGS_ABOUT;
+#endif
 static int active_menu = -1, menu_row = -1;
+static int top_panel = 0;  /* 1=clock, 2=network, 3=display, 4=alerts, 5=power */
 static int menu_left[MENU_COUNT], menu_right[MENU_COUNT];
+#ifdef MAYOS_INSTALLED_X11
+void gui_cancel_menu(int dismiss_status) {
+    active_menu = menu_row = -1;
+    if (dismiss_status) top_panel = 0;
+}
+#endif
 static int settings_search_active = 0;
 static u32 display_trial_deadline;
 static unsigned display_trial_seconds;
 
+#ifndef MAYOS_INSTALLED_X11
 static void display_trial_finish(int keep) {
     if (!display_trial_deadline) return;
     if (!platform_display_finish(keep)) return;
     display_trial_deadline = 0;
     dirty = 1;
 }
+#endif
 
 static int sound_level = -1;
 static char settings_search[36];
@@ -1226,10 +1377,10 @@ static int contains(const char *a, const char *b);
 static const char *pointer_label(const char *zh, const char *en);
 static int file_scroll = 0;
 static int desktop_note_selected = 0;
-static int top_panel = 0;  /* 1=clock, 2=network, 3=display, 4=alerts, 5=power */
 #define TOP_STATUS_LEFT 964
 #define TOP_STATUS_STEP 34
 #define STATUS_PANEL_X (W - 336)
+enum { STATUS_PANEL_Y = 51, STATUS_PANEL_WIDTH = 318, STATUS_PANEL_HEIGHT = 235 };
 static int modal = 0, modal_target = -1;
 enum EasterEgg { EGG_CLOSED, EGG_CAT, EGG_TENSHI };
 static enum EasterEgg egg_open;
@@ -1340,8 +1491,30 @@ static const char *window_menu_name(int id) {
     }
 }
 
+#ifdef MAYOS_INSTALLED_X11
+static void fullscreen_set(int id, int animate) {
+    if (id == immersive) return;
+    const Window *w = &windows[id >= 0 ? id : immersive];
+    if (id >= 0) animation_running[id] = 0;
+    immersive = id;
+    drag = dock_popup = -1;
+    editor_dragging = start_open = context_open = top_panel = 0;
+    gui_cancel_title_press();
+    gui_cancel_menu(1);
+    platform_menu_end(0);
+    platform_fullscreen_motion(!high_contrast);
+    platform_fullscreen(id >= 0, w->x + w->w / 2, w->y + w->h / 2, animate);
+    dirty = 1;
+    serial(id >= 0 ? "MayOS: fullscreen entered\n" : "MayOS: fullscreen exited\n");
+}
+void gui_exit_fullscreen(void) { fullscreen_set(-1, 0); }
+#endif
+
 static void set_focus(int id) {
     if (focus == id) return;
+#ifdef MAYOS_INSTALLED_X11
+    gui_exit_fullscreen();
+#endif
     static const char *const names[] = {"files", "settings", "terminal", "editor", "explorer"
 #ifdef MAYOS_TASK_MANAGER
         , "task-manager"
@@ -1353,6 +1526,11 @@ static void set_focus(int id) {
     focus = id;
     active_menu = menu_row = -1;
     settings_search_active = 0;
+#ifdef MAYOS_INSTALLED_X11
+    settings_focus = -1;
+    settings_search[0] = 0;
+    settings_grid = settings_reveal = pref_reset_armed = 0;
+#endif
     serial("MayOS: active application menu: ");
     serial(id < 0 ? "desktop" : names[id]);
     serial("\n");
@@ -1374,11 +1552,35 @@ static void minimize_window(int id) {
     if (id == focus) focus_visible_window();
 }
 
+#ifdef MAYOS_INSTALLED_X11
+static void show_files(enum FilesPlace place) {
+    int opened = place == FILES_RESUME ? platform_files_open() : platform_files_location(place);
+    if (opened) return;
+    if (platform_files_ready()) {
+        serial("MayOS: native Files launch failed\n");
+        notify(pointer_label("文件管理器启动失败", "Could not launch Files"));
+    } else {
+        serial("MayOS: native Files unavailable\n");
+        notify(pointer_label("文件管理器不可用", "Files is not available"));
+    }
+}
+#endif
+
 static void raise_window(int id) {
+#ifdef MAYOS_INSTALLED_X11
+    if (id == 0) {
+        show_files(FILES_RESUME);
+        return;
+    }
+#endif
     if (id == 1 && !windows[id].open) {
         language_choice = display_language;
         language_save_failed = 0;
         settings_search[0] = 0;
+#ifdef MAYOS_INSTALLED_X11
+        settings_focus = -1;
+        settings_reveal = 0;
+#endif
     }
     if (!windows[id].open || windows[id].min) animate_window(id);
     int at = 0;
@@ -2088,9 +2290,15 @@ static void open_file(int i) {
     MayVfsNode info;
     if (!may_vfs_info(i, &info)) return;
     if (info.directory) {
+#ifdef MAYOS_INSTALLED_X11
+        if (i == 0) show_files(FILES_HOME);
+        else if (i >= 1 && i <= 3) show_files((enum FilesPlace)i);
+        else notify(pointer_label("这是 MayFS 工作区目录", "This folder belongs to the MayFS workspace"));
+#else
         folder = i;
         file_scroll = 0;
         selected = -1;
+#endif
         return;
     }
     if (editor_changed || editor_ime.size) {
@@ -2191,18 +2399,25 @@ static void accept_modal(void) {
         selected = i;
     }
     sync_notice();
+#ifdef MAYOS_INSTALLED_X11
+    /* The editor keeps MayFS documents; new notes need no legacy Files window. */
+    if (modal == 1) open_file(selected);
+#endif
     modal = 0;
 }
-static void palette(void) {
+static u32 theme_accent(int dark_theme, int choice) {
     const u32 dark_primary[] = {MAY_DARK_ACTION, 0x80d5ce, 0xafc6ff, 0xffb4a6, 0xf5ca6e, 0xcba9f8, MAY_MIKU_AQUA};
     const u32 light_primary[] = {0x252529, 0x006a64, 0x415f91, 0x904b40, 0x805700, 0x72518c, MAY_MIKU_LIGHT_ACCENT};
+    return dark_theme ? dark_primary[choice] : light_primary[choice];
+}
+static void palette(void) {
     bg = dark ? MAY_DARK_BACKGROUND : 0xf5f5f6;
     panel = dark ? MAY_DARK_PANEL : 0xffffff;
     surface_high = dark ? MAY_DARK_SURFACE : 0xf0f0f2;
     ink = dark ? MAY_DARK_INK : 0x19191c;
     muted = dark ? MAY_DARK_MUTED : 0x626268;
     line = dark ? MAY_DARK_LINE : 0xd9d9dd;
-    accent = dark ? dark_primary[accent_choice] : light_primary[accent_choice];
+    accent = theme_accent(dark, accent_choice);
     on_accent = dark ? MAY_DARK_ON_ACTION : 0xffffff;
     selected_fill = dark ? MAY_DARK_SELECTION : 0xe4e4e8;
     if (accent_choice == 6)
@@ -2275,19 +2490,64 @@ static void desktop_wallpaper(void) {
         for (int y = 42; y < H; y += 64) rect(0, y, W, 1, line);
     }
 }
+#ifdef MAYOS_INSTALLED_X11
+static const char *native_menu_name(enum NativeApp app) {
+    switch (app) {
+    case NATIVE_FILES: return L(FILES);
+    case NATIVE_PHOTOS: return pointer_label("照片", "Photos");
+    case NATIVE_ARCHIVE: return pointer_label("压缩包", "Archives");
+    case NATIVE_PDF: return pointer_label("PDF 阅读器", "PDF Reader");
+    case NATIVE_CLOCK: return pointer_label("时钟", "Clock");
+    case NATIVE_PAINT: return pointer_label("画图", "Paint");
+    case NATIVE_PLAYER: return pointer_label("媒体播放器", "Media Player");
+    case NATIVE_FIREFOX: return "Firefox";
+    default: return platform_menu()->name[0] ? platform_menu()->name : pointer_label("应用", "Application");
+    }
+}
+
+static const int native_dock[] = {
+    [NATIVE_FILES] = DOCK_FILES, [NATIVE_PHOTOS] = DOCK_PHOTOS, [NATIVE_ARCHIVE] = DOCK_ARCHIVE,
+    [NATIVE_PDF] = DOCK_PDF, [NATIVE_CLOCK] = DOCK_CLOCK, [NATIVE_PAINT] = DOCK_PAINT,
+    [NATIVE_PLAYER] = DOCK_PLAYER, [NATIVE_FIREFOX] = DOCK_FIREFOX
+};
+static int dock_state(int item);
+static void dock_action(int item, int row);
+#endif
 static const char *menu_label(enum DesktopMenu menu) {
+#ifdef MAYOS_INSTALLED_X11
+    const NativeMenu *native = platform_menu();
+    if (native->app != NATIVE_NONE) {
+        switch (menu) {
+        case MENU_MAYOS: return "MayOS";
+        case MENU_APP: return native_menu_name(native->app);
+        case MENU_GO: return native->app == NATIVE_FILES ? pointer_label("前往", "Go") : 0;
+        case MENU_WINDOW: return L(WINDOW);
+        case MENU_HELP: return L(HELP);
+        default: return 0;
+        }
+    }
+#endif
     switch (menu) {
     case MENU_MAYOS: return "MayOS";
     case MENU_APP: return window_menu_name(focus);
     case MENU_FILE: return focus == 0 || focus == 3 ? L(FILE) : 0;
     case MENU_EDIT: return focus == 0 || focus == 3 ? L(EDIT) : 0;
-    case MENU_GO: return focus == 0 ? pointer_label("前往", "Go") : 0;
+    case MENU_GO:
+#ifdef MAYOS_INSTALLED_X11
+        return focus < 0 ? pointer_label("前往", "Go") : 0;
+#else
+        return focus == 0 ? pointer_label("前往", "Go") : 0;
+#endif
     case MENU_SECTIONS: return focus == 1 ? pointer_label("分类", "Sections") : 0;
     case MENU_INPUT: return focus == 3 ? pointer_label("输入", "Input") : 0;
     case MENU_SHELL: return focus == 2 ? "Shell" : 0;
     case MENU_NAVIGATE: return focus == 4 ? pointer_label("导航", "Navigate") : 0;
     case MENU_VIEW: return focus < 0 ? L(VIEW) : 0;
     case MENU_WINDOW:
+#ifdef MAYOS_INSTALLED_X11
+        for (int i = NATIVE_FILES; i <= NATIVE_FIREFOX; i++)
+            if (dock_state(native_dock[i])) return L(WINDOW);
+#endif
         for (int i = 0; i < WINDOW_COUNT; i++)
             if (windows[i].open) return L(WINDOW);
         return 0;
@@ -2296,8 +2556,10 @@ static const char *menu_label(enum DesktopMenu menu) {
     }
 }
 
-static void desktop(void) {
-    desktop_wallpaper();
+/* The live menu and status strip are shared with full-screen apps.
+ * Only wallpaper and desktop shortcuts belong to the background. */
+static void desktop(int background) {
+    if (background) desktop_wallpaper();
     rect(0, 0, W, 32, dark ? 0x050506 : 0xf9f9fb);
     rect(0, 31, W, 1, accent_choice == 6 && !high_contrast ? MAY_MIKU_AQUA : dark ? 0x171719 : line);
     /* Compact monitor mark and dynamically spaced menus.  Never place a
@@ -2338,7 +2600,7 @@ static void desktop(void) {
     rect(22, 24, 10, 1, ink);
 #endif
     int count = 0;
-    for (int i = 4; i < FS_MAX && count < 15; i++) {
+    for (int i = 4; background && i < FS_MAX && count < 15; i++) {
         if (!files[i].used || files[i].parent != 2) continue;
         int x = 125 + (count % 5) * 124, y = 96 + (count / 5) * 100;
         int hover = inside(mx, my, x, y, 104, 90);
@@ -2352,13 +2614,81 @@ static void desktop(void) {
     const int status_icons[] = {4, 8, 7, 12};
     for (int i = 0; i < 4; i++)
         symbol(TOP_STATUS_LEFT + i * TOP_STATUS_STEP, 7, status_icons[i], 18, muted);
-    const char *clock_label = "Tue Jan 28  10:24";
-    text(W - 18 - (int)strlen(clock_label) * 8, 6, clock_label, muted);
+#ifdef MAYOS_LINUX
+    /* One snapshot per frame, shared by the strip, popover and settings. */
+    const char *days[]={pointer_label("周日","Sun"),pointer_label("周一","Mon"),
+        pointer_label("周二","Tue"),pointer_label("周三","Wed"),pointer_label("周四","Thu"),
+        pointer_label("周五","Fri"),pointer_label("周六","Sat")};
+    clock_face(&desktop_time,clock_prefs,time(NULL),days);
+    text(W-18-text_width(desktop_time.bar),6,desktop_time.bar,muted);
+#else
+    /* The freestanding desktop has no wall-clock source. */
+    text(W-154,6,"Uptime (s)",muted);
+    numtext(W-70,6,ticks/100,muted);
+#endif
 }
-static int window_control_x(const Window *w, int index) {
-    return w->w - 14 - WINDOW_CONTROL_SIZE -
-           (2 - index) * (WINDOW_CONTROL_SIZE + WINDOW_CONTROL_GAP);
+/* Give every client the reclaimed rows at its top. Drawing and mouse,
+ * keyboard, selection drag and paging all use this same temporary viewport;
+ * geometry, maximize/restore, position and the bottom edge never move. */
+static Window window_bounds(int id) {
+    Window w = windows[id];
+    if (id == immersive) {
+        /* Client coordinates normally exclude a one-pixel outer border. */
+        w.x = -1;
+        w.y = 32;
+        w.w = W + 2;
+        w.h = H - w.y + 1;
+    }
+    return w;
 }
+
+static Window client_window(int id) {
+    Window client = window_bounds(id);
+#ifdef MAYOS_INSTALLED_X11
+    int recovered = (id == 1 ? SETTINGS_ORIGIN : APP_ORIGIN) - window_bar(id).height;
+    client.y -= recovered;
+    client.h += recovered;
+#endif
+    return client;
+}
+
+static int window_control_x(const Window *w, WindowBar bar, int index) {
+#ifdef MAYOS_INSTALLED_X11
+    return w->w - title_px(chrome_control_offset(index), bar.scale);
+#else
+    return w->w - 14 - bar.button - (2 - index) * (bar.button + 3);
+#endif
+}
+
+static int window_control_hit(const Window *w, WindowBar bar, int index, int x, int y) {
+    return inside(x - w->x, y - w->y, window_control_x(w, bar, index),
+                  bar.top, bar.button, bar.button);
+}
+
+#ifdef MAYOS_INSTALLED_X11
+static void window_caption(const Window *w, WindowBar bar, int id) {
+    int inset = title_px(CHROME_INSET, bar.scale);
+    rect(w->x + inset, w->y + bar.height - 1, w->w - 2 * inset, 1, line);
+    const int icons[] = {0, 1, 2, 5, 4,
+#ifdef MAYOS_TASK_MANAGER
+                         11,
+#endif
+                         LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR};
+    _Static_assert(sizeof(icons) / sizeof(*icons) == WINDOW_COUNT, "Missing title icon");
+    symbol(w->x + inset, w->y + (bar.height - bar.icon) / 2, icons[id], bar.icon, muted);
+    int x = w->x + title_px(CHROME_TEXT, bar.scale);
+    int right = w->x + window_control_x(w, bar, 0) - title_px(8, bar.scale);
+    int h = title_px(19, bar.scale), cell = title_px(8, bar.scale);
+    const char *title = window_menu_name(id);
+    while (*title) {
+        int cp = may_utf8_next(&title), src = glyph_width(cp), advance = src / 8 * cell;
+        if (x + advance > right) break;
+        app_glyph(x, w->y + (bar.height - h) / 2, glyph_pixels(cp, display_language),
+                  16, src, 20, advance, h, focus == id ? ink : muted);
+        x += advance;
+    }
+}
+#endif
 #ifdef MAYOS_LINUX
 enum { WINDOW_RADIUS = 12, WINDOW_INNER_RADIUS = WINDOW_RADIUS - 1 };
 
@@ -2398,16 +2728,14 @@ static void frame(int id) {
                    dark ? 0x010102 : 0xcccdd1);
     ui_card(w->x, w->y, w->w, w->h, 25, panel);
 #endif
+    WindowBar bar = window_bar(id);
+#ifdef MAYOS_INSTALLED_X11
+    window_caption(w, bar, id);
+#else
     if (id != 1) {
-        rect(w->x + 24, w->y + 43, w->w - 48, 1, line);
+        rect(w->x + 24, w->y + APP_ORIGIN, w->w - 48, 1, line);
         int icon = id == 0 ? 0 : id == 4 ? 4 : id == 3 ? 5 : 2;
         const char *title = id < 4 ? window_menu_name(id) : w->title;
-#ifdef MAYOS_INSTALLED_X11
-        if (id == CALCULATOR_WINDOW) {
-            icon = (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR);
-            title = window_menu_name(id);
-        }
-#endif
         symbol(w->x + 18, w->y + 11, icon, 22, muted);
         text(w->x + 48, w->y + 11, title, focus == id ? ink : muted);
 #ifndef MAYOS_LINUX
@@ -2416,12 +2744,18 @@ static void frame(int id) {
                    w->x + w->w - 4, w->y + w->h - 8 - i * 5, 1, muted);
 #endif
     }
+#endif
     const int kinds[] = {15, w->max ? 29 : 16, 14};
     for (int i = 0; i < 3; i++) {
-        int x = w->x + window_control_x(w, i), y = w->y + WINDOW_CONTROL_TOP;
-        int hover = focus == id && inside(mx, my, x, y, WINDOW_CONTROL_SIZE, WINDOW_CONTROL_SIZE);
-        if (hover) soft_roundrect(x, y, WINDOW_CONTROL_SIZE, WINDOW_CONTROL_SIZE, 9, selected_fill);
+        int x = w->x + window_control_x(w, bar, i), y = w->y + bar.top;
+        int hover = focus == id && window_control_hit(w, bar, i, mx, my);
+        if (hover) soft_roundrect(x, y, bar.button, bar.button, bar.radius, selected_fill);
+#ifdef MAYOS_INSTALLED_X11
+        symbol(x + (bar.button - bar.icon + 1) / 2, w->y + (bar.height - bar.icon) / 2,
+               kinds[i], bar.icon, hover ? ink : muted);
+#else
         symbol(x + 6, y + 6, kinds[i], 20, hover ? ink : muted);
+#endif
     }
 #ifndef MAYOS_LINUX
     if (high_contrast)
@@ -2432,6 +2766,7 @@ static const char *pointer_label(const char *zh, const char *en) {
     return display_language == MAY_ZH_HANS || display_language == MAY_ZH_HANT ? zh : en;
 }
 
+#ifndef MAYOS_INSTALLED_X11
 /* Keep the legacy desktop controls and Windows pointer choices in one Settings tab. */
 static void personalization(int x, int y, int width) {
     heading_text(x, y - 8, pointer_label("个性化", "Personalization"), ink);
@@ -2530,24 +2865,51 @@ static void personalization(int x, int y, int width) {
          pointer_label("CUR、ANI 或旧版 PPM", "CUR, ANI or legacy PPM"), muted);
 }
 
+#endif
 static const char *settings_label(int tab) {
     const char *labels[] = {L(GENERAL), L(DISPLAY), L(SOUND), L(NETWORK),
+#ifdef MAYOS_INSTALLED_X11
+        L(APPEARANCE), L(UPDATES), L(ABOUT), L(LANG_REGION), pointer_label("开源组件", "Open source"),
+        pointer_label("鼠标指针", "Pointer"), pointer_label("日期与时间", "Date & Time")};
+#else
         pointer_label("个性化", "Personalization"), L(UPDATES), L(ABOUT),
         L(LANG_REGION), pointer_label("开源组件", "Open source")};
+#endif
     return labels[tab];
 }
 static int settings_match(int tab) {
+#ifdef MAYOS_INSTALLED_X11
+    const char *keywords[] = {"general device storage MayFS profile rename session tongyong shebei",
+        "display resolution scale monitor xianshi suofang", "sound audio volume shengyin yinliang",
+        "network ethernet ip address dns gateway wangluo", "personalization appearance dark light theme accent desktop wallpaper miku bing motion contrast waiguan bizhi zhuti",
+        "updates update github gengxin", "about version kernel cpu memory guanyu", "language region locale yuyan",
+        "open source licenses kaiyuan", "mouse pointer size cursor shubiao zhizhen",
+        "clock time date timezone zone utc ntp format 12h 24h riqi shijian shiqu"};
+    _Static_assert(sizeof(keywords)/sizeof(*keywords) == SETTINGS_TAB_COUNT, "Missing settings keywords");
+#else
     const char *keywords[] = {"general device storage MayFS", "display resolution scale",
         "sound audio", "network ethernet ip", "personalization desktop pointer mouse",
         "updates update", "about version kernel", "language region locale", "open source licenses"};
+#endif
     return contains(settings_label(tab), settings_search) || contains(keywords[tab], settings_search);
 }
 static void select_settings(int tab) {
+#ifdef MAYOS_INSTALLED_X11
+    settings_focus = -1;
+    settings_grid = tab == SETTINGS_LANGUAGE;
+    settings_reveal = pref_reset_armed = pref_snapshot_valid = 0;
+#endif
     if (tab != settings_tab) {
+#ifndef MAYOS_INSTALLED_X11
         animate_window(1);
+#endif
         language_choice = display_language;
         language_save_failed = 0;
+#ifdef MAYOS_INSTALLED_X11
+        if (tab == SETTINGS_POINTER) {
+#else
         if (tab == SETTINGS_PERSONAL) {
+#endif
             u32 size;
             int preset = cursor_style == POINTER_CUSTOM ? cursor_active_source :
                 platform_pointer_asset(&size) ? POINTER_ISO : POINTER_CUR;
@@ -2555,7 +2917,11 @@ static void select_settings(int tab) {
         }
     }
     settings_tab = tab;
+#ifdef MAYOS_INSTALLED_X11
+    if (tab == SETTINGS_SOUND) sound_level = platform_audio_rescan();
+#else
     if (tab == SETTINGS_SOUND) sound_level = platform_audio_volume();
+#endif
 }
 static void open_settings(int tab) {
     settings_search[0] = 0;
@@ -2563,8 +2929,12 @@ static void open_settings(int tab) {
     raise_window(1);
     select_settings(tab);
 }
-#define SETTINGS_ROW_Y 128
-#define SETTINGS_ROW_HEIGHT 32
+#ifndef MAYOS_INSTALLED_X11
+#define SETTINGS_SEARCH_Y 82
+#define SETTINGS_ROW_Y (SETTINGS_SEARCH_Y + 46)
+#define SETTINGS_ROW_HEIGHT APP_PX(32)
+#define SETTINGS_ITEM_HEIGHT APP_PX(29)
+#endif
 
 static MayReleasePreview remote_release;
 static int remote_loading, remote_result = -2;
@@ -2641,25 +3011,31 @@ static const char *browser_button(void) {
     return pointer_label("打开 Explorer", "Open Explorer");
 }
 
+#ifdef MAYOS_INSTALLED_X11
+#include "../linux/installed/settings.h"
+#else
 static void settings(Window *w) {
     int x = w->x, y = w->y, cx = x + 264, cy = y + 53, cw = w->w - 286;
-    rect(x + 1, y + 36, 240, w->h - 38, dark ? 0x080809 : 0xf7f7f9);
-    rect(x + 240, y + 36, 1, w->h - 38, line);
+    rect(x + 1, y + SETTINGS_ORIGIN, 240, w->h - SETTINGS_ORIGIN - 2, dark ? 0x080809 : 0xf7f7f9);
+    rect(x + 240, y + SETTINGS_ORIGIN, 1, w->h - SETTINGS_ORIGIN - 2, line);
+#ifndef MAYOS_INSTALLED_X11
     heading_text(x + 20, y + 49, L(SETTINGS), ink);
-    ui_card(x + 18, y + 82, 207, 34, 17, settings_search_active ? selected_fill :
+#endif
+    int search_y = y + SETTINGS_SEARCH_Y;
+    ui_card(x + 18, search_y, 207, APP_PX(34), APP_PX(17), settings_search_active ? selected_fill :
             dark ? 0x111113 : surface_high);
-    symbol(x + 28, y + 90, 19, 15, muted);
-    text(x + 51, y + 91, settings_search[0] ? settings_search : L(SEARCH_SETTINGS),
+    symbol(x + 28, search_y + 8, 19, 15, muted);
+    text(x + 51, search_y + 9, settings_search[0] ? settings_search : L(SEARCH_SETTINGS),
          settings_search[0] ? ink : muted);
-    if (settings_search[0]) symbol(x + 204, y + 91, 14, 14, muted);
+    if (settings_search[0]) symbol(x + 204, search_y + 9, 14, 14, muted);
     const int tab_icons[] = {1, 23, 24, 8, 25, 26, 27, 28, 5};
     int row = 0;
     for (int i = 0; i < SETTINGS_TAB_COUNT; i++) {
         if (!settings_match(i)) continue;
         int yy = y + SETTINGS_ROW_Y + row++ * SETTINGS_ROW_HEIGHT;
         if (settings_tab == i)
-            soft_roundrect(x + 18, yy, 207, 29, 9, selected_fill);
-        symbol(x + 29, yy + 5, tab_icons[i], 18, settings_tab == i ? ink : muted);
+            soft_roundrect(x + 18, yy, 207, SETTINGS_ITEM_HEIGHT, 9, selected_fill);
+        symbol(x + 29, yy + 5, tab_icons[i], APP_PX(18), settings_tab == i ? ink : muted);
         text(x + 61, yy + 4, settings_label(i), settings_tab == i ? ink : muted);
     }
     if (!row) text(x + 18, y + SETTINGS_ROW_Y + 7, pointer_label("没有匹配项目", "No matching settings"), muted);
@@ -2917,6 +3293,7 @@ static void settings(Window *w) {
         personalization(cx, cy, cw);
     }
 }
+#endif
 static int file_list[FS_MAX], file_count;
 static void files_up(void) {
     MayVfsNode node;
@@ -2932,7 +3309,7 @@ static void build_file_list(void) {
 }
 static void files_draw(Window *w) {
     int x = w->x, y = w->y;
-    rect(x + 1, y + 43, 146, w->h - 44, bg);
+    rect(x + 1, y + APP_ORIGIN, 146, w->h - APP_ORIGIN - 1, bg);
     text(x + 20, y + 65, L(LOCATIONS), muted);
     const char *nav[] = {
 #ifdef MAYOS_LINUX
@@ -3013,9 +3390,9 @@ static void files_draw(Window *w) {
     }
 }
 static void terminal_draw(Window *w) {
-    int x = w->x + 1, y = w->y + 43;
-    rect(x, y, w->w - 2, w->h - 44, dark ? 0x09090a : 0xf6f6f8);
-    int rows = (w->h - 108) / 21;
+    int x = w->x + 1, y = w->y + APP_ORIGIN;
+    rect(x, y, w->w - 2, w->h - APP_ORIGIN - 1, dark ? 0x09090a : 0xf6f6f8);
+    int rows = (w->h - 108) / APP_PX(21);
     int end = out_count - scroll;
     if (end < 0)
         end = 0;
@@ -3023,14 +3400,14 @@ static void terminal_draw(Window *w) {
     if (start < 0)
         start = 0;
     for (int i = start; i < end; i++)
-        text(x + 18, y + 12 + (i - start) * 21, output[i], ink);
+        text(x + 18, y + 12 + (i - start) * APP_PX(21), output[i], ink);
     int py = w->y + w->h - 48;
     int xx = text(x + 18, py, profile_name, accent);
     xx = text(xx, py, "@mayos", accent);
     xx = text(xx, py, ":~ $ ", muted);
     text(xx, py, command, ink);
     if (ticks % 100 < 55)
-        rect(xx + cmdlen * 8, py + 3, 7, 16, accent);
+        rect(xx + cmdlen * APP_CELL, py + 3, APP_PX(7), APP_PX(16), accent);
     rect(x + 1, w->y + w->h - 29, w->w - 4, 1, line);
     text(x + 18, w->y + w->h - 24, "MayShell / " PLATFORM_SHORT, muted);
     text(x + w->w - 220, w->y + w->h - 24, "↑ 历史   ↓ 清空   F1 终端", muted);
@@ -3237,7 +3614,7 @@ static EditorCell editor_cells[FILE_CAP];
 static int editor_cell_count;
 
 static void editor_layout(const Window *w) {
-    int row = 0, column = 0, columns = (w->w - 48) / 8;
+    int row = 0, column = 0, columns = (w->w - 48) / APP_CELL;
     const char *p = editor_buf;
     editor_cell_count = 0;
     while (*p) {
@@ -3286,7 +3663,8 @@ static int editor_nearest(int row, int column) {
 }
 
 static void editor_move(int key) {
-    editor_layout(&windows[3]);
+    Window client = client_window(3);
+    editor_layout(&client);
     int extend = key & MAYOS_KEY_EXTEND;
     key &= ~MAYOS_KEY_EXTEND;
     int current = editor_cell_at(editor_caret), next = current;
@@ -3324,14 +3702,14 @@ static void editor_move(int key) {
 
 static void editor_select_at(const Window *w, int x, int y) {
     editor_layout(w);
-    int row = editor_scroll_row + (y > w->y + 116 ? (y - w->y - 116) / 22 : 0);
+    int row = editor_scroll_row + (y > w->y + 116 ? (y - w->y - 116) / APP_LINE : 0);
     if (row > editor_cells[editor_cell_count].row) row = editor_cells[editor_cell_count].row;
-    editor_caret = editor_cells[editor_nearest(row, (x - w->x - 22 + 4) / 8)].byte;
+    editor_caret = editor_cells[editor_nearest(row, (x - w->x - 22 + APP_CELL / 2) / APP_CELL)].byte;
 }
 
 static void editor_body(Window *w, int bottom) {
     editor_layout(w);
-    int x = w->x + 22, top = w->y + 116, visible = (bottom - top - 20) / 22 + 1;
+    int x = w->x + 22, top = w->y + 116, visible = (bottom - top - APP_GLYPH_HEIGHT) / APP_LINE + 1;
     int caret = editor_cell_at(editor_caret), anchor = editor_cell_at(editor_anchor);
     int row = editor_cells[caret].row;
     if (row < editor_scroll_row) editor_scroll_row = row;
@@ -3340,13 +3718,13 @@ static void editor_body(Window *w, int bottom) {
     for (int i = 0; i <= editor_cell_count; i++) {
         EditorCell cell = editor_cells[i];
         if (cell.row < editor_scroll_row) continue;
-        int py = top + (cell.row - editor_scroll_row) * 22;
-        if (py + 20 > bottom) break;
-        int px = x + cell.column * 8;
+        int py = top + (cell.row - editor_scroll_row) * APP_LINE;
+        if (py + APP_GLYPH_HEIGHT > bottom) break;
+        int px = x + cell.column * APP_CELL;
         if (i >= low && i < high) {
             int span = editor_cells[i + 1].row == cell.row
-                       ? (editor_cells[i + 1].column - cell.column) * 8 : glyph_width(cell.cp);
-            rect(px, py, span > 0 ? span : 8, 20, selected_fill);
+                       ? (editor_cells[i + 1].column - cell.column) * APP_CELL : app_advance(cell.cp);
+            rect(px, py, span > 0 ? span : APP_CELL, APP_GLYPH_HEIGHT, selected_fill);
         }
         if (cell.cp && cell.cp != '\r' && cell.cp != '\n' && cell.cp != '\t' &&
             (cell.cp != 0xfeff || cell.byte)) {
@@ -3355,7 +3733,7 @@ static void editor_body(Window *w, int bottom) {
             scalar[size] = 0;
             text(px, py, scalar, ink);
         }
-        if (i == caret && focus == 3 && ticks % 100 < 55) rect(px, py + 2, 2, 18, accent);
+        if (i == caret && focus == 3 && ticks % 100 < 55) rect(px, py + 2, 2, APP_PX(18), accent);
     }
 }
 
@@ -3371,7 +3749,7 @@ static void editor_draw(Window *w) {
     const char *at = name, *end = name;
     int name_width = w->w - 392;
     while (*at) {
-        name_width -= glyph_width(may_utf8_next(&at));
+        name_width -= app_advance(may_utf8_next(&at));
         if (name_width < 0) break;
         end = at;
     }
@@ -3406,14 +3784,14 @@ static void editor_draw(Window *w) {
 static char explorer_query[72], explorer_bookmark[72];
 static int explorer_scroll;
 static const char explorer_home[] = "https://example.com/";
-enum { EXPLORER_PAGE_Y = 143, EXPLORER_FOOTER = 38, EXPLORER_ROW = 21 };
+enum { EXPLORER_PAGE_Y = 143, EXPLORER_FOOTER = 38, EXPLORER_ROW = APP_PX(21) };
 
 /* Advance by decoded characters so a wrapped line never splits UTF-8. */
 static const char *explorer_line(const char *line, int width, const char **end) {
     const char *next = line;
     while (*next && *next != '\n') {
         const char *glyph = next;
-        width -= glyph_width(may_utf8_next(&next));
+        width -= app_advance(may_utf8_next(&next));
         if (width < 0) {
             next = glyph;
             break;
@@ -3544,7 +3922,16 @@ static void calculator_key(int key) {
         calc_key(calculator_units ? &conversion : &calculator, key);
 }
 
-static int calculator_left(const Window *w) { return w->x + (w->w - 548) / 2; }
+enum {
+    CALC_COL = APP_PX(77), CALC_ROW = APP_PX(47),
+    CALC_KEY_W = APP_PX(69), CALC_KEY_H = APP_PX(40),
+    CALC_KEYS_Y = 178, CALC_PANEL_W = 3 * CALC_COL + CALC_KEY_W,
+    CALC_DETAILS = CALC_PANEL_W + APP_PX(18), CALC_DETAILS_W = APP_PX(230),
+    CALC_TAB = 2 * CALC_COL, CALC_TAB_W = CALC_PANEL_W - CALC_TAB
+};
+static int calculator_left(const Window *w) {
+    return w->x + (w->w - CALC_DETAILS - CALC_DETAILS_W) / 2;
+}
 
 static void calculator_draw(Window *w) {
     int x = calculator_left(w), y = w->y;
@@ -3553,12 +3940,12 @@ static void calculator_draw(Window *w) {
     if (current->error == 1) label = pointer_label("不能除以零", "Cannot divide by zero");
     if (current->error == 2) label = pointer_label("结果超出范围", "Result out of range");
     for (int tab = 0; tab < 2; tab++) {
-        int left = x + tab * 154;
-        ui_card(left, y + 57, 146, 32, 9, tab == calculator_units ? selected_fill : surface_high);
-        center_text(left, 146, y + 62, tab ? pointer_label("单位换算", "Convert") :
+        int left = x + tab * CALC_TAB;
+        ui_card(left, y + 57, CALC_TAB_W, APP_PX(32), 9, tab == calculator_units ? selected_fill : surface_high);
+        center_text(left, CALC_TAB_W, y + 62, tab ? pointer_label("单位换算", "Convert") :
                     pointer_label("标准", "Standard"), ink);
     }
-    ui_card(x, y + 101, 300, 76, 13, bg);
+    ui_card(x, y + 97, CALC_PANEL_W, APP_PX(76), 13, bg);
     if (!calculator_units && current->pending) {
         char expression[CALC_DISPLAY + 4];
         calc_format(current->left, expression);
@@ -3566,37 +3953,37 @@ static void calculator_draw(Window *w) {
         expression[length] = ' ';
         expression[length + 1] = (char)current->pending;
         expression[length + 2] = 0;
-        text(x + 15, y + 110, expression, muted);
+        text(x + 15, y + 104, expression, muted);
     } else if (calculator_units) {
-        text(x + 15, y + 110, conversion_reverse ? calculator_conversions[conversion_kind].to :
+        text(x + 15, y + 104, conversion_reverse ? calculator_conversions[conversion_kind].to :
              calculator_conversions[conversion_kind].from, muted);
     }
     int label_width = text_width(label);
-    if (label_width * 3 / 2 <= 270)
-        heading_text(x + 285 - label_width * 3 / 2, y + 134, label, ink);
+    if (label_width * 3 / 2 <= CALC_PANEL_W - 28)
+        heading_text(x + CALC_PANEL_W - 14 - label_width * 3 / 2, y + 125, label, ink);
     else
-        text(x + 285 - label_width, y + 142, label, ink);
+        text(x + CALC_PANEL_W - 14 - label_width, y + 132, label, ink);
     for (int i = 0; i < 20; i++) {
-        int left = x + (i % 4) * 77, top = y + 190 + (i / 4) * 47;
+        int left = x + (i % 4) * CALC_COL, top = y + CALC_KEYS_Y + (i / 4) * CALC_ROW;
         int available = calculator_key_available(calculator_buttons[i].key);
-        int hover = available && inside(mx, my, left, top, 69, 40);
-        ui_card(left, top, 69, 40, 10, hover || (i == 19 && available) ? selected_fill : surface_high);
-        center_text(left, 69, top + 9, calculator_buttons[i].label, available ? ink : muted);
+        int hover = available && inside(mx, my, left, top, CALC_KEY_W, CALC_KEY_H);
+        ui_card(left, top, CALC_KEY_W, CALC_KEY_H, 10, hover || (i == 19 && available) ? selected_fill : surface_high);
+        center_text(left, CALC_KEY_W, top + 8, calculator_buttons[i].label, available ? ink : muted);
     }
 
-    int right = x + 318;
-    ui_card(right, y + 57, 230, 361, 14, bg);
+    int right = x + CALC_DETAILS;
+    ui_card(right, y + 57, CALC_DETAILS_W, CALC_KEYS_Y + 4 * CALC_ROW + CALC_KEY_H - 57, 14, bg);
     if (calculator_units) {
         heading_text(right + 12, y + 72, pointer_label("单位", "Units"), ink);
         for (int i = 0; i < 4; i++) {
             char pair[30];
             snprintf(pair, sizeof(pair), "%s / %s", calculator_conversions[i].from, calculator_conversions[i].to);
-            int left = right + 12 + (i % 2) * 106, top = y + 111 + (i / 2) * 45;
-            ui_card(left, top, 99, 35, 9, i == conversion_kind ? selected_fill : surface_high);
-            center_text(left, 99, top + 7, pair, ink);
+            int left = right + 12 + (i % 2) * 95, top = y + 106 + (i / 2) * 41;
+            ui_card(left, top, 88, 32, 9, i == conversion_kind ? selected_fill : surface_high);
+            center_text(left, 88, top + 6, pair, ink);
         }
-        ui_card(right + 12, y + 208, 206, 34, 9, surface_high);
-        center_text(right + 12, 206, y + 215, pointer_label("交换单位", "Swap units"), ink);
+        ui_card(right + 12, y + 195, CALC_DETAILS_W - 24, 31, 9, surface_high);
+        center_text(right + 12, CALC_DETAILS_W - 24, y + 201, pointer_label("交换单位", "Swap units"), ink);
         double input = strtod(conversion.display, NULL);
         double scale = calculator_conversions[conversion_kind].scale;
         double offset = calculator_conversions[conversion_kind].offset;
@@ -3609,20 +3996,20 @@ static void calculator_draw(Window *w) {
     }
     heading_text(right + 12, y + 72, pointer_label("历史", "History"), ink);
     if (calculator.history_count) {
-        ui_card(right + 153, y + 66, 64, 31, 8, surface_high);
-        center_text(right + 153, 64, y + 71, pointer_label("清除", "Clear"), ink);
+        ui_card(right + CALC_DETAILS_W - 76, y + 66, 64, 31, 8, surface_high);
+        center_text(right + CALC_DETAILS_W - 76, 64, y + 71, pointer_label("清除", "Clear"), ink);
     } else {
         text(right + 12, y + 121, pointer_label("暂无记录", "No calculations yet"), muted);
     }
     for (unsigned i = 0; i < calculator.history_count; i++) {
-        int top = y + 111 + (int)i * 58;
-        if (inside(mx, my, right + 8, top, 214, 53))
-            ui_card(right + 8, top, 214, 53, 8, surface_high);
+        int top = y + 106 + (int)i * 52;
+        if (inside(mx, my, right + 8, top, CALC_DETAILS_W - 16, 47))
+            ui_card(right + 8, top, CALC_DETAILS_W - 16, 47, 8, surface_high);
         char expression[sizeof(calculator.history[i].expression)];
         copy(expression, calculator.history[i].expression, sizeof(expression));
-        if (text_width(expression) > 198) {
+        if (text_width(expression) > CALC_DETAILS_W - 32) {
             size_t length = strlen(expression);
-            while (length && text_width(expression) > 174) expression[--length] = 0;
+            while (length && text_width(expression) > CALC_DETAILS_W - 56) expression[--length] = 0;
             memcpy(expression + length, "...", 4);
         }
         text(right + 15, top + 2, expression, muted);
@@ -3633,41 +4020,45 @@ static void calculator_draw(Window *w) {
 static void calculator_click(Window *w) {
     int x = mx - calculator_left(w), y = my - w->y;
     for (int i = 0; i < 2; i++) {
-        if (inside(x, y, i * 154, 57, 146, 32)) {
+        if (inside(x, y, i * CALC_TAB, 57, CALC_TAB_W, APP_PX(32))) {
             calculator_units = i;
             return;
         }
     }
     for (int i = 0; i < 20; i++) {
-        if (inside(x, y, (i % 4) * 77, 190 + (i / 4) * 47, 69, 40)) {
+        if (inside(x, y, (i % 4) * CALC_COL, CALC_KEYS_Y + (i / 4) * CALC_ROW, CALC_KEY_W, CALC_KEY_H)) {
             calculator_key(calculator_buttons[i].key);
             return;
         }
     }
     if (calculator_units) {
         for (int i = 0; i < 4; i++) {
-            if (inside(x, y, 330 + (i % 2) * 106, 111 + (i / 2) * 45, 99, 35)) {
+            if (inside(x, y, CALC_DETAILS + 12 + (i % 2) * 95, 106 + (i / 2) * 41, 88, 32)) {
                 conversion_kind = i;
                 conversion_reverse = 0;
                 return;
             }
         }
-        if (inside(x, y, 330, 208, 206, 34)) conversion_reverse = !conversion_reverse;
-    } else if (inside(x, y, 471, 66, 64, 31)) {
+        if (inside(x, y, CALC_DETAILS + 12, 195, CALC_DETAILS_W - 24, 31)) conversion_reverse = !conversion_reverse;
+    } else if (inside(x, y, CALC_DETAILS + CALC_DETAILS_W - 76, 66, 64, 31)) {
         calculator.history_count = 0;
     } else {
         for (unsigned i = 0; i < calculator.history_count; i++)
-            if (inside(x, y, 326, 111 + (int)i * 58, 214, 53)) calc_recall(&calculator, i);
+            if (inside(x, y, CALC_DETAILS + 8, 106 + (int)i * 52, CALC_DETAILS_W - 16, 47)) calc_recall(&calculator, i);
     }
 }
 #endif
 
+/* Only desktop-owned windows index windows[]. An external client must
+ * never borrow the open/minimized flag or actions of the old Files window. */
 static int dock_window(int item) {
 #ifdef MAYOS_INSTALLED_X11
     if (item == DOCK_CALCULATOR) return CALCULATOR_WINDOW;
-    if (item == DOCK_PHOTOS || item == DOCK_SCREENSHOT || item == DOCK_ARCHIVE) return 0;
+    if (item == DOCK_FILES) return -1;
+#else
+    if (item == DOCK_TRASH) return 0;
 #endif
-    return item == DOCK_TRASH || item == DOCK_FIREFOX ? 0 : item - 1;
+    return item >= DOCK_FILES && item <= DOCK_TASK ? item - DOCK_FILES : -1;
 }
 
 static int dock_layout(int items[DOCK_SLOT_COUNT]) {
@@ -3690,11 +4081,21 @@ static int dock_layout(int items[DOCK_SLOT_COUNT]) {
 #ifdef MAYOS_LINUX
     if (platform_browser_ready()) items[count++] = DOCK_FIREFOX;
 #endif
+#ifdef MAYOS_INSTALLED_X11
+    /* Installed shortcuts keep their positions. One transient slot per app,
+     * irrespective of the number of documents or how the app was started. */
+    for (int app = 0; app < SYSTEM_APP_COUNT; app++)
+        if (platform_system_app_state(app)) items[count++] = DOCK_PDF + app;
+#endif
     items[count++] = DOCK_TRASH;
     return count;
 }
 
 static int dock_hit(int x, int y) {
+    if (immersive >= 0) return -1;
+#ifdef MAYOS_INSTALLED_X11
+    if (platform_menu()->fullscreen) return -1;
+#endif
     if (y < DOCK_TOP || y >= DOCK_TOP + DOCK_HEIGHT) return -1;
     int items[DOCK_SLOT_COUNT], count = dock_layout(items);
     for (int slot = 0; slot < count; slot++) {
@@ -3711,19 +4112,30 @@ static int dock_popup_left(int item) {
     return -1;
 }
 
-/* External apps use the window manager for focus and lifetime. */
-static int dock_external_state(int item) {
+static int dock_state(int item) {
+    if (item == DOCK_LAUNCHER) return start_open ? MAY_WINDOW_FOCUSED : MAY_WINDOW_CLOSED;
 #ifdef MAYOS_LINUX
     if (item == DOCK_FIREFOX) return platform_browser_state();
 #endif
 #ifdef MAYOS_INSTALLED_X11
-    if (item == DOCK_FILES && platform_files_ready()) return platform_files_state();
+    if (item == DOCK_FILES) return platform_files_state();
     if (item == DOCK_PHOTOS) return platform_photos_state();
     if (item == DOCK_ARCHIVE) return platform_archive_state();
-    if (item == DOCK_SCREENSHOT) return 0;
+    if (item >= DOCK_PDF && item < DOCK_COUNT) return platform_system_app_state(item - DOCK_PDF);
+    /* Screenshot is a one-shot overlay. Trash is a location, not a second Files. */
 #endif
-    (void)item;
-    return -1;
+    int id = dock_window(item);
+    if (id < 0 || id >= WINDOW_COUNT || !windows[id].open) return MAY_WINDOW_CLOSED;
+    if (id == 0 && (folder == 3) != (item == DOCK_TRASH)) return MAY_WINDOW_CLOSED;
+    if (windows[id].min) return MAY_WINDOW_MINIMIZED;
+#ifdef MAYOS_INSTALLED_X11
+    if (!platform_desktop_focused()) return MAY_WINDOW_RUNNING;
+#endif
+    return focus == id && !start_open ? MAY_WINDOW_FOCUSED : MAY_WINDOW_RUNNING;
+}
+
+static int dock_action_enabled(int state, int row) {
+    return row == 0 || (state != MAY_WINDOW_CLOSED && (row != 1 || state != MAY_WINDOW_MINIMIZED));
 }
 
 static void taskbar(void) {
@@ -3741,7 +4153,9 @@ static void taskbar(void) {
 #endif
 #ifdef MAYOS_INSTALLED_X11
                          , LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS,
-                         LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE
+                         LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE,
+                         LINUX_ICON_DIRECT + LINUX_ICON_PDF, LINUX_ICON_DIRECT + LINUX_ICON_CLOCK,
+                         LINUX_ICON_DIRECT + LINUX_ICON_PAINT, LINUX_ICON_DIRECT + LINUX_ICON_PLAYER
 #endif
     };
     const char *const labels[] = {pointer_label("应用启动台", "Launchpad"), L(FILES),
@@ -3749,26 +4163,23 @@ static void taskbar(void) {
 #ifdef MAYOS_INSTALLED_X11
         window_menu_name(CALCULATOR_WINDOW), pointer_label("照片", "Photos"),
         pointer_label("截图", "Screenshot"), pointer_label("压缩包", "Archives"),
+        pointer_label("PDF 阅读器", "PDF Reader"), pointer_label("时钟", "Clock"),
+        pointer_label("画图", "Paint"), pointer_label("媒体播放器", "Media Player"),
 #endif
     };
+    int popup = dock_popup >= 0 ? dock_popup_left(dock_popup) : -1;
+    if (popup < 0) dock_popup = -1; /* Last client can close with its menu visible. */
     int hovered = modal || egg_open || dock_popup >= 0 ? -1 : dock_hit(mx, my);
     for (int slot = 0; slot < count; slot++) {
         int i = items[slot], x = dock_slot_x(slot, count);
-        int window = dock_window(i);
-        int open = i == DOCK_LAUNCHER ? start_open :
-            windows[window].open && (window != 0 || (folder == 3) == (i == DOCK_TRASH));
-        int active = open && (i == DOCK_LAUNCHER || (focus == window && !windows[window].min));
-        int state = dock_external_state(i);
-        if (state >= 0) {
-            open = state != 0;
-            active = state == 2;
-        }
+        int state = dock_state(i), active = state == MAY_WINDOW_FOCUSED;
         if (i == DOCK_TRASH) rect(x - 11, top + 15, 1, 39, line);
         if (active || i == hovered)
             soft_roundrect(x, top + 5, 50, 54, 15, active ? selected_fill : surface_high);
         int size = 34 + dock_level[i] * 6 / 256;
         symbol(x + (50 - size) / 2, top + 15 - (size - 34), kinds[i], size, active ? ink : muted);
-        if (open) circle(x + 25, top + 62, 2, active ? ink : muted);
+        if (state == MAY_WINDOW_MINIMIZED) rect(x + 21, top + 61, 9, 2, muted);
+        else if (state != MAY_WINDOW_CLOSED) circle(x + 25, top + 62, 2, active ? ink : muted);
         if (i == hovered && !start_open) {
             const char *label = labels[i];
             int label_width = text_width(label) + 24;
@@ -3777,17 +4188,14 @@ static void taskbar(void) {
             center_text(lx, label_width, top - 34, label, ink);
         }
     }
-    int popup = dock_popup_left(dock_popup);
     if (popup >= 0) {
-        int id = dock_window(dock_popup);
+        int state = dock_state(dock_popup);
         ui_card(popup, top - 108, 182, 97, 12, panel);
         const char *const rows[] = {pointer_label("打开或恢复", "Open or Restore"),
             pointer_label("最小化", "Minimize"), pointer_label("关闭窗口", "Close Window")};
         for (int row = 0; row < 3; row++) {
             int y = top - 104 + row * 30;
-            int enabled = row == 0 || (windows[id].open && (row != 1 || !windows[id].min));
-            int state = dock_external_state(dock_popup);
-            if (state >= 0) enabled = row == 0 || state != 0;
+            int enabled = dock_action_enabled(state, row);
             if (enabled && inside(mx, my, popup + 4, y, 174, 29))
                 soft_roundrect(popup + 4, y, 174, 29, 6, selected_fill);
             text(popup + 12, y + 4, rows[row], enabled ? ink : muted);
@@ -3798,7 +4206,7 @@ static void taskbar(void) {
    until the user clicks the corresponding screenshot-matched status glyph. */
 static void status_panel_draw(void) {
     if (!top_panel) return;
-    int x = STATUS_PANEL_X, y = 51, w = 318, h = 235;
+    int x = STATUS_PANEL_X, y = STATUS_PANEL_Y, w = STATUS_PANEL_WIDTH, h = STATUS_PANEL_HEIGHT;
 #ifdef MAYOS_LINUX
     ui_card(x, y, w, h, WINDOW_RADIUS, panel);
 #else
@@ -3807,14 +4215,29 @@ static void status_panel_draw(void) {
 #endif
     rect(x + 18, y + 50, w - 36, 1, line);
     const char *names[] = {"", "会话时钟", "网络状态", "显示与外观", "通知中心", "电源"};
+#ifdef MAYOS_LINUX
+    if (top_panel==1) text(x+21,y+16,pointer_label("日期与时间","Date & Time"),ink);
+    else
+#endif
     text(x + 21, y + 16, names[top_panel], ink);
     text(x + w - 36, y + 16, "×", muted);
     if (top_panel == 1) {
+#ifdef MAYOS_LINUX
+        reference_text(x+20,y+62,desktop_time.watch,ink,1);
+        text(x+21,y+110,desktop_time.date,ink);
+        text(x+21,y+143,desktop_time.zone,muted);
+#ifdef MAYOS_INSTALLED_X11
+        button(x+19,y+193,145,pointer_label("日期与时间设置","Time settings"),0);
+#else
+        button(x+19,y+193,125,"打开设置",0);
+#endif
+#else
         text(x + 21, y + 76, "当前会话运行时间", muted);
         numtext(x + 21, y + 115, ticks / 100, ink);
         text(x + 105, y + 115, "秒（非真实日期时钟）", muted);
         text(x + 21, y + 169, "系统信息可在设置中查看", muted);
         button(x + 19, y + 193, 125, "打开设置", 0);
+#endif
     } else if (top_panel == 2) {
         text(x + 21, y + 74, "网络连接信息", ink);
 #ifdef MAYOS_LINUX
@@ -3856,7 +4279,7 @@ static int contains(const char *a, const char *b) {
     return 0;
 }
 
-enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_PDF, APP_CLOCK, APP_PAINT, APP_COUNT };
+enum AppId { APP_FILES, APP_SETTINGS, APP_TERMINAL, APP_EDITOR, APP_EXPLORER, APP_TRASH, APP_TASK, APP_GAME, APP_FIREFOX, APP_CALCULATOR, APP_PHOTOS, APP_SCREENSHOT, APP_ARCHIVE, APP_PDF, APP_CLOCK, APP_PAINT, APP_PLAYER, APP_COUNT };
 typedef struct {
     enum AppId id;
     int icon;
@@ -3881,11 +4304,12 @@ static int apps_list(AppEntry *result) {
 #endif
 #ifdef MAYOS_INSTALLED_X11
         {APP_CALCULATOR, (LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR), window_menu_name(CALCULATOR_WINDOW), "calc 计算器"},
-        {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS, pointer_label("照片", "Photos"), "photo image picture 照片 图片"},
-        {APP_ARCHIVE, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE, pointer_label("压缩包", "Archives"), "archive zip 7z tar 压缩包"},
+        {APP_PHOTOS, LINUX_ICON_DIRECT + LINUX_ICON_PHOTOS, pointer_label("照片", "Photos"), "photo photos image picture 照片 图片"},
+        {APP_ARCHIVE, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE, pointer_label("压缩包", "Archives"), "archive archives zip 7z tar 压缩包"},
         {APP_PDF, LINUX_ICON_DIRECT + LINUX_ICON_PDF, pointer_label("PDF 阅读器", "PDF Reader"), "pdf document 文档"},
         {APP_PAINT, LINUX_ICON_DIRECT + LINUX_ICON_PAINT, pointer_label("画图", "Paint"), "paint draw annotate crop 画图 标注"},
         {APP_CLOCK, LINUX_ICON_DIRECT + LINUX_ICON_CLOCK, pointer_label("时钟", "Clock"), "clock timer stopwatch alarm 时钟 闹钟 倒计时"},
+        {APP_PLAYER, LINUX_ICON_DIRECT + LINUX_ICON_PLAYER, pointer_label("媒体播放器", "Media Player"), "media player music audio video mp3 flac mp4 播放器 音乐 视频"},
         {APP_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, pointer_label("截图", "Screenshot"), "screenshot capture print 截图 截屏"},
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"}
@@ -3900,7 +4324,7 @@ static int apps_list(AppEntry *result) {
 #ifdef MAYOS_INSTALLED_X11
         if (entry.id == APP_PHOTOS && !platform_photos_ready()) continue;
         if (entry.id == APP_ARCHIVE && !platform_archive_ready()) continue;
-        if (entry.id >= APP_PDF && entry.id <= APP_PAINT &&
+        if (entry.id >= APP_PDF && entry.id <= APP_PLAYER &&
             !platform_system_app_ready((enum PlatformSystemApp)(entry.id - APP_PDF))) continue;
         if (entry.id == APP_SCREENSHOT && !platform_screenshot_ready()) continue;
 #endif
@@ -3911,6 +4335,9 @@ static int apps_list(AppEntry *result) {
 
 static int launcher_row;
 static void toggle_launcher(void) {
+#ifdef MAYOS_INSTALLED_X11
+    gui_exit_fullscreen();
+#endif
     start_open = !start_open;
     active_menu = -1;
     context_open = top_panel = 0;
@@ -3924,18 +4351,15 @@ static void launch_app(enum AppId id) {
     case APP_COUNT: return;
     case APP_FILES:
 #ifdef MAYOS_INSTALLED_X11
-        if (platform_files_ready()) {
-            if (!platform_files_open())
-                notify(pointer_label("文件管理器启动失败", "Could not launch Files"));
-            break;
-        }
-#endif
+        show_files(FILES_RESUME);
+#else
         if (folder == 3) {
             folder = 1;
             file_scroll = 0;
             selected = -1;
         }
         raise_window(0);
+#endif
         break;
     case APP_SETTINGS: open_settings(SETTINGS_GENERAL); break;
     case APP_TERMINAL: raise_window(2); break;
@@ -3949,7 +4373,9 @@ static void launch_app(enum AppId id) {
                 folder = 1;
                 file_scroll = 0;
                 selected = -1;
+#ifndef MAYOS_INSTALLED_X11
                 raise_window(0);
+#endif
                 begin_modal(1, -1);
             }
         }
@@ -3987,6 +4413,7 @@ static void launch_app(enum AppId id) {
     case APP_PDF:
     case APP_CLOCK:
     case APP_PAINT:
+    case APP_PLAYER:
 #ifdef MAYOS_INSTALLED_X11
         if (!platform_system_app_open((enum PlatformSystemApp)(id - APP_PDF)))
             notify(pointer_label("应用启动失败", "Could not launch application"));
@@ -3998,11 +4425,15 @@ static void launch_app(enum AppId id) {
 #endif
         break;
     case APP_TRASH:
+#ifdef MAYOS_INSTALLED_X11
+        show_files(FILES_TRASH);
+#else
         folder = 3;
         file_scroll = 0;
         selected = -1;
         raise_window(0);
         serial("MayOS: trash opened\n");
+#endif
         break;
     case APP_TASK:
 #ifdef MAYOS_TASK_MANAGER
@@ -4064,10 +4495,13 @@ enum MenuAction {
     ACTION_APP, ACTION_SETTINGS, ACTION_NEW_FILE, ACTION_SAVE, ACTION_FILE_EDIT, ACTION_PASTE, ACTION_IMPORT,
     ACTION_FOLDER, ACTION_FILE_UP, ACTION_EDITOR_KEY, ACTION_SHELL, ACTION_EXPLORER,
     ACTION_THEME, ACTION_SCALE, ACTION_WINDOW, ACTION_MINIMIZE, ACTION_MAXIMIZE, ACTION_CLOSE,
-    ACTION_HELP, ACTION_LAUNCHER
+#ifdef MAYOS_INSTALLED_X11
+    ACTION_FULLSCREEN,
+#endif
+    ACTION_HELP, ACTION_LAUNCHER, ACTION_NATIVE, ACTION_DOCK, ACTION_CALC_MODE, ACTION_TASK_PAGE
 };
-typedef struct { const char *label; int action, value, enabled; } MenuItem;
-enum { MENU_MAX_ITEMS = SETTINGS_TAB_COUNT + WINDOW_COUNT + 3 };
+typedef struct { const char *label; int action, value, enabled; const char *hint; } MenuItem;
+enum { MENU_MAX_ITEMS = SETTINGS_TAB_COUNT + WINDOW_COUNT + 4 };
 #define MENU_POPUP_Y 34
 #define MENU_ROW_HEIGHT 32
 
@@ -4076,8 +4510,82 @@ static int menu_items(MenuItem *items) {
     int file_selected = focus == 0 && selected >= 4 &&
                         selected < FS_MAX && files[selected].used && !may_vfs_read_only(selected);
     int writable_folder = !may_vfs_read_only(folder);
-#define ENTRY(label, action, value, enabled) items[count++] = (MenuItem){label, action, value, enabled}
+#define ENTRY(label, action, value, enabled) items[count++] = (MenuItem){label, action, value, enabled, 0}
 #define ITEM(zh, en, action, value, enabled) ENTRY(pointer_label(zh, en), action, value, enabled)
+#ifdef MAYOS_INSTALLED_X11
+    const NativeMenu *native = platform_menu();
+    int external = native->app != NATIVE_NONE;
+#define COMMAND(id, zh, en, hint) items[count++] = (MenuItem){pointer_label(zh, en), ACTION_NATIVE, \
+        MAY_CMD_##id, !!(native->actions & MAY_BIT(MAY_CMD_##id)) && !native->dialog, hint}
+    /* Keep row positions fixed as the foreground app changes state. For
+     * instance, playback and seek become available only after file-loaded. */
+    if (external && (active_menu == MENU_APP || active_menu == MENU_WINDOW)) {
+        if (native->dialog) {
+            ITEM("请先完成对话框操作", "Finish the dialog first", ACTION_NATIVE, 0, 0);
+            return count;
+        }
+        if (active_menu == MENU_APP) switch (native->app) {
+        case NATIVE_FILES:
+            COMMAND(NEW_FOLDER, "新建文件夹…", "New folder…", "Ctrl+N");
+            COMMAND(SEARCH, "搜索文件夹", "Search folder", "Ctrl+F");
+            COMMAND(LOCATION, "编辑地址", "Edit location", "Ctrl+L");
+            COMMAND(HIDDEN, "切换隐藏文件", "Toggle hidden files", "Ctrl+H");
+            COMMAND(REFRESH, "刷新", "Refresh", "Ctrl+R");
+            break;
+        case NATIVE_PHOTOS:
+            COMMAND(OPEN, "打开图片…", "Open image…", "Ctrl+O");
+            COMMAND(PREVIOUS, "上一张", "Previous image", "Left");
+            COMMAND(NEXT, "下一张", "Next image", "Right");
+            COMMAND(ZOOM_IN, "放大", "Zoom in", "+");
+            COMMAND(ZOOM_OUT, "缩小", "Zoom out", "-");
+            COMMAND(FIT, "适应窗口", "Fit to window", "0");
+            COMMAND(ROTATE, "顺时针旋转", "Rotate right", "R");
+            break;
+        case NATIVE_ARCHIVE:
+            COMMAND(SOURCE, "编辑源路径", "Edit source path", 0);
+            COMMAND(DESTINATION, "编辑目标路径", "Edit destination path", 0);
+            COMMAND(PREVIOUS, "上一页", "Previous page", "PgUp");
+            COMMAND(NEXT, "下一页", "Next page", "PgDn");
+            break;
+        case NATIVE_PDF:
+            COMMAND(OPEN, "打开 PDF…", "Open PDF…", "Ctrl+O");
+            COMMAND(PREVIOUS, "上一页", "Previous page", 0);
+            COMMAND(NEXT, "下一页", "Next page", 0);
+            COMMAND(ZOOM_IN, "放大", "Zoom in", 0);
+            COMMAND(ZOOM_OUT, "缩小", "Zoom out", 0);
+            break;
+        case NATIVE_CLOCK:
+            COMMAND(TIMER, "计时器", "Timer", 0);
+            COMMAND(STOPWATCH, "秒表", "Stopwatch", 0);
+            COMMAND(ALARM, "闹钟", "Alarm", 0);
+            break;
+        case NATIVE_PAINT:
+            COMMAND(OPEN, "打开图片…", "Open image…", "Ctrl+O");
+            COMMAND(SAVE_AS, "另存为…", "Save as…", "Ctrl+S");
+            COMMAND(UNDO, "撤销", "Undo", "Ctrl+Z");
+            COMMAND(RESIZE, "调整大小…", "Resize…", 0);
+            COMMAND(COLOR, "选取颜色…", "Choose color…", 0);
+            break;
+        case NATIVE_PLAYER:
+            COMMAND(OPEN, "打开媒体…", "Open file…", "Ctrl+O");
+            COMMAND(PLAY_PAUSE, "播放 / 暂停", "Play / Pause", "Space");
+            COMMAND(BACK_10, "后退 10 秒", "Back 10 s", "Left");
+            COMMAND(FORWARD_10, "前进 10 秒", "Forward 10 s", "Right");
+            COMMAND(SUBTITLES, "添加字幕…", "Add subtitles…", 0);
+            break;
+        default: break;
+        }
+        COMMAND(MINIMIZE, "最小化", "Minimize", 0);
+        COMMAND(MAXIMIZE, native->maximized ? "还原窗口" : "最大化",
+                native->maximized ? "Restore window" : "Maximize", 0);
+        COMMAND(CLOSE, "关闭窗口", "Close window", "Alt+F4");
+        if (active_menu == MENU_APP) return count;
+        if (native->actions & MAY_BIT(MAY_CMD_FULLSCREEN))
+            COMMAND(FULLSCREEN, native->fullscreen ? "退出全屏" : "进入全屏",
+                    native->fullscreen ? "Exit fullscreen" : "Enter fullscreen", "F11");
+    }
+#undef COMMAND
+#endif
     switch (active_menu) {
     case MENU_MAYOS:
         ITEM("应用启动台", "Application launcher", ACTION_LAUNCHER, 0, 1);
@@ -4093,7 +4601,38 @@ static int menu_items(MenuItem *items) {
             ENTRY(L(FILES), ACTION_APP, APP_FILES, 1);
             ENTRY(L(TERMINAL), ACTION_APP, APP_TERMINAL, 1);
         } else {
+#ifdef MAYOS_INSTALLED_X11
+            if (focus == 1) {
+                ENTRY(settings_label(SETTINGS_DISPLAY), ACTION_SETTINGS, SETTINGS_DISPLAY, 1);
+                ENTRY(settings_label(SETTINGS_PERSONAL), ACTION_SETTINGS, SETTINGS_PERSONAL, 1);
+                ENTRY(settings_label(SETTINGS_UPDATES), ACTION_SETTINGS, SETTINGS_UPDATES, 1);
+            } else if (focus == 2) {
+                ITEM("清空屏幕", "Clear screen", ACTION_SHELL, 0, out_count > 0);
+                ITEM("调用上一条命令", "Recall last command", ACTION_SHELL, 1, history[0]);
+            } else if (focus == 3) {
+                ITEM("保存文稿", "Save document", ACTION_SAVE, 0, editor_writable() && !editor_ime.size);
+                ITEM("撤销", "Undo", ACTION_EDITOR_KEY, MAYOS_KEY_UNDO,
+                     editor_writable() && !editor_ime.size && editor_undo_count);
+                ITEM("重做", "Redo", ACTION_EDITOR_KEY, MAYOS_KEY_REDO,
+                     editor_writable() && !editor_ime.size && editor_redo_count);
+            } else if (focus == 4) {
+                ITEM("后退", "Back", ACTION_EXPLORER, -1, explorer_history.position > 0);
+                ITEM("重新载入", "Reload", ACTION_EXPLORER, 0, explorer_history.count > 0);
+            } else if (focus == CALCULATOR_WINDOW) {
+                ITEM("标准", "Standard", ACTION_CALC_MODE, 0, calculator_units);
+                ITEM("单位换算", "Convert", ACTION_CALC_MODE, 1, !calculator_units);
+            }
+#ifdef MAYOS_TASK_MANAGER
+            else if (focus == TASK_WINDOW) {
+                ITEM("切换性能 / 进程", "Switch performance / processes", ACTION_TASK_PAGE, 0, 1);
+            }
+#endif
+#endif
             ITEM("最小化", "Minimize", ACTION_MINIMIZE, 0, 1);
+#ifdef MAYOS_INSTALLED_X11
+            ENTRY(windows[focus].max ? pointer_label("还原窗口", "Restore window") :
+                  pointer_label("最大化", "Maximize"), ACTION_MAXIMIZE, 0, 1);
+#endif
             ITEM("关闭窗口", "Close window", ACTION_CLOSE, 0, 1);
         }
         break;
@@ -4130,14 +4669,33 @@ static int menu_items(MenuItem *items) {
              file_selected && writable_folder);
         break;
     case MENU_GO:
+#ifdef MAYOS_INSTALLED_X11
+        if (external) {
+            int enabled = !native->dialog && (native->actions & MAY_BIT(MAY_CMD_LOCATION));
+            ITEM("上一级", "Enclosing folder", ACTION_FOLDER, FILES_PARENT, enabled);
+            ENTRY(L(DOCUMENTS), ACTION_FOLDER, FILES_DOCUMENTS, enabled);
+            ENTRY(L(DESKTOP), ACTION_FOLDER, FILES_DESKTOP, enabled);
+            ENTRY(L(TRASH), ACTION_FOLDER, FILES_TRASH, enabled);
+            ITEM("主目录", "Home", ACTION_FOLDER, FILES_HOME, enabled);
+            break;
+        }
+        ITEM("上一级", "Enclosing folder", ACTION_FILE_UP, 0, platform_files_state() != 0);
+#else
         ITEM("上一级", "Enclosing folder", ACTION_FILE_UP, 0, folder != 0);
+#endif
         ENTRY(L(DOCUMENTS), ACTION_FOLDER, 1, 1);
         ENTRY(L(DESKTOP), ACTION_FOLDER, 2, 1);
         ENTRY(L(TRASH), ACTION_FOLDER, 3, 1);
         break;
     case MENU_SECTIONS:
-        for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
-            ENTRY(settings_label(i), ACTION_SETTINGS, i, 1);
+        for (int i = 0; i < SETTINGS_TAB_COUNT; i++) {
+#ifdef MAYOS_INSTALLED_X11
+            int page = pref_order[i];
+#else
+            int page = i;
+#endif
+            ENTRY(settings_label(page), ACTION_SETTINGS, page, 1);
+        }
         break;
     case MENU_INPUT:
         ITEM("切换输入法", "Switch input method", ACTION_EDITOR_KEY, MAYOS_KEY_IME, editor_writable());
@@ -4164,17 +4722,34 @@ static int menu_items(MenuItem *items) {
         ITEM("恢复自动缩放", "Use automatic scaling", ACTION_SCALE, 0, 1);
         break;
     case MENU_WINDOW:
+#ifdef MAYOS_INSTALLED_X11
+        if (!external)
+#endif
         if (focus >= 0) {
             ITEM("最小化当前窗口", "Minimize current window", ACTION_MINIMIZE, 0, 1);
             ENTRY(windows[focus].max ? pointer_label("还原当前窗口", "Restore current window") :
-                  pointer_label("最大化当前窗口", "Maximize current window"), ACTION_MAXIMIZE, 0, 1);
+                  pointer_label("最大化当前窗口", "Maximize current window"), ACTION_MAXIMIZE, 0, immersive < 0);
             ITEM("关闭当前窗口", "Close current window", ACTION_CLOSE, 0, 1);
+#ifdef MAYOS_INSTALLED_X11
+            items[count++] = (MenuItem){immersive >= 0 ? pointer_label("退出全屏", "Exit fullscreen") :
+                                       pointer_label("进入全屏", "Enter fullscreen"),
+                                       ACTION_FULLSCREEN, 0, 1, "F11"};
+#endif
         }
         for (int i = WINDOW_COUNT - 1; i >= 0; i--) {
             int id = order[i];
-            if (windows[id].open && id != focus)
+            if (windows[id].open && (id != focus
+#ifdef MAYOS_INSTALLED_X11
+                                     || external
+#endif
+                                    ))
                 ENTRY(window_menu_name(id), ACTION_WINDOW, id, 1);
         }
+#ifdef MAYOS_INSTALLED_X11
+        for (enum NativeApp app = NATIVE_FILES; app <= NATIVE_FIREFOX; app++)
+            if (app != native->app && dock_state(native_dock[app]))
+                ENTRY(native_menu_name(app), ACTION_DOCK, native_dock[app], 1);
+#endif
         break;
     case MENU_HELP:
         ITEM("快捷键与命令", "Shortcuts and commands", ACTION_HELP, 0, 1);
@@ -4191,6 +4766,7 @@ static int menu_popup_width(const MenuItem *items, int count) {
     int width = 218;
     for (int i = 0; i < count; i++) {
         int needed = text_width(items[i].label) + 30;
+        if (items[i].hint) needed += text_width(items[i].hint) + 36;
         if (needed > width) width = needed;
     }
     return width;
@@ -4201,23 +4777,48 @@ static int menu_popup_x(int width) {
     return x + width < W ? x : W - width - 5;
 }
 
-static void menu_draw(void) {
-    if (active_menu < 0) return;
+static int menu_draw(void) {
     MenuItem items[MENU_MAX_ITEMS];
-    int count = menu_items(items);
-    if (!count) return;
-    int width = menu_popup_width(items, count), x = menu_popup_x(width);
+    int count = active_menu >= 0 ? menu_items(items) : 0;
+    int width = count ? menu_popup_width(items, count) : 0;
+    int x = count ? menu_popup_x(width) : 0;
     int height = 12 + count * MENU_ROW_HEIGHT;
+    int overlay = 0;
+#ifdef MAYOS_INSTALLED_X11
+    /* The status popover shares the menu's no-focus overlay. Preserve
+     * its active XID, and dismiss it before forwarding another command. */
+    if (top_panel && platform_menu()->fullscreen)
+        overlay = platform_menu_overlay(W, STATUS_PANEL_X, STATUS_PANEL_Y,
+                                        STATUS_PANEL_WIDTH, STATUS_PANEL_HEIGHT);
+    else
+        overlay = platform_menu_overlay(modal || egg_open ? 0 : menu_right[MENU_HELP],
+                                        x, MENU_POPUP_Y, width, height);
+    if (overlay < 0) {
+        gui_cancel_menu(1);
+        return 0;
+    }
+#endif
+    if (!count) return overlay;
 #ifndef MAYOS_LINUX
     soft_roundrect(x + 3, MENU_POPUP_Y + 5, width, height, 13, dark ? 0x030304 : 0xd0d1d4);
 #endif
     ui_card(x, MENU_POPUP_Y, width, height, 13, panel);
     for (int i = 0; i < count; i++) {
         int y = MENU_POPUP_Y + 6 + i * MENU_ROW_HEIGHT;
-        int selected = menu_row == i || inside(mx, my, x + 5, y, width - 10, MENU_ROW_HEIGHT);
+        int selected = menu_row == i || (menu_row < 0 && inside(mx, my, x + 5, y, width - 10, MENU_ROW_HEIGHT));
+#ifdef MAYOS_INSTALLED_X11
+        if (i && (items[i].action == ACTION_MINIMIZE ||
+            (items[i].action == ACTION_NATIVE && items[i].value == MAY_CMD_MINIMIZE) ||
+            ((items[i].action == ACTION_WINDOW || items[i].action == ACTION_DOCK) &&
+             items[i-1].action != ACTION_WINDOW && items[i-1].action != ACTION_DOCK)))
+            rect(x + 13, y - 1, width - 26, 1, line);
+#endif
         if (items[i].enabled && selected) soft_roundrect(x + 5, y, width - 10, MENU_ROW_HEIGHT, 8, selected_fill);
         text(x + 15, y + 5, items[i].label, items[i].enabled ? ink : muted);
+        if (items[i].hint)
+            text(x + width - 15 - text_width(items[i].hint), y + 5, items[i].hint, muted);
     }
+    return overlay;
 }
 static void context_draw(void) {
 #ifdef MAYOS_LINUX
@@ -4367,10 +4968,19 @@ static void cursor(void) {
 
 static void render(void) {
     palette();
-    desktop();
-    for (int k = 0; k < WINDOW_COUNT; k++) {
+    int native_full = 0;
+#ifdef MAYOS_INSTALLED_X11
+    platform_fullscreen_motion(!high_contrast);
+    native_full = platform_menu()->fullscreen;
+#endif
+    int hide_dock = immersive >= 0 || native_full;
+    if (hide_dock) rect(0, 0, W, H, panel);
+    desktop(!hide_dock);
+    for (int k = 0; !native_full && k < WINDOW_COUNT; k++) {
         int i = order[k];
-        Window *w = &windows[i];
+        if (immersive >= 0 && i != immersive) continue;
+        Window bounds = window_bounds(i);
+        Window *w = &bounds;
         if (!w->open || w->min)
             continue;
         u32 elapsed = ticks - animation_started[i];
@@ -4380,43 +4990,44 @@ static void render(void) {
         if (low_memory_mode()) fading = animation_running[i] = 0;
 #endif
         if (fading) memcpy(animation_underlay, pixels, sizeof(pixels));
-        frame(i);
+        if (i != immersive) frame(i);
+        Window body = client_window(i);
 #ifdef MAYOS_LINUX
         u32 corners[2][WINDOW_INNER_RADIUS][WINDOW_INNER_RADIUS];
-        window_bottom_corners(w, corners, 0);
+        if (i != immersive) window_bottom_corners(w, corners, 0);
 #endif
 #ifndef MAYOS_LINUX
         if (i == 1) {
 #endif
             draw_clip_active = 1;
             draw_clip_left = w->x + 1;
-            draw_clip_top = w->y + (i == 1 ? 36 : 43);
+            draw_clip_top = body.y + (i == 1 ? SETTINGS_ORIGIN : APP_ORIGIN);
             draw_clip_right = w->x + w->w - 1;
             draw_clip_bottom = w->y + w->h - 1;
 #ifndef MAYOS_LINUX
         }
 #endif
         if (i == 0)
-            files_draw(w);
+            files_draw(&body);
         else if (i == 1)
-            settings(w);
+            settings(&body);
         else if (i == 2)
-            terminal_draw(w);
+            terminal_draw(&body);
         else if (i == 3)
-            editor_draw(w);
+            editor_draw(&body);
 #ifdef MAYOS_TASK_MANAGER
         else if (i == TASK_WINDOW)
-            may_task_draw(w->x + 1, w->y + 43, w->w - 2, w->h - 44, dark);
+            may_task_draw(body.x + 1, body.y + APP_ORIGIN, body.w - 2, body.h - APP_ORIGIN - 1, dark);
 #endif
 #ifdef MAYOS_INSTALLED_X11
         else if (i == CALCULATOR_WINDOW)
-            calculator_draw(w);
+            calculator_draw(&body);
 #endif
         else
-            explorer_draw(w);
+            explorer_draw(&body);
         draw_clip_active = 0;
 #ifdef MAYOS_LINUX
-        window_bottom_corners(w, corners, 1);
+        if (i != immersive) window_bottom_corners(w, corners, 1);
 #endif
         if (fading) {
             u32 remaining = 18 - elapsed;
@@ -4444,11 +5055,10 @@ static void render(void) {
                 }
         }
     }
-    taskbar();
+    if (!hide_dock) taskbar();
     status_panel_draw();
-    if (start_open)
-        start_draw();
-    menu_draw();
+    if (start_open) start_draw();
+    int menu_overlay = menu_draw();
     if (context_open)
         context_draw();
     if (notice_until > ticks) {
@@ -4459,11 +5069,20 @@ static void render(void) {
         modal_draw();
     if (egg_open)
         easter_draw();
+#ifdef MAYOS_INSTALLED_X11
+    if (display_trial_deadline) display_preview_draw();
+#endif
 #ifndef MAYOS_LINUX
     if (maygame_active())
         maygame_draw(rect, text, maygame_blit);
 #endif
-    cursor();
+#ifdef MAYOS_INSTALLED_X11
+    if (!native_full)
+        platform_desktop_layer(focus >= 0 || start_open || (active_menu >= 0 && !menu_overlay) || context_open ||
+                               dock_popup >= 0 || top_panel || modal || egg_open || display_trial_deadline);
+#endif
+    if (!native_full && (!menu_overlay || (active_menu < 0 && (my >= 32 || mx >= menu_right[MENU_HELP]))))
+        cursor();
     present(pixels);
     dirty = 0;
 }
@@ -4555,6 +5174,9 @@ static void trash_selected(void) {
     selected = -1;
     sync_notice();
 }
+#ifdef MAYOS_INSTALLED_X11
+static void settings_browser_open(void) { launch_app(APP_EXPLORER); }
+#endif
 static void context_action(int i) {
     context_open = 0;
     if (i != 0 && (may_vfs_read_only(selected) || may_vfs_read_only(folder))) {
@@ -4598,7 +5220,28 @@ static void close_window(int id) {
 static void run_menu_item(MenuItem item) {
     if (!item.enabled) return;
     active_menu = menu_row = -1;
+#ifdef MAYOS_INSTALLED_X11
+    if (platform_menu()->app != NATIVE_NONE) {
+        if (item.action == ACTION_NATIVE || item.action == ACTION_FOLDER) {
+            platform_menu_invoke(item.value, item.action == ACTION_FOLDER ? item.value : FILES_RESUME);
+            return;
+        }
+        platform_menu_end(item.action != ACTION_DOCK);
+    }
+#endif
     switch (item.action) {
+#ifdef MAYOS_INSTALLED_X11
+    case ACTION_FULLSCREEN:
+        if (focus >= 0) fullscreen_set(immersive >= 0 ? -1 : focus, 1);
+        break;
+    case ACTION_DOCK:
+        if (dock_state(item.value)) dock_action(item.value, 0);
+        break;
+    case ACTION_CALC_MODE: calculator_units = item.value; break;
+#ifdef MAYOS_TASK_MANAGER
+    case ACTION_TASK_PAGE: may_task_key('\t', client_window(TASK_WINDOW).h - APP_ORIGIN - 1); break;
+#endif
+#endif
     case ACTION_APP: launch_app((enum AppId)item.value); break;
     case ACTION_SETTINGS: open_settings(item.value); break;
     case ACTION_NEW_FILE:
@@ -4607,7 +5250,9 @@ static void run_menu_item(MenuItem item) {
             file_scroll = 0;
             selected = -1;
         }
+#ifndef MAYOS_INSTALLED_X11
         raise_window(0);
+#endif
         begin_modal(item.value, -1);
         break;
     case ACTION_SAVE: editor_key(0x106); break;
@@ -4629,8 +5274,13 @@ static void run_menu_item(MenuItem item) {
         }
         break;
     }
+#ifdef MAYOS_INSTALLED_X11
+    case ACTION_FOLDER: show_files((enum FilesPlace)item.value); break;
+    case ACTION_FILE_UP: show_files(FILES_PARENT); break;
+#else
     case ACTION_FOLDER: open_file(item.value); break;
     case ACTION_FILE_UP: files_up(); break;
+#endif
     case ACTION_EDITOR_KEY: editor_key(item.value); break;
     case ACTION_SHELL:
         if (item.value == 0) out_count = scroll = 0;
@@ -4648,7 +5298,14 @@ static void run_menu_item(MenuItem item) {
         else explorer_navigate(item.value);
         break;
     case ACTION_THEME: dark = !dark; preferences_save(); break;
-    case ACTION_SCALE: display_set_scale_mode(0); preferences_save(); break;
+    case ACTION_SCALE:
+#ifdef MAYOS_INSTALLED_X11
+        display_preview_scale(0);
+#else
+        display_set_scale_mode(0);
+        preferences_save();
+#endif
+        break;
     case ACTION_WINDOW: raise_window(item.value); break;
     case ACTION_MINIMIZE: minimize_window(focus); break;
     case ACTION_MAXIMIZE: toggle_max(focus); break;
@@ -4657,6 +5314,9 @@ static void run_menu_item(MenuItem item) {
         raise_window(2);
         emit("Super: Applications  |  F1: Terminal  |  F2: Task Manager");
         emit("F3: Switch input method in editor  |  Esc: Dismiss");
+#ifdef MAYOS_INSTALLED_X11
+        emit("F11: enter or leave fullscreen");
+#endif
         emit("MayShell: type help to list commands.");
         break;
     case ACTION_LAUNCHER: toggle_launcher(); break;
@@ -4683,8 +5343,87 @@ static int menu_click(void) {
     else active_menu = menu_row = -1;
     return 1;
 }
+
+/* Primary click and "Open or Restore" deliberately share the same launcher. */
+static void dock_action(int item, int row) {
+    if (row == 0) {
+        switch (item) {
+        case DOCK_LAUNCHER: toggle_launcher(); break;
+        case DOCK_FILES: launch_app(APP_FILES); break;
+        case DOCK_SETTINGS: raise_window(1); break;
+        case DOCK_TERMINAL: launch_app(APP_TERMINAL); break;
+        case DOCK_EDITOR: launch_app(APP_EDITOR); break;
+        case DOCK_EXPLORER: launch_app(APP_EXPLORER); break;
+        case DOCK_TASK: launch_app(APP_TASK); break;
+        case DOCK_TRASH: launch_app(APP_TRASH); break;
+        case DOCK_FIREFOX: launch_app(APP_FIREFOX); break;
+#ifdef MAYOS_INSTALLED_X11
+        case DOCK_CALCULATOR: launch_app(APP_CALCULATOR); break;
+        case DOCK_PHOTOS: launch_app(APP_PHOTOS); break;
+        case DOCK_SCREENSHOT: launch_app(APP_SCREENSHOT); break;
+        case DOCK_ARCHIVE: launch_app(APP_ARCHIVE); break;
+        case DOCK_PDF: launch_app(APP_PDF); break;
+        case DOCK_CLOCK: launch_app(APP_CLOCK); break;
+        case DOCK_PAINT: launch_app(APP_PAINT); break;
+        case DOCK_PLAYER: launch_app(APP_PLAYER); break;
+#endif
+        case DOCK_COUNT: break;
+        }
+        return;
+    }
+    if (!dock_action_enabled(dock_state(item), row)) return;
+#ifdef MAYOS_LINUX
+    if (item == DOCK_FIREFOX) {
+        platform_browser_window_action(row == 2);
+        return;
+    }
+#endif
+#ifdef MAYOS_INSTALLED_X11
+    switch (item) {
+    case DOCK_FILES: platform_files_window_action(row == 2); return;
+    case DOCK_PHOTOS: platform_photos_window_action(row == 2); return;
+    case DOCK_ARCHIVE: platform_archive_window_action(row == 2); return;
+    case DOCK_PDF: case DOCK_CLOCK: case DOCK_PAINT: case DOCK_PLAYER:
+        platform_system_app_window_action(item - DOCK_PDF, row == 2);
+        return;
+    default: break;
+    }
+#endif
+    int id = dock_window(item);
+    if (id < 0 || id >= WINDOW_COUNT) return;
+    if (row == 1) minimize_window(id);
+    if (row == 2) close_window(id);
+}
+
+#ifdef MAYOS_INSTALLED_X11
+static int pressed_title_window = -1, pressed_title_control;
+void gui_cancel_title_press(void) { pressed_title_window = -1; }
+void gui_desktop_lost_focus(void) {
+    /* External X11 clients do not go through the internal set_focus(). */
+    if (display_trial_deadline) display_trial_finish(0);
+    settings_reveal = pref_reset_armed = 0;
+    settings_focus = -1;
+    dirty = 1;
+}
+
+static void release_title_control(void) {
+    int id = pressed_title_window;
+    gui_cancel_title_press();
+    if (id < 0 || id != focus || start_open || modal || active_menu >= 0) return;
+    const Window *w = &windows[id];
+    if (!w->open || w->min || !window_control_hit(w, window_bar(id), pressed_title_control, mx, my))
+        return;
+    if (pressed_title_control == 0) minimize_window(id);
+    else if (pressed_title_control == 1) toggle_max(id);
+    else close_window(id);
+}
+#endif
 static void left_click(void) {
     dirty = 1;
+#ifdef MAYOS_INSTALLED_X11
+    if (display_trial_deadline) { display_preview_click(); return; }
+    if (active_menu >= 0 && platform_menu()->app != NATIVE_NONE && menu_click()) return;
+#endif
 #ifndef MAYOS_LINUX
     if (maygame_active()) { maygame_click(mx,my); return; }
 #endif
@@ -4699,9 +5438,13 @@ static void left_click(void) {
             egg_open = EGG_CLOSED;
         return;
     }
-    Window *about = &windows[1];
-    if (!(about->open && !about->min && focus == 1 && settings_tab == SETTINGS_ABOUT &&
-          inside(mx, my, about->x + 282, about->y + 265, 30, 30)))
+    Window about = client_window(1);
+#ifdef MAYOS_INSTALLED_X11
+    int about_logo = inside(mx, my, pref_logo_x, pref_logo_y, 122, 36);
+#else
+    int about_logo = inside(mx, my, about.x + 282, about.y + 265, 30, 30);
+#endif
+    if (!(about.open && !about.min && focus == 1 && settings_tab == SETTINGS_ABOUT && about_logo))
         egg_clicks = 0;
     if (modal == MODAL_POWER) {
         if (inside(mx, my, 552, 408, 124, 30)) {
@@ -4732,42 +5475,10 @@ static void left_click(void) {
         return;
     }
     if (dock_popup >= 0) {
-        int item = dock_popup, x = dock_popup_left(dock_popup);
+        int item = dock_popup, x = dock_popup_left(item);
         dock_popup = -1;
         if (x >= 0 && inside(mx, my, x + 4, DOCK_TOP - 104, 174, 90)) {
-            int row = (my - (DOCK_TOP - 104)) / 30;
-#ifdef MAYOS_LINUX
-            if (item == DOCK_FIREFOX) {
-                if (row == 0) launch_app(APP_FIREFOX);
-                else platform_browser_window_action(row == 2);
-                return;
-            }
-#endif
-#ifdef MAYOS_INSTALLED_X11
-            if (item == DOCK_FILES && platform_files_ready()) {
-                if (row == 0) launch_app(APP_FILES);
-                else platform_files_window_action(row == 2);
-                return;
-            }
-            if (item == DOCK_PHOTOS) {
-                if (row == 0) launch_app(APP_PHOTOS);
-                else platform_photos_window_action(row == 2);
-                return;
-            }
-            if (item == DOCK_ARCHIVE) {
-                if (row == 0) launch_app(APP_ARCHIVE);
-                else platform_archive_window_action(row == 2);
-                return;
-            }
-            if (item == DOCK_SCREENSHOT) {
-                if (row == 0) launch_app(APP_SCREENSHOT);
-                return;
-            }
-#endif
-            int id = dock_window(item);
-            if (row == 0) raise_window(id);
-            else if (windows[id].open && row == 1 && !windows[id].min) minimize_window(id);
-            else if (windows[id].open && row == 2) close_window(id);
+            dock_action(item, (my - (DOCK_TOP - 104)) / 30);
             return;
         }
     }
@@ -4775,24 +5486,7 @@ static void left_click(void) {
     if (dock_item >= 0) {
         active_menu = menu_row = -1;
         context_open = top_panel = 0;
-        switch (dock_item) {
-        case DOCK_LAUNCHER: toggle_launcher(); break;
-        case DOCK_FILES: launch_app(APP_FILES); break;
-        case DOCK_SETTINGS: raise_window(1); break;
-        case DOCK_TERMINAL: launch_app(APP_TERMINAL); break;
-        case DOCK_EDITOR: launch_app(APP_EDITOR); break;
-        case DOCK_EXPLORER: launch_app(APP_EXPLORER); break;
-        case DOCK_TASK: launch_app(APP_TASK); break;
-        case DOCK_TRASH: launch_app(APP_TRASH); break;
-        case DOCK_FIREFOX: launch_app(APP_FIREFOX); break;
-#ifdef MAYOS_INSTALLED_X11
-        case DOCK_CALCULATOR: launch_app(APP_CALCULATOR); break;
-        case DOCK_PHOTOS: launch_app(APP_PHOTOS); break;
-        case DOCK_SCREENSHOT: launch_app(APP_SCREENSHOT); break;
-        case DOCK_ARCHIVE: launch_app(APP_ARCHIVE); break;
-#endif
-        case DOCK_COUNT: break;
-        }
+        dock_action(dock_item, 0);
         return;
     }
     if (menu_click()) return;
@@ -4804,12 +5498,25 @@ static void left_click(void) {
         context_open = 0;
     }
     /* A click in an open panel is handled before interacting with windows. */
-    if (top_panel && my >= 42) {
+    if (top_panel && my >= 32) {
         int id = top_panel;
         top_panel = 0;
-        if (inside(mx, my, STATUS_PANEL_X, 51, 318, 235)) {
+        int in_panel = inside(mx, my, STATUS_PANEL_X, STATUS_PANEL_Y, STATUS_PANEL_WIDTH, STATUS_PANEL_HEIGHT);
+#ifdef MAYOS_INSTALLED_X11
+        if (platform_menu()->fullscreen) {
+            int to_shell = in_panel && (((id == 1 || id == 3) && inside(mx, my, STATUS_PANEL_X + 19, 244, 145, 34)) ||
+                                        (id == 5 && (inside(mx, my, STATUS_PANEL_X + 19, 168, 126, 34) ||
+                                                     inside(mx, my, STATUS_PANEL_X + 161, 168, 126, 34))));
+            platform_menu_end(to_shell);
+        }
+#endif
+        if (in_panel) {
             if (id == 1 && inside(mx, my, STATUS_PANEL_X + 19, 244, 145, 34)) {
+#ifdef MAYOS_INSTALLED_X11
+                open_settings(SETTINGS_DATETIME);
+#else
                 raise_window(1);
+#endif
             } else if (id == 2 && inside(mx, my, STATUS_PANEL_X + 19, 244, 164, 34)) {
                 launch_app(APP_EXPLORER);
             } else if (id == 3) {
@@ -4818,7 +5525,11 @@ static void left_click(void) {
                 } else if (inside(mx, my, STATUS_PANEL_X + 161, 159, 126, 34)) {
                     dark = 0; preferences_save();
                 } else if (inside(mx, my, STATUS_PANEL_X + 19, 244, 164, 34)) {
+#ifdef MAYOS_INSTALLED_X11
+                    open_settings(SETTINGS_PERSONAL);
+#else
                     raise_window(1);
+#endif
                 }
             } else if (id == 4 && inside(mx, my, STATUS_PANEL_X + 19, 244, 145, 34)) {
                 notice_until = 0;
@@ -4838,7 +5549,10 @@ static void left_click(void) {
             int id = (mx - (TOP_STATUS_LEFT - 7)) / TOP_STATUS_STEP + 2;
             top_panel = top_panel == id ? 0 : id;
             start_open = 0;
-        }
+        } else if (mx >= W - 158) {
+            top_panel = top_panel == 1 ? 0 : 1;
+            start_open = 0;
+        } else top_panel = 0;
         return;
     }
     if (start_open) {
@@ -4859,22 +5573,43 @@ static void left_click(void) {
     }
     for (int k = WINDOW_COUNT - 1; k >= 0; k--) {
         int id = order[k];
-        Window *w = &windows[id];
+        if (immersive >= 0 && id != immersive) continue;
+        Window bounds = window_bounds(id);
+        Window *w = &bounds;
         if (!w->open || w->min || !inside(mx, my, w->x, w->y, w->w, w->h))
             continue;
         raise_window(id);
         int rx = mx - w->x, ry = my - w->y;
         if (id == 1) settings_search_active = 0;
+        WindowBar bar = window_bar(id);
         for (int i = 0; i < 3; i++) {
-            if (!inside(rx, ry, window_control_x(w, i), WINDOW_CONTROL_TOP,
-                        WINDOW_CONTROL_SIZE, WINDOW_CONTROL_SIZE))
+            if (!window_control_hit(w, bar, i, mx, my))
                 continue;
+#ifdef MAYOS_INSTALLED_X11
+            pressed_title_window = id;
+            pressed_title_control = i;
+#else
             if (i == 0) minimize_window(id);
             else if (i == 1) toggle_max(id);
             else close_window(id);
+#endif
             return;
         }
-        if (ry < (id == 1 ? WINDOW_TITLE_HEIGHT : 42)) {
+        if (ry < bar.height) {
+#ifdef MAYOS_INSTALLED_X11
+            static int title_id = -1, title_x, title_y;
+            static u32 title_tick;
+            if (title_id == id && ticks - title_tick <= 40 &&
+                mx >= title_x - 4 && mx <= title_x + 4 && my >= title_y - 4 && my <= title_y + 4) {
+                title_id = drag = -1;
+                toggle_max(id);
+                return;
+            }
+            title_id = id;
+            title_tick = ticks;
+            title_x = mx;
+            title_y = my;
+#endif
             if (!w->max) {
                 drag = id;
                 dragx = rx;
@@ -4882,9 +5617,12 @@ static void left_click(void) {
             }
             return;
         }
+        Window body = client_window(id);
+        w = &body;
+        ry = my - w->y;
 #ifdef MAYOS_TASK_MANAGER
         if (id == TASK_WINDOW) {
-            may_task_click(rx - 1, ry - 43, w->w - 2, w->h - 44);
+            may_task_click(rx - 1, ry - APP_ORIGIN, w->w - 2, w->h - APP_ORIGIN - 1);
             return;
         }
 #endif
@@ -4910,7 +5648,7 @@ static void left_click(void) {
             return;
         }
         if (id == 1) {
-            if (settings_tab == SETTINGS_ABOUT && inside(rx, ry, 282, 265, 30, 30)) {
+            if (settings_tab == SETTINGS_ABOUT && about_logo) {
                 if (ticks - egg_last_click > 150)
                     egg_clicks = 0;
                 egg_last_click = ticks;
@@ -4918,8 +5656,11 @@ static void left_click(void) {
                     open_easter(EGG_CAT);
                 return;
             }
+#ifdef MAYOS_INSTALLED_X11
+            settings_click(mx, my);
+#else
             if (rx < 241) {
-                if (inside(rx, ry, 18, 82, 207, 34)) {
+                if (inside(rx, ry, 18, SETTINGS_SEARCH_Y, 207, APP_PX(34))) {
                     if (rx >= 201 && settings_search[0]) settings_search[0] = 0;
                     settings_search_active = 1;
                     return;
@@ -4928,7 +5669,7 @@ static void left_click(void) {
                 int row = 0;
                 for (int tab = 0; tab < SETTINGS_TAB_COUNT; tab++) {
                     if (!settings_match(tab)) continue;
-                    if (inside(rx, ry, 18, SETTINGS_ROW_Y + row * SETTINGS_ROW_HEIGHT, 207, 29)) {
+                    if (inside(rx, ry, 18, SETTINGS_ROW_Y + row * SETTINGS_ROW_HEIGHT, 207, SETTINGS_ITEM_HEIGHT)) {
                         select_settings(tab);
                         break;
                     }
@@ -5069,6 +5810,7 @@ static void left_click(void) {
             } else if (settings_tab == SETTINGS_NETWORK && inside(rx, ry, 281, 284, 192, 30)) {
                 launch_app(APP_EXPLORER);
             }
+#endif
         } else if (id == 0) {
             if (rx < 146) {
                 int nav = (ry - 103) / 40;
@@ -5152,6 +5894,10 @@ static void left_click(void) {
     desktop_note_selected = 0;
 }
 static void right_click(void) {
+#ifdef MAYOS_INSTALLED_X11
+    if (display_trial_deadline) return;
+    if (active_menu >= 0 || top_panel) { gui_cancel_menu(1); return; }
+#endif
 #ifndef MAYOS_LINUX
     if (maygame_active()) return;
 #endif
@@ -5168,7 +5914,8 @@ static void right_click(void) {
         dirty = 1;
         return;
     }
-    Window *w = &windows[0];
+    Window files_client = client_window(0);
+    Window *w = &files_client;
     if (w->open && !w->min && focus == 0 &&
         inside(mx, my, w->x + 146, w->y + 135, w->w - 146, w->h - 135)) {
         int n = (my - w->y - 184) / 44 + file_scroll;
@@ -5187,6 +5934,16 @@ static void right_click(void) {
 }
 static void key_event(int k) {
     dirty = 1;
+#ifdef MAYOS_INSTALLED_X11
+    if (display_trial_deadline) { display_preview_key(k); return; }
+    if (top_panel && platform_menu()->fullscreen) {
+        if (k == 27) top_panel = 0;
+        return;
+    }
+    if (active_menu >= 0 && platform_menu()->app != NATIVE_NONE &&
+        k != 27 && k != '\n' && k != MAYOS_KEY_LEFT && k != MAYOS_KEY_RIGHT &&
+        k != 0x101 && k != 0x102) return;
+#endif
 #ifndef MAYOS_LINUX
     if (maygame_active()) { maygame_key(k); return; }
 #endif
@@ -5217,6 +5974,11 @@ static void key_event(int k) {
         return;
     }
 #ifdef MAYOS_INSTALLED_X11
+    if (k == MAYOS_KEY_FULLSCREEN) {
+        if (focus >= 0 && !start_open && !display_trial_deadline)
+            fullscreen_set(immersive >= 0 ? -1 : focus, 1);
+        return;
+    }
     if (k == MAYOS_KEY_SCREENSHOT) {
         active_menu = menu_row = -1;
         context_open = top_panel = 0;
@@ -5255,6 +6017,9 @@ static void key_event(int k) {
         }
         return;
     }
+#ifdef MAYOS_INSTALLED_X11
+    if (!start_open && !top_panel && focus == 1 && windows[1].open && !windows[1].min && settings_key(k)) return;
+#else
     if (settings_search_active && !start_open && focus == 1 && windows[1].open && !windows[1].min) {
         u32 n = strlen(settings_search);
         if (k == 27) {
@@ -5287,6 +6052,7 @@ static void key_event(int k) {
             return;
         }
     }
+#endif
     if (k == 27 && focus == 3 && editor_ime.size && editor_writable()) {
         ime_clear(&editor_ime);
         return;
@@ -5294,7 +6060,7 @@ static void key_event(int k) {
     if (k == 27) {
 #ifdef MAYOS_TASK_MANAGER
         if (focus == TASK_WINDOW && windows[TASK_WINDOW].open && !windows[TASK_WINDOW].min)
-            may_task_key(k, windows[TASK_WINDOW].h - 44);
+            may_task_key(k, client_window(TASK_WINDOW).h - APP_ORIGIN - 1);
 #endif
         start_open = context_open = top_panel = 0;
         dock_popup = -1;
@@ -5323,7 +6089,7 @@ static void key_event(int k) {
     }
 #ifdef MAYOS_TASK_MANAGER
     if (focus == TASK_WINDOW && windows[TASK_WINDOW].open && !windows[TASK_WINDOW].min) {
-        may_task_key(k, windows[TASK_WINDOW].h - 44);
+        may_task_key(k, client_window(TASK_WINDOW).h - APP_ORIGIN - 1);
         return;
     }
 #endif
@@ -5337,7 +6103,8 @@ static void key_event(int k) {
         if (k == 0x101 || k == 0x102) {
             if (k == 0x101 && explorer_scroll > 0) explorer_scroll--;
             if (k == 0x102) {
-                const Window *window = &windows[4];
+                Window browser = client_window(4);
+                const Window *window = &browser;
                 const char *s = explorer_response, *end;
                 int rows = 0;
                 while (*s) {
@@ -5395,7 +6162,7 @@ static void key_event(int k) {
                 at--;
             if (at >= 0) {
                 selected = file_list[at];
-                int rows = (windows[0].h - 225) / 44;
+                int rows = (client_window(0).h - 225) / 44;
                 if (at < file_scroll)
                     file_scroll = at;
                 if (at >= file_scroll + rows)
@@ -5661,6 +6428,9 @@ void kernel_main(u32 magic, u32 info) {
     may_vfs_init();
     preferences_load();
     locale_load();
+#ifdef MAYOS_INSTALLED_X11
+    clock_load();
+#endif
     language_choice = display_language;
     boot_splash_step("Applying desktop settings");
 #ifndef MAYOS_LINUX
@@ -5676,17 +6446,32 @@ void kernel_main(u32 magic, u32 info) {
     u32 last = 0;
     for (;;) {
         int key = 0;
+#ifdef MAYOS_INSTALLED_X11
+        int old_mx = mx, old_my = my;
+#endif
         if (input_poll(&mx, &my, &buttons, &key)) {
             dirty = 1;
+#ifdef MAYOS_INSTALLED_X11
+            if (active_menu >= 0 && (mx != old_mx || my != old_my) && !buttons) {
+                menu_row = -1;
+                if (my < 32)
+                    for (int i = 0; i < MENU_COUNT; i++)
+                        if (mx >= menu_left[i] && mx < menu_right[i]) active_menu = i;
+            }
+#endif
             if ((buttons & 1) && !(oldbuttons & 1))
                 left_click();
             if ((buttons & 2) && !(oldbuttons & 2))
                 right_click();
             if (!(buttons & 1)) {
+#ifdef MAYOS_INSTALLED_X11
+                if (oldbuttons & 1) release_title_control();
+#endif
                 drag = -1;
                 editor_dragging = 0;
             } else if (editor_dragging && focus == 3) {
-                editor_select_at(&windows[3], mx, my);
+                Window editor = client_window(3);
+                editor_select_at(&editor, mx, my);
             }
             if (drag >= 0) {
                 Window *w = &windows[drag];
@@ -5769,7 +6554,12 @@ void kernel_main(u32 magic, u32 info) {
 #endif
         static u32 last_pointer_frame, last_preview_frame;
         u32 pointer_frame = cursor_style == POINTER_CUSTOM ? may_cursor_frame(&custom_cursor, ticks - cursor_started) : 0;
-        u32 preview_frame = windows[1].open && !windows[1].min && settings_tab == SETTINGS_PERSONAL && !desktop_options ?
+#ifdef MAYOS_INSTALLED_X11
+        int preview_shown = settings_tab == SETTINGS_POINTER;
+#else
+        int preview_shown = settings_tab == SETTINGS_PERSONAL && !desktop_options;
+#endif
+        u32 preview_frame = windows[1].open && !windows[1].min && preview_shown ?
             may_cursor_frame(&preview_cursor, ticks - cursor_preview_start) : 0;
         if (pointer_frame != last_pointer_frame || preview_frame != last_preview_frame) dirty = 1;
         last_pointer_frame = pointer_frame;

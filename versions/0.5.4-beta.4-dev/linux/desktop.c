@@ -173,8 +173,8 @@ int platform_wallpaper_poll(u32 *pixels, char date[9], int active) {
         refresh = active && success;
     }
     if (active && (i32)(ticks - wallpaper_next) >= 0) {
-        char connection[160];
-        if (!platform_network_status(connection, sizeof(connection))) {
+        MayNetworkSnapshot connection;
+        if (!platform_network_snapshot(&connection)) {
             /* DHCP often completes just after the desktop becomes ready. */
             wallpaper_next = ticks + 300U;
         } else {
@@ -427,7 +427,11 @@ static void update_ticks(void) {
 }
 
 void platform_idle(void) {
-    poll(inputs, (nfds_t)input_count, 10);
+    int wait_ms = 10;
+#ifdef MAYOS_INSTALLED_X11
+    if (x_display) wait_ms = fullscreen_idle();
+#endif
+    poll(inputs, (nfds_t)input_count, wait_ms);
     update_ticks();
 }
 
@@ -620,11 +624,39 @@ static MaySurface make_surface(const struct fb_var_screeninfo *mode,
         .alpha=mode->transp.offset, .alpha_bits=mode->transp.length};
 }
 
-int platform_display_has_modes(void) { return kms.count > 1; }
+#ifdef MAYOS_INSTALLED_X11
+int platform_scale_fits(unsigned width, unsigned height, int mode) {
+    /* Keep the whole centred confirmation card visible, even on a rotated
+     * screen and with Fill. 1:1 would crop the desktop on small panels. */
+    if (mode == 1 && (width < W || height < H)) return 0;
+    MaySurface panel = {.width = width, .height = height};
+    u32 dw, dh;
+    i32 left, top;
+    surface_layout(&panel, mode, &dw, &dh, &left, &top);
+    return (u64)width * W >= (u64)dw * 432 && (u64)height * H >= (u64)dh * 192;
+}
+#endif
 
-int platform_display_cycle(int direction) { return kms_start_trial(direction); }
+int platform_display_has_modes(void) {
+#ifdef MAYOS_XRANDR
+    if (x_display) return rr_has_modes();
+#endif
+    return kms.count > 1;
+}
 
-int platform_display_finish(int keep) { return kms_finish_trial(keep); }
+int platform_display_cycle(int direction) {
+#ifdef MAYOS_XRANDR
+    if (x_display) return rr_start(direction);
+#endif
+    return kms_start_trial(direction);
+}
+
+int platform_display_finish(int keep) {
+#ifdef MAYOS_XRANDR
+    if (x_display) return rr_finish(keep);
+#endif
+    return kms_finish_trial(keep);
+}
 
 void hardware_init(u32 magic, u32 info) {
     (void)magic;
@@ -780,7 +812,12 @@ void present(u32 *pixels) {
 }
 
 void display_set_scale_mode(int mode) {
-    if (mode >= 0 && mode <= 3) display_scale_mode = mode;
+    if (mode < 0 || mode > 3) return;
+#ifdef MAYOS_INSTALLED_X11
+    /* Saved preferences can outlive the monitor that accepted them. */
+    if (x_display && !platform_scale_fits(x_width, x_height, mode)) mode = 0;
+#endif
+    display_scale_mode = mode;
 }
 
 void display_get_info(MayDisplayInfo *info) {
@@ -885,6 +922,12 @@ int platform_audio_volume(void) {
     return -1;
 }
 
+#ifdef MAYOS_INSTALLED_X11
+int platform_audio_rescan(void) {
+    audio_card = audio_level = -1;
+    return platform_audio_volume();
+}
+#endif
 int platform_audio_set_volume(int level) {
     if (audio_card < 0 || level < 0 || level > 100) return 0;
     int fd = mixer_open(audio_card);

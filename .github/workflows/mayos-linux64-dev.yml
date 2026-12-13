@@ -119,7 +119,7 @@ jobs:
       - name: Prepare Linux64 toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev xvfb xauth xdotool ffmpeg
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libxrandr-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev xvfb xauth xdotool ffmpeg
           rustc --version
           cargo --version
       - name: Compile installed desktop and shared MayKernel GUI
@@ -203,10 +203,10 @@ jobs:
       - name: Prepare native archive and X11 tooling
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libarchive-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev 7zip xvfb xauth xdotool openbox desktop-file-utils x11-utils
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-noto-cjk fonts-dejavu-core libx11-dev libxext-dev libxft-dev libarchive-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev 7zip xvfb xauth xdotool openbox desktop-file-utils x11-utils
       - name: Build and validate archives
         run: |
-          make linux-archive
+          make linux-archive linux-files
           command -v 7zz || command -v 7z
           python3 linux/test_archive.py build/linux/mayos-archive
           desktop-file-validate linux/installed/org.mayos.Archive.desktop
@@ -215,7 +215,8 @@ jobs:
       - name: Verify native Archive Manager preview, extraction and creation
         run: |
           mkdir -p build/ci-archive
-          xvfb-run -a -s '-noreset -screen 0 1280x800x24 -nolisten tcp' bash linux/ci_archive_window.sh
+          xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' bash linux/ci_archive_window.sh
+          xvfb-run -a -s '-noreset -screen 0 1920x1080x24 -nolisten tcp' python3 -B linux/test_archive_cjk.py build/ci-archive
       - name: Upload native archive evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -239,7 +240,7 @@ jobs:
       - name: Prepare file manager integration
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-dejavu-core fonts-noto-cjk libx11-dev libxext-dev libxft-dev libarchive-dev libpng-dev libwebp-dev libjpeg-dev libcurl4-openssl-dev libjson-c-dev openbox xvfb xauth xdotool xdg-utils shared-mime-info libglib2.0-bin x11-utils
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config python3-pil fonts-dejavu-core fonts-noto-cjk libx11-dev libxrandr-dev libxext-dev libxft-dev libarchive-dev libpng-dev libwebp-dev libjpeg-dev libcurl4-openssl-dev libjson-c-dev openbox xvfb xauth xdotool xdg-utils shared-mime-info libglib2.0-bin x11-utils
           make linux-installed-apps linux-installed-desktop
           sudo install -m 0755 build/linux/mayos-files build/linux/mayos-photos build/linux/mayos-archive build/linux/mayos-screenshot /usr/bin/
       - name: Verify local files through the MayOS dock

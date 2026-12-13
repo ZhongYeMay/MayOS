@@ -1,4 +1,5 @@
 [Default Applications]
+inode/directory=org.mayos.Files.desktop;
 image/jpeg=org.mayos.Photos.desktop;
 image/png=org.mayos.Photos.desktop;
 image/webp=org.mayos.Photos.desktop;
@@ -7,3 +8,6 @@ application/x-7z-compressed=org.mayos.Archive.desktop;
 application/x-compressed-tar=org.mayos.Archive.desktop;
 application/x-tar=org.mayos.Archive.desktop;
 application/pdf=org.mayos.PDF.desktop;
+audio/mpeg=org.mayos.Player.desktop;
+audio/flac=org.mayos.Player.desktop;
+video/mp4=org.mayos.Player.desktop;

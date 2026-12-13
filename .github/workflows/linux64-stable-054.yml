@@ -1,0 +1,162 @@
+name: MayOS 0.5.4 Linux64 stable
+
+on:
+  push:
+    branches: [release/linux64-0.5.4]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mayos-linux64-stable-054
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: v0.5.4
+  RELEASE_ISO: MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso
+  BASE_ISO: MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso
+  BASE_SHA256: b95b4accf1504863e329db6c2813d555af4b0c628402d92f43fa014aa58b9a08
+
+jobs:
+  installed:
+    if: github.repository == 'ZhongYeMay/MayOS' && github.ref == 'refs/heads/release/linux64-0.5.4' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+        working-directory: versions/0.5.4-beta.4-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify approved Linux64 version and unused tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(cat VERSION)" = 0.5.4
+          grep -Fx '#define MAYOS_VERSION "0.5.4"' kernel/version.h
+          grep -Fx '# MayOS 0.5.4 · Linux64 离线安装正式版' RELEASE_NOTES.md
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" |
+            jq -e --arg tag "refs/tags/$RELEASE_TAG" 'all(.[]; .ref != $tag)'
+      - name: Install image and VM build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-pil mmdebstrap \
+            debian-archive-keyring grub-pc-bin grub-efi-amd64-bin xorriso mtools cpio \
+            squashfs-tools busybox-static qemu-system-x86 ovmf e2fsprogs
+      - name: Build desktop and applications for the installed Debian ABI
+        run: |
+          mkdir -p build
+          docker run --rm --volume "$PWD:/src" --workdir /src debian:trixie bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential rustc pkg-config python3-pil \
+              fonts-noto-cjk fonts-dejavu-core libx11-dev libxrandr-dev libxext-dev libxft-dev \
+              libcurl4-openssl-dev libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev
+            pkg-config --exists xrandr xext xft
+            make -j2 linux-installed-desktop linux-installed-apps
+            ldd build/linux/mayos-desktop-installed | grep -F libXrandr
+            chown -R "$1:$2" build
+          ' -- "$(id -u)" "$(id -g)"
+      - name: Reuse the checksum-pinned Beta 6 Linux kernel and keep its ISO for upgrade testing
+        run: |
+          mkdir -p build/qa
+          curl -fSL --retry 3 --max-time 300 \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.5.4-beta.6/$BASE_ISO" \
+            -o build/qa/base.iso
+          printf '%s  %s\n' "$BASE_SHA256" build/qa/base.iso | sha256sum -c
+          xorriso -osirrox on -indev build/qa/base.iso -extract /boot/mayos-linux build/qa/mayos-linux
+      - name: Create clean offline installer and validate runtime payload
+        run: |
+          keyring=build/qa/debian-archive-keyring_2025.1_all.deb
+          curl -fSL --retry 3 --max-time 90 \
+            https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb \
+            -o "$keyring"
+          printf '%s  %s\n' 9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac "$keyring" | sha256sum -c
+          sudo dpkg -i "$keyring"
+          sudo env MAYOS_KERNEL=mayos linux/installed/bootstrap-root build/qa/root
+          sudo linux/installed/package-root build/qa/root "$(cat VERSION)" \
+            build/linux/mayos-desktop-installed build/qa/root.img build/qa/mayos-linux
+          sudo chmod a+r build/qa/root.img
+          for app in files photos archive screenshot; do sudo test -x "build/qa/root/usr/bin/mayos-$app"; done
+          for app in player paint clock pdf; do sudo test -x "build/qa/root/usr/lib/mayos/apps/mayos_$app.py"; done
+          sudo cmp build/qa/root/boot/mayos-linux build/qa/mayos-linux
+          python3 scripts/linux_installed_iso.py --root-image build/qa/root.img \
+            --busybox /usr/bin/busybox --output "build/qa/$RELEASE_ISO"
+          (cd build/qa && sha256sum -c "$RELEASE_ISO.sha256")
+      - name: Boot the actual ISO, install, restart, upgrade Beta 6, roll back, confirm, and restart
+        run: |
+          python3 scripts/linux_installed_desktop_smoke.py "build/qa/$RELEASE_ISO" \
+            --previous-iso build/qa/base.iso --previous-release 0.5.4-beta.6 \
+            --ovmf-code /usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
+            --evidence "$RUNNER_TEMP/qa054"
+          (cd build/qa && sha256sum -c "$RELEASE_ISO.sha256")
+          mkdir -p build/qa/release
+          cp "build/qa/$RELEASE_ISO" "build/qa/$RELEASE_ISO.sha256" RELEASE_NOTES.md build/qa/release/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux64-054-test-evidence
+          path: |
+            ${{ runner.temp }}/qa054/*.log
+            ${{ runner.temp }}/qa054/*.png
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux64-054-tested
+          path: versions/0.5.4-beta.4-dev/build/qa/release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    if: github.repository == 'ZhongYeMay/MayOS' && github.ref == 'refs/heads/release/linux64-0.5.4' && !github.event.deleted
+    needs: installed
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux64-054-tested
+      - name: Stage only the tested Linux64 ISO and checksum, verify both downloads, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test -s "$RELEASE_ISO"
+          test -s RELEASE_NOTES.md
+          sha256sum "$RELEASE_ISO" | cmp - "$RELEASE_ISO.sha256"
+          check_target() {
+            test "$(gh api "$repo/git/ref/heads/release/linux64-0.5.4" --jq .object.sha)" = "$GITHUB_SHA"
+            gh api "$repo/git/matching-refs/tags/$RELEASE_TAG" |
+              jq -e --arg tag "refs/tags/$RELEASE_TAG" 'all(.[]; .ref != $tag)'
+          }
+          check_target
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name' > prior-tags
+          if grep -Fxq "$RELEASE_TAG" prior-tags; then echo 'Existing release or draft; refusing to overwrite.'; exit 1; fi
+          id=$(gh api --method POST "$repo/releases" -f tag_name="$RELEASE_TAG" -f target_commitish="$GITHUB_SHA" \
+            -F draft=true -F prerelease=false -f name='MayOS 0.5.4 · Linux64 离线安装正式版' -F body=@RELEASE_NOTES.md --jq .id)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh release upload "$RELEASE_TAG" "$RELEASE_ISO" "$RELEASE_ISO.sha256"
+          gh api "$repo/releases/$id" > draft.json
+          jq -e --arg iso "$RELEASE_ISO" --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
+            '.draft and (.prerelease|not) and .tag_name==$tag and .target_commitish==$sha and
+             (.assets|map(.name)|sort)==([$iso,($iso+".sha256")]|sort) and all(.assets[]; .state=="uploaded")' draft.json
+          for file in "$RELEASE_ISO" "$RELEASE_ISO.sha256"; do
+            asset=$(jq -r --arg name "$file" '.assets[] | select(.name==$name) | .id' draft.json)
+            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset" > "$RUNNER_TEMP/retrieved"
+            cmp "$file" "$RUNNER_TEMP/retrieved"
+          done
+          check_target
+          gh api --method PATCH "$repo/releases/$id" -F draft=false -F prerelease=false -f make_latest=true > published.json
+          jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
+            '(.draft|not) and (.prerelease|not) and .tag_name==$tag and .target_commitish==$sha and (.assets|length)==2' published.json
+          test "$(gh api "$repo/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          sha256sum -c "$RELEASE_ISO.sha256"

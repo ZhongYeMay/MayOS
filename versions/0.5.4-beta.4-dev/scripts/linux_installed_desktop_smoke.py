@@ -102,6 +102,22 @@ def verify_desktop(vm, tag):
         "python3 -c 'from PIL import ImageTk; import tkinter'",
         "PAINT_RUNTIME",
     )
+    vm.shell_check(
+        "test -x /usr/lib/mayos/apps/mayos_player.py && "
+        "test -r /usr/lib/mayos/apps/mayos_media.py && "
+        "test -x /usr/sbin/mayos-install-player && "
+        "test -r /usr/share/applications/org.mayos.Player.desktop && "
+        "test -r /usr/share/icons/hicolor/48x48/apps/org.mayos.Player.png",
+        "PLAYER_RUNTIME",
+    )
+    release = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+    if release == "0.5.4":
+        vm.shell_check(
+            "grep -Fx '0.5.4' /etc/mayos-linux-release && "
+            "ldd /usr/bin/mayos-desktop | grep -F libXrandr && "
+            "test -r /usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+            "STABLE",
+        )
     vm.shot(tag)
     for app in ("files", "photos", "archive", "screenshot"):
         vm.shell_check(
@@ -128,6 +144,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
     parser.add_argument("--previous-iso", type=Path, help="Install a released ISO as the A/B upgrade source")
+    parser.add_argument("--previous-release", choices=("0.5.4-beta.5", "0.5.4-beta.6"), default="0.5.4-beta.5",
+                        help="Exact version required on the previous installation")
     parser.add_argument("--ovmf-code", type=Path, required=True)
     parser.add_argument("--ovmf-vars", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
@@ -169,10 +187,10 @@ def main():
             target.truncate(5 * 1024**3)
         with boot(args, disk, "install-previous", 512, iso=args.previous_iso) as vm:
             installer(vm)
-        with boot(args, disk, "base-beta5", 256) as vm:
+        with boot(args, disk, "base-previous", 256) as vm:
             login(vm, desktop=True)
             vm.shell_check(
-                "mountpoint -q /home && grep -Fx '0.5.4-beta.5' /etc/mayos-linux-release && "
+                f"mountpoint -q /home && grep -Fx '{args.previous_release}' /etc/mayos-linux-release && "
                 f"printf '%s\\n' '{SENTINEL}' > ~/mayos-acceptance.txt",
                 "PREVIOUS",
             )
