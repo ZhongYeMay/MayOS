@@ -252,7 +252,7 @@ main > .container:not(.page-hero) + .container { margin-top: 60px; }
 :is(.download-panel, .panel, .updates-unreleased) .actions { margin-top: 26px; }
 .container > :last-child, .release-options article { margin-bottom: 0; }
 .container > :is(p, .actions) { margin: 12px 0; }
-#linux64-low-memory-installed, #linux64-beta6, #low-memory-install, #versions, #beta6-apps .panel {
+:is(article, div)#linux64-stable, #low-memory-install, #versions, #linux64-stable .panel {
   border-color: var(--outline);
   background: radial-gradient(ellipse at top right, #4478aa22, transparent 60%), var(--surface);
 }
@@ -284,10 +284,12 @@ main > .container:not(.page-hero) + .container { margin-top: 60px; }
 
 /* Actual images keep their aspect ratio; no cropping to fit cards. */
 .image-gallery { grid-template-columns: repeat(3,minmax(0,1fr)); margin: 24px 0; }
+:where(#linux64-stable, #beta6-apps) .image-gallery { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .image-gallery:has(> :only-child) { grid-template-columns: minmax(0,860px); }
 .image-gallery:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .image-gallery a, .release-apps a { display: block; overflow: hidden; border-radius: 16px; border: 1px solid var(--line); background: var(--raised); }
 .image-gallery img, .release-apps img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #080b12; }
+:where(#linux64-stable) .image-gallery img, .release-apps img { aspect-ratio: 16 / 9; }
 .image-gallery a:hover, .release-apps a:hover { border-color: var(--accent); }
 .image-gallery span { display: block; padding: 14px 18px; font-weight: 550; }
 .video-card { padding: 18px; }

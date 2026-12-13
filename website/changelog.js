@@ -20,11 +20,11 @@
     body: String(item.body || ''),
     published_at: item.published_at || '',
     prerelease: Boolean(item.prerelease),
-    url: String(item.url || item.html_url || ''),
+    url: String(item.html_url || item.url || ''),
     assets_count: Number(item.assets_count ?? item.assets?.length ?? 0)
   });
   const validate = items => items.filter(item =>
-    item.tag && item.url.startsWith('https://github.com/ZhongYeMay/MayOS/releases/tag/') &&
+    item.tag && item.url === 'https://github.com/ZhongYeMay/MayOS/releases/tag/' + encodeURIComponent(item.tag) &&
     item.published_at && Number.isFinite(Date.parse(item.published_at))
   );
   const date = iso => new Intl.DateTimeFormat('zh-CN', {
@@ -128,10 +128,13 @@
 
   function setData(items, label) {
     const deduped = new Map();
-    for (const raw of items.map(normalize)) {
+    for (const raw of validate(items.filter(item => item && !item.draft).map(normalize))) {
       if (!deduped.has(raw.tag)) deduped.set(raw.tag, raw);
     }
-    releases = validate([...deduped.values()]).sort((a, b) =>
+    // A malformed or incomplete API response must not erase a usable local archive.
+    if (!deduped.size || releases.some(item => !deduped.has(item.tag)))
+      throw new Error('Empty or incomplete release list');
+    releases = [...deduped.values()].sort((a, b) =>
       Date.parse(b.published_at) - Date.parse(a.published_at)
     );
     sourceName = label;

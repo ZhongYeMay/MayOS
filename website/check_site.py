@@ -6,11 +6,13 @@ import hashlib
 import json
 import os
 import re
+import struct
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
 CURRENT = "0.5.1-pre1"  # historical release regression checks
-OFFICIAL = "0.5.2"
+OFFICIAL = "0.5.2"  # historical dual-kernel channel
+LINUX_STABLE = "0.5.4"
 OFFICIAL_ISO = "MayOS-0.5.2-DualKernel-Live-Installer-x86_64.iso"
 MULTILINGUAL = "0.5.2-pre1"
 CJK_PREVIEW = "0.5.2-pre2"
@@ -118,13 +120,29 @@ for name in ("index.html", "download.html"):
     assert CURRENT in docs[name][1], (name, "stale release")
     assert "0.3.0-pre2" not in docs[name][1], name
 home = docs["index.html"][1]
+linux_iso = f"MayOS-{LINUX_STABLE}-Linux64-Offline-Installer-x86_64.iso"
+linux_url = f"https://github.com/ZhongYeMay/MayOS/releases/download/v{LINUX_STABLE}/{linux_iso}"
+linux_notes = f"https://github.com/ZhongYeMay/MayOS/releases/tag/v{LINUX_STABLE}"
+download = docs["download.html"][1]
+assert f'id="primary-iso" href="{linux_url}"' in home
+assert 'href="requirements.html#linux64-stable"' in home
+for page in ("index.html", "download.html", "linux64-installed.html"):
+    links = docs[page][0].urls
+    assert linux_url in links and linux_url + ".sha256" in links, (page, "Linux64 ISO or checksum missing")
+for page in ("changelog.html", "download.html", "requirements.html", "linux64-screenshots.html"):
+    assert "linux64-stable" in docs[page][0].ids
+assert linux_notes in docs["changelog.html"][0].urls and linux_notes in docs["download.html"][0].urls
+for shot in ("desktop", "appearance", "confirm", "clock"):
+    path = f"media/linux64-054-{shot}-1080p.png"
+    assert path in docs["index.html"][0].urls and path in docs["linux64-screenshots.html"][0].urls
+    header = (ROOT / path).read_bytes()[:24]
+    assert header[:8] == bytes.fromhex("89504e470d0a1a0a"), (shot, "not a PNG")
+    assert struct.unpack(">II", header[16:24]) == (1920, 1080), (shot, "not 1080p")
+assert download.index('id="linux64-stable"') < download.index('id="linux64-low-memory-installed"')
 beta6_iso = "MayOS-0.5.4-beta.6-Linux64-Offline-Installer-x86_64.iso"
-assert f'id="primary-iso" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-beta.6/{beta6_iso}"' in home
-assert 'href="requirements.html#linux64-beta6"' in home
-assert 'src="media/linux64-beta6-desktop.png"' in home
-assert 'srcset="media/linux64-beta6-desktop-1080p.png"' in home
-assert f'/releases/download/v0.5.4-beta.6/{beta6_iso}.sha256' in home
-assert docs["download.html"][1].index('id="linux64-low-memory-installed"') < docs["download.html"][1].index('id="stable"')
+assert f'/releases/download/v0.5.4-beta.6/{beta6_iso}.sha256' in download
+assert "b95b4accf1504863e329db6c2813d555af4b0c628402d92f43fa014aa58b9a08" in download
+assert "media/linux64-beta6-desktop-1080p.png" in docs["linux64-screenshots.html"][0].urls
 assert "linux64-beta6" in docs["requirements.html"][0].ids
 for detail in ("512 MiB", "256 MiB", "128 MiB", "64 MiB", "5 GiB", "512 字节", "47528401086"):
     assert detail in docs["requirements.html"][1]
@@ -206,12 +224,22 @@ assert 'src="changelog.js"' in docs["changelog.html"][1]
 history = json.loads((ROOT / "release-history.json").read_text(encoding="utf-8"))
 assert history["schema_version"] == 1
 assert history["repository"] == "ZhongYeMay/MayOS"
-assert len(history["releases"]) >= 10
+assert len(history["releases"]) >= 59, "incomplete release history"
 tags = [r["tag"] for r in history["releases"]]
 assert len(tags) == len(set(tags)), "duplicate release tag in snapshot"
-assert tags[0] == f"v{OFFICIAL}", "official v0.5.2 release missing from history snapshot"
-assert history["releases"][0]["prerelease"] is False
-assert history["releases"][0]["assets_count"] == 4
+assert tags[0] == f"v{LINUX_STABLE}", "Linux64 stable release missing from snapshot"
+stable = history["releases"][0]
+assert stable["prerelease"] is False and stable["assets_count"] == 2
+assert stable["iso_name"] == linux_iso and stable["url"] == linux_notes
+assert re.fullmatch("[0-9a-f]{64}", stable["iso_sha256"])
+assert f'id="linux64-stable-digest">{stable["iso_sha256"]}</code>' in download
+assert stable["iso_bytes"] > 0 and stable["published_at"][:10] in download
+for page in (home, download):
+    assert f'{stable["iso_bytes"] / 1048576:.1f} MiB' in page
+dual = history["releases"][tags.index(f"v{OFFICIAL}")]
+assert dual["prerelease"] is False and dual["assets_count"] == 4
+assert history["releases"][tags.index("v0.5.4-beta.6")]["prerelease"] is True
+print("PASS: Linux64 release, checksum, download size, four 1080p captures and historical channels")
 assert f"v{HARDWARE_PREVIEW}" in tags, "hardware preview missing from the history snapshot"
 assert f"v{CJK_PREVIEW}" in tags, "input method preview missing from the history snapshot"
 assert f"v{MULTILINGUAL}" in tags, "display-language preview missing from the history snapshot"

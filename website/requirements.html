@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#060910">
-<meta name="description" content="MayOS 0.5.2 正式版 Live 与离线安装器的 QEMU 测试配置、硬件限制和数据安全说明。">
+<meta name="description" content="MayOS 0.5.4 Linux64 正式版需要什么配置？查看 QEMU 的安装和硬盘启动实测、磁盘要求与实体机限制。">
 <title>安装与最低硬件要求 · MayOS</title>
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer>
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="MayOS">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="安装与最低硬件要求 · MayOS">
-<meta property="og:description" content="MayOS 0.5.2 正式版 Live 与离线安装器的 QEMU 测试配置、硬件限制和数据安全说明。">
+<meta property="og:description" content="MayOS 0.5.4 Linux64 正式版需要什么配置？查看 QEMU 的安装和硬盘启动实测、磁盘要求与实体机限制。">
 <meta property="og:url" content="https://zhongyemay.github.io/MayOS/requirements.html">
 <meta property="og:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-wordmark.png">
 <meta property="og:image:type" content="image/png">
@@ -23,7 +23,7 @@
 <meta property="og:image:alt" content="黑色背景上的白色 MayOS 字标">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="安装与最低硬件要求 · MayOS">
-<meta name="twitter:description" content="MayOS 0.5.2 正式版 Live 与离线安装器的 QEMU 测试配置、硬件限制和数据安全说明。">
+<meta name="twitter:description" content="MayOS 0.5.4 Linux64 正式版需要什么配置？查看 QEMU 的安装和硬盘启动实测、磁盘要求与实体机限制。">
 <meta name="twitter:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-wordmark.png">
 <meta name="twitter:image:alt" content="黑色背景上的白色 MayOS 字标">
 
@@ -53,20 +53,43 @@
 </header>
 <main id="main" tabindex="-1">
 <section class="page-hero container">
-  <p class="eyebrow">0.5.4 Beta 6 · Linux64 预览版</p>
+  <p class="eyebrow">0.5.4 · Linux64 正式版</p>
   <h1>硬件要求</h1>
   <p class="lead">先核对目标硬盘和启动方式，再按用途分配内存。以下结果来自 QEMU，不代表实体电脑兼容性。</p>
-  <div class="actions"><a class="btn release-primary" href="download.html#linux64-low-memory-installed">下载 Beta 6</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
+  <div class="actions"><a class="btn release-primary" href="download.html#linux64-stable">下载 0.5.4</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
 
   <nav class="page-jumps" aria-label="硬件要求页内导航">
+    <a href="#linux64-stable">0.5.4 配置</a>
     <a href="#linux64-beta6">Beta 6 配置</a>
-    <a href="#live">正式版 Live</a>
-    <a href="#installer">正式版安装</a>
-    <a href="#limitations">待验证项目</a>
+    <a href="#live">0.5.2 Live</a>
+    <a href="#installer">0.5.2 安装</a>
+    <a href="#stable-limits">硬件限制</a>
     <a href="#published">历史配置</a>
   </nav>
 </section>
 <section class="container" aria-label="硬件兼容性">
+<article class="download-panel" id="linux64-stable">
+<h2>Linux64 0.5.4 · 安装与硬盘启动</h2>
+<div class="resource-grid">
+  <article class="resource-card"><h3>处理器与固件</h3><p>使用 x86_64 64 位处理器。QEMU 全新安装和离线升级使用 UEFI x64（OVMF）；从硬盘启动已验证传统 BIOS 和 UEFI x64。使用 UEFI 时关闭 Secure Boot。</p></article>
+  <article class="resource-card"><h3>目标硬盘</h3><p>建议为全新安装准备至少 <strong>5 GiB</strong> 的空白独立硬盘，这是实测虚拟盘容量。安装器最低接受 4163 MiB（约 4.07 GiB）、512 字节逻辑扇区的整盘，并拒绝已有数据的目标盘。离线升级使用已有 MayOS Linux64 A/B 分区。</p></article>
+  <article class="resource-card"><h3>显示与设备</h3><p>建议先用 QEMU 标准 VGA 显卡、VirtIO 虚拟磁盘和有线网络。虚拟机实测不表示其他显卡、网卡或存储控制器也能正常使用。</p></article>
+</div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="内存配置表"><table class="hardware-table">
+  <caption>0.5.4 内存配置与 QEMU 实测</caption>
+  <thead><tr><th scope="col">内存</th><th scope="col">用途</th><th scope="col">实测配置</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">512 MiB</th><td>从 ISO 安装和升级</td><td>QEMU UEFI x64</td></tr>
+    <tr><th scope="row">256 MiB</th><td>从硬盘进入桌面，可作为虚拟机桌面试用起点</td><td>QEMU UEFI x64</td></tr>
+    <tr><th scope="row">128 MiB</th><td>从硬盘进入图形桌面</td><td>QEMU 传统 BIOS</td></tr>
+    <tr><th scope="row">64 MiB</th><td>文本登录和写入文件，正常关机仍有限制</td><td>QEMU 传统 BIOS</td></tr>
+  </tbody>
+</table></div>
+<p>这些数字是不同启动方式的实测值，不是所有应用的最低要求。先断开 ISO 再降低虚拟机内存，运行浏览器或视频播放器请预留更多内存。</p>
+<p id="stable-limits"><strong>硬件限制：</strong>本版未验证实体机 Wi-Fi、音频及完整驱动兼容性。基础镜像不含通用无线固件包，不能保证开箱即用。建议先在虚拟机体验，不要直接替换日用系统。</p>
+<div class="actions"><a class="btn secondary" href="linux64-installed.html#low-memory-install">硬盘安装步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/49048330708">整机验收记录 ↗</a></div>
+</article>
+<h2 class="hardware-history">其他版本与早期硬件测试</h2>
 <article class="download-panel" id="linux64-beta6">
 <h2>Linux64 Beta 6 · 硬盘安装配置</h2>
 <div class="resource-grid">
@@ -87,7 +110,6 @@
 <p>安装完成后断开 ISO，再降低虚拟机内存。运行 Firefox ESR 等应用可能需要更多内存。</p>
 <div class="actions"><a class="btn secondary" href="linux64-installed.html#low-memory-install">硬盘安装步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47528401086">查看整机验收 ↗</a></div>
 </article>
-<h2 class="hardware-history">其他版本与早期硬件测试</h2>
 <article class="download-panel" id="hardware-preview">
 <p class="eyebrow">MayOS 0.5.2-pre3 · QEMU 实测</p><h2>现代 x86‑64 硬件试用</h2>
 <div class="resource-grid">
@@ -119,7 +141,7 @@
 <article class="download-panel" id="linux-persistence-054">
 <p class="eyebrow">0.5.4-dev · 已合并开发源码 · QEMU 持久化验收通过</p>
 <h2>Linux64 基础文件持久化：通过两次真实启动验证</h2>
-<p>MayOS 的 Linux64 桌面在下一开发版本中支持<strong>用户明确启用的独立 ext4 数据盘</strong>。先以只读方式验证预置的 <code>.mayos-profile-enabled</code> 标记，再允许保存桌面文件与设置；文件保存在双份 CRC32 校验、原子重命名的 A/B 快照中。没有授权标记、没有指定设备或使用 Live 模式时，仍只运行于 RAM，不自动格式化或写入其他磁盘。</p>
+<p>早期 0.5.4-dev 分支的 Linux64 桌面支持<strong>用户明确启用的独立 ext4 数据盘</strong>。先以只读方式验证预置的 <code>.mayos-profile-enabled</code> 标记，再允许保存桌面文件与设置；文件保存在双份 CRC32 校验、原子重命名的 A/B 快照中。没有授权标记、没有指定设备或使用 Live 模式时，仍只运行于 RAM，不自动格式化或写入其他磁盘。</p>
 <p><strong>真实 QEMU 验收：</strong>首次启动保存文件、关机、第二次启动读取到原文件；另已验证保存完成（fsync）后直接强制终止 QEMU，重新冷启动仍可读回最新文件。未授权 ext4 磁盘即使遇到强制终止，镜像 SHA-256 也保持完全一致；双内核和 Linux 桌面基础回归通过。</p>
 <p><strong>仍有重要限制：</strong>此功能<strong>不包含在正式版 0.5.2 ISO</strong>；当前文件槽位与单文件容量有限，实体电脑存储兼容性、写入过程中的任意断电时机与广泛稳定性尚未全面认证。不要在存有个人数据的实体磁盘上使用此开发功能。</p>
 <div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/tree/main/versions/0.5.4-dev">查看 0.5.4-dev 源码和 QEMU 操作说明</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/actions/runs/44991291384">实际 QEMU 启动、保存与恢复测试</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/pull/54">已合并的开发 PR #54</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/44994088617">异常断电恢复实测</a></div>
@@ -146,7 +168,7 @@
         <h2>获取 MayOS</h2>
         <a href="download.html">下载中心</a>
         <a href="linux64-installed.html">安装与升级</a>
-        <a href="deployment.html">正式版部署指南</a>
+        <a href="deployment.html">0.5.2 双内核指南</a>
         <a href="requirements.html">硬件要求</a>
       </div>
       <div>

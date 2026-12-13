@@ -37,9 +37,10 @@
 <section class="page-hero container">
   <p class="eyebrow">Linux64 · X11 与 QEMU 实测</p>
   <h1>桌面应用</h1>
-  <p class="lead">桌面工具截图来自 X11，安装与低内存测试来自 QEMU。选择一张图片查看原图。</p>
+  <p class="lead">0.5.4 的实测原图均为 1920 × 1080，点击即可放大。旧版截图按版本归档。</p>
   <a class="link" href="linux64-installed.html">Linux64 安装与升级指南 ↗</a>
   <nav class="page-jumps" aria-label="桌面应用页内导航">
+    <a href="#linux64-stable">0.5.4 桌面</a>
     <a href="#beta6-apps">Beta 6 应用</a>
     <a href="#desktop-tools-preview">桌面工具</a>
     <a href="#installation">安装与升级</a>
@@ -48,11 +49,25 @@
     <a href="#low-memory">低内存 Live</a>
   </nav>
 </section>
+<section class="container" id="linux64-stable">
+<article class="panel">
+<h2>Linux64 0.5.4 · 桌面与系统设置</h2>
+<p>第一张是 0.5.4 候选镜像在 QEMU 中从硬盘启动的桌面。其余为 0.5.4 桌面程序在独立 X11 会话中的实测，不是实体机截图。</p>
+<div class="image-gallery">
+<a href="media/linux64-054-desktop-1080p.png"><img src="media/linux64-054-desktop-1080p.png" width="1920" height="1080" alt="从硬盘启动的 MayOS Linux64 桌面，顶部为状态栏，底部为 Dock" loading="lazy"><span>桌面实测 · 0.5.4 RC / QEMU</span></a>
+<a href="media/linux64-054-appearance-1080p.png"><img src="media/linux64-054-appearance-1080p.png" width="1920" height="1080" alt="桌面外观设置显示深浅主题、强调色和壁纸选项" loading="lazy"><span>系统设置 · 0.5.4 / X11</span></a>
+<a href="media/linux64-054-confirm-1080p.png"><img src="media/linux64-054-confirm-1080p.png" width="1920" height="1080" alt="缩放预览对话框提示可按 Esc 恢复原设置" loading="lazy"><span>显示预览 · 0.5.4 / X11</span></a>
+<a href="media/linux64-054-clock-1080p.png"><img src="media/linux64-054-clock-1080p.png" width="1920" height="1080" alt="顶部时钟展开日期、星期和时区面板" loading="lazy"><span>日期与时间 · 0.5.4 / X11</span></a>
+</div>
+<div class="actions"><a class="btn blue" href="download.html#linux64-stable">下载 0.5.4 ISO</a><a class="link" href="changelog.html#linux64-stable">本版更新</a></div>
+</article>
+</section>
 <section class="container" id="beta6-apps">
 <article class="panel">
-<h2>Beta 6 桌面应用实测</h2>
-<p>X11 实测画面。PDF 阅读器显示搜索结果，时钟运行倒计时，画图编辑截图工具生成的 PNG。</p>
+<h2>历史实测 · Beta 6 桌面应用</h2>
+<p>桌面图来自 QEMU，PDF 阅读器、时钟和画图来自 X11。</p>
 <div class="image-gallery">
+<a href="media/linux64-beta6-desktop-1080p.png"><img src="media/linux64-beta6-desktop-1080p.png" alt="Beta 6 的 UEFI 硬盘桌面" width="1920" height="1080" loading="lazy"><span>Beta 6 · QEMU / 256 MiB / UEFI</span></a>
 <a href="media/linux64-beta6-pdf.png"><img src="media/linux64-beta6-pdf.png" alt="PDF 阅读器显示搜索匹配页" width="940" height="690" loading="lazy"><span>PDF 阅读器</span></a>
 <a href="media/linux64-beta6-clock.png"><img src="media/linux64-beta6-clock.png" alt="时钟显示五分钟倒计时" width="520" height="435" loading="lazy"><span>时钟</span></a>
 <a href="media/linux64-beta6-paint.png"><img src="media/linux64-beta6-paint.png" alt="画图显示已标注的截图" width="960" height="650" loading="lazy"><span>画图</span></a>
@@ -65,7 +80,7 @@
 <h2>Linux64 桌面工具开发预览</h2>
 <p>2026 年 12 月 5 日 · MayOS 桌面 X11 实测。随系统安装的计算器、照片、截图和压缩包工具在进入桌面时就出现在 Dock。测试覆盖从 Dock 启动这些工具，以及最小化和恢复压缩包窗口。</p>
 <p>文件管理器可浏览真实硬盘目录、搜索文件、复制和重命名。双击图片或压缩包可打开对应应用。截图工具支持选区、全屏、复制 PNG 到剪贴板和保存。</p>
-<p>本组开发基线：<a class="link" href="https://github.com/ZhongYeMay/MayOS/commit/285fa35f0148d15cc82178e5a2671d8bf39525f1">285fa35</a>。最新 CI 的桌面、照片、截图、本地文件/Dock 四个执行任务通过；<a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47478415141">前序压缩包专项测试</a>通过，本次专项跳过。以下图片属于 X11 运行实测，并非新 ISO 的 QEMU 整机截图。</p>
+<p>本组开发基线：<a class="link" href="https://github.com/ZhongYeMay/MayOS/commit/285fa35f0148d15cc82178e5a2671d8bf39525f1">285fa35</a>。当时 CI 的桌面、照片、截图、本地文件/Dock 四个执行任务通过；<a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47478415141">前序压缩包专项测试</a>通过，本次专项跳过。以下图片属于 X11 运行实测，并非新 ISO 的 QEMU 整机截图。</p>
 <p>照片、截图、压缩包和本地文件均使用真实文件操作。Miku 青色主题已纳入设置；本地壁纸导入测试不代表第三方图片已内置。</p>
 <p>这批改动已随 0.5.4 Beta 6 Linux64 硬盘安装预览发布。<a class="link" href="changelog.html#linux64-beta5-development">完整开发日志与待验收范围</a>。</p>
 <div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/tree/feat/linux64-dock-apps">查看开发分支</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/actions/runs/47482278792">查看测试结果</a><a class="link" href="download.html#linux64-low-memory-installed">下载当前硬盘安装 ISO</a></div>
@@ -131,7 +146,7 @@
         <h2>获取 MayOS</h2>
         <a href="download.html">下载中心</a>
         <a href="linux64-installed.html">安装与升级</a>
-        <a href="deployment.html">正式版部署指南</a>
+        <a href="deployment.html">0.5.2 双内核指南</a>
         <a href="requirements.html">硬件要求</a>
       </div>
       <div>

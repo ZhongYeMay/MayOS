@@ -2,9 +2,372 @@
   "schema_version": 1,
   "repository": "ZhongYeMay/MayOS",
   "source": "https://github.com/ZhongYeMay/MayOS/releases",
-  "snapshot_date": "2026-12-05",
+  "snapshot_date": "2026-12-13",
   "description": "Published GitHub Releases, including prereleases and source-only previews. Unreleased branches are not releases.",
   "releases": [
+    {
+      "tag": "v0.5.4",
+      "name": "MayOS 0.5.4 · Linux64 离线安装正式版",
+      "published_at": "2026-12-13T01:37:56Z",
+      "prerelease": false,
+      "body": "# MayOS 0.5.4 · Linux64 离线安装正式版\n\n仅提供 **Linux x86_64 单内核** 离线安装 ISO 及 SHA-256 校验文件，不包含 MayKernel、双内核介质或跨内核升级包。\n\n- 顶栏跟随当前窗口，提供应用快捷操作；全屏保留可操作的顶栏，隐藏 Dock，按 F11 退出。\n- 统一系统应用标题栏，更新 Dock 和本地文件管理器。播放器支持本地视频、音乐和字幕，解码器按需安装。\n- 系统设置改为分组导航，新增真实时间、时区、12/24 小时制以及支持设备的显示更改预览。15 秒内不确认会自动恢复。\n\n## 安装与升级\n\n1. 下载 ISO 和同名的 `.iso.sha256` 文件，在同一目录运行 `sha256sum -c MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256`。\n2. 请先备份数据。建议先在虚拟机测试，使用独立空白磁盘（建议至少 5 GiB）和 512 MiB 或更多内存安装。安装器不是双系统分区工具。\n3. 已验证 Linux64 Beta 6 的离线 A/B 升级。使用 ISO 的升级菜单，试启动新版后执行 `sudo mayos-linux-update confirm` 确认；不确认就重启会回退到原槽。**不支持从旧双内核系统直接升级。**\n4. Firefox ESR、mpv 解码器均不预装。有网络时可按需执行 `sudo mayos-install-firefox`、`sudo mayos-install-player`。PDF 渲染需 `poppler-utils`。切换系统槽后可能需要重新安装可选软件。\n\n## 验证范围\n\nQEMU 离线安装、64 MiB BIOS 命令行启动、128 MiB BIOS 桌面、256 MiB UEFI 桌面、Beta 6 升级回退和确认后重启均已验证。64 MiB 模式的正常关机仍有限制。精简内核侧重虚拟机和基础有线网络，未承诺实体机 Wi-Fi、音频、硬件加速或睡眠唤醒兼容性。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4",
+      "assets_count": 2,
+      "iso_sha256": "b51592d20df83034114a0d56ad41344a52be7efbd92dd0c97302f818e32966e8",
+      "iso_bytes": 220530688,
+      "iso_name": "MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso"
+    },
+    {
+      "tag": "v0.5.4-beta.6",
+      "name": "MayOS 0.5.4 Beta 6 · Linux64 桌面应用与硬盘安装",
+      "published_at": "2026-12-05T14:26:49Z",
+      "prerelease": true,
+      "body": "## Linux64 硬盘安装预览\n\n- 新增 PDF 阅读器、时钟和画图，支持从 MayOS 启动台打开。\n- Dock 包含计算器、照片、截图和压缩包工具。文件管理器支持本地目录、搜索、复制、移动与重命名。\n- Linux x86_64 单内核镜像，可从安装介质写入空白目标盘，也可对现有 MayOS Linux64 A/B 安装进行离线升级。\n- QEMU 验证 64 MiB 命令行、128 MiB BIOS 桌面、256 MiB UEFI 桌面、从公开 Beta 5 升级、自动回退及确认升级后保留用户文件。\n- PDF 渲染与搜索按需安装 `poppler-utils`。Firefox ESR 可按需安装。时钟闹钟需要保持应用运行。\n- 64 MiB 正常关机仍待修复。本次验证覆盖 QEMU 环境。\n\n[官网安装及升级指南](https://zhongyemay.github.io/MayOS/linux64-installed.html)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.6",
+      "assets_count": 2
+    },
+    {
+      "tag": "v0.5.4-beta.5",
+      "name": "MayOS 0.5.4 Beta 5 · Linux64 Offline Upgrade Preview",
+      "published_at": "2026-12-03T17:04:10Z",
+      "prerelease": true,
+      "body": "Linux64 UEFI preview for upgrading a MayOS A/B installation from ISO. Select Upgrade installed MayOS Linux64. The installer verifies the inactive slot and queues a one-time trial boot. Run sudo mayos-linux-update confirm from the trial slot to keep it. The shared /home partition is retained. Firefox ESR remains available on demand.",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.5",
+      "assets_count": 14
+    },
+    {
+      "tag": "v0.5.4-beta.4",
+      "name": "MayOS 0.5.4 Beta 4 · Linux64 离线安装 ISO",
+      "published_at": "2026-11-28T16:59:16Z",
+      "prerelease": true,
+      "body": "这是 MayOS 0.5.4 Beta 4 的 Linux64 离线安装 ISO。基础镜像不含 Firefox ESR，安装系统后可以通过 APT 按需安装。\n\n- 支持 x86_64 UEFI。使用 OVMF 测试时关闭 Secure Boot。\n- 启动 ISO 后选择 `Install MayOS Linux64`。安装器接受完全空白的整块盘，要求 512 字节逻辑扇区，建议分配至少 8 GiB。\n- 安装时设置本地管理员密码。完成后移除 ISO，从硬盘启动，系统和用户数据使用独立的 ext4 分区。\n- 随附 SHA-256 校验文件。实体机兼容性待验证。\n\n[安装 Firefox 的命令和演示](https://zhongyemay.github.io/MayOS/linux64-installed.html#firefox)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.4",
+      "assets_count": 10
+    },
+    {
+      "tag": "v0.5.4-beta.3",
+      "name": "MayOS 0.5.4 Beta 3",
+      "published_at": "2026-11-28T10:30:22Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4 Beta 3\n\n- Linux64 的窗口使用无投影圆角边框，并以细描边区分前台窗口。\n- 终端、文件管理器、设置和任务管理器保留窗口底部圆角。Dock、启动台和弹出面板使用无投影外观。\n\n- [双内核 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/MayOS-0.5.4-beta.3-DualKernel-Live-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/SHA256SUMS.txt)\n- [深色终端](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/MayOS-Linux64-Terminal-Dark.png) · [浅色终端](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/MayOS-Linux64-Terminal-Light.png) · [设置](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/MayOS-Linux64-Settings.png) · [文件管理器](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/MayOS-Linux64-Files.png) · [任务管理器](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/MayOS-Linux64-Task-Manager.png)\n\n在 QEMU 验证 BIOS / UEFI 双内核冷启动，窗口边缘、浅色和深色主题以及窗口和 Dock 的操作。\n\n[QEMU 验证记录](https://raw.githubusercontent.com/ZhongYeMay/MayOS/becafaa14e07c94052033fd92a03dccfe0cd33bb/QEMU-Verification.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.3",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-beta.2",
+      "name": "MayOS 0.5.4 Beta 2",
+      "published_at": "2026-11-28T04:12:34Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4 Beta 2\n\n基于 MayOS 0.5.4-pre32 的 x86_64 测试版。\n\n- 双内核 Live ISO 可启动 Linux64（Linux 7.3.1）和 MayKernel64，并提供 Linux64 救援入口。\n- Linux64 的「设置 → 系统更新」可下载并校验 MayKernel64 更新，显示下载和安装进度，将更新写入指定 UEFI 安装盘的备用槽。\n- 已写入的新版可在从 MayOS 硬盘启动时试用一次。可通过独立安装 ISO 确认或放弃试用。未确认时，下次启动会回到原内核。\n- 在 Linux64 的 GRUB 启动项按 E，在 linux 行末尾加入 `mayos.update=/dev/sda`（替换为实际的 MayOS 安装盘），按 Ctrl+X 启动后再打开系统更新。\n\n## 下载\n\n- [双内核 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/930c4d1436cc8c3083aa344dfb7c1b7029c80318/MayOS-0.5.4-beta.2-DualKernel-Live-x86_64.iso)\n- [MayKernel64 离线安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/930c4d1436cc8c3083aa344dfb7c1b7029c80318/MayOS-0.5.4-beta.2-Installer-x86_64.iso)\n- [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/930c4d1436cc8c3083aa344dfb7c1b7029c80318/MayOS-0.5.4-beta.2-MayKernel64-x86_64.iso)\n- [MayKernel64 更新文件](https://raw.githubusercontent.com/ZhongYeMay/MayOS/930c4d1436cc8c3083aa344dfb7c1b7029c80318/MayOS-0.5.4-beta.2-MayKernel64-x86_64.elf) · [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/930c4d1436cc8c3083aa344dfb7c1b7029c80318/SHA256SUMS.txt)\n\n## 验证\n\n同一张双内核 ISO 通过 QEMU BIOS 和 UEFI 启动，两个内核均进入桌面。独立安装 ISO 通过 AHCI 和 NVMe 虚拟盘安装与冷启动。通过 Linux64 的更新程序从 GitHub 下载 Beta，校验后写入备用槽，并验证试启动、自动回退和确认，MayFS 的 SHA-256 在升级过程中保持一致。UEFI 测试使用关闭 Secure Boot 的 OVMF，尚未进行实体机验收。\n\n- [QEMU 测试记录](https://raw.githubusercontent.com/ZhongYeMay/MayOS/9500fbfbcd4007429ad44665db278b4906c92f42/QEMU-Verification.txt) · [BIOS 结果](https://raw.githubusercontent.com/ZhongYeMay/MayOS/9500fbfbcd4007429ad44665db278b4906c92f42/dual-boot-test-results.json) · [UEFI 结果](https://raw.githubusercontent.com/ZhongYeMay/MayOS/9500fbfbcd4007429ad44665db278b4906c92f42/uefi-test-results.json)\n- [引导菜单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/9500fbfbcd4007429ad44665db278b4906c92f42/test-uefi-menu.png) · [Linux64 桌面](https://raw.githubusercontent.com/ZhongYeMay/MayOS/9500fbfbcd4007429ad44665db278b4906c92f42/test-uefi-linux-desktop.png) · [MayKernel64 桌面](https://raw.githubusercontent.com/ZhongYeMay/MayOS/9500fbfbcd4007429ad44665db278b4906c92f42/test-uefi-custom-desktop.png)\n\n现有 pre32 客户端可通过 Beta 离线安装 ISO 暂存并试用。Beta 客户端使用支持 Beta 版本号的更新清单。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.2",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre32",
+      "name": "MayOS 0.5.4-pre32 · 下载并安装 MayKernel",
+      "published_at": "2026-11-28T02:33:18Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre32 · 下载并安装 MayKernel\n\n- Linux64 更新页可下载并校验 MayKernel64 更新，随后写入已指定安装盘的备用启动槽。下载和安装分别显示进度。\n- 在 Linux64 的 GRUB 启动项按 E，在 linux 行末尾加入 `mayos.update=/dev/sda`（替换为实际的 MayOS 安装盘），按 Ctrl+X 启动，再打开「设置 → 系统更新」。\n- 更新完成后从硬盘重启，可试用一次新版。继续使用原有离线安装器确认新版或放弃试用。\n\n已在 QEMU 使用测试代理和固定测试清单验证设置按钮、从 GitHub 下载、SHA-256 校验、安装、试启动与回退。测试证明原有 MayFS 分区和文件完整保留。\n\n- [MayOS-0.5.4-pre32-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/f2f7f03a7c0a5ef0e36307d4797b7b27ea596613/MayOS-0.5.4-pre32-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre32-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/f2f7f03a7c0a5ef0e36307d4797b7b27ea596613/MayOS-0.5.4-pre32-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre32-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/f2f7f03a7c0a5ef0e36307d4797b7b27ea596613/MayOS-0.5.4-pre32-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/f2f7f03a7c0a5ef0e36307d4797b7b27ea596613/SHA256SUMS.txt)\n- [下载并安装截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/f2f7f03a7c0a5ef0e36307d4797b7b27ea596613/MayOS-Download-and-Install.png) · [安装完成截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/f2f7f03a7c0a5ef0e36307d4797b7b27ea596613/MayOS-Update-Ready.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre32",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre31",
+      "name": "MayOS 0.5.4-pre31 · 系统更新与 Explorer",
+      "published_at": "2026-11-27T14:15:58Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre31 · 系统更新与 Explorer\n\n- 系统更新改用精简的 GitHub 清单，检查清单末尾标记，避免把截断当作检查成功。\n- Explorer 把地址、前进后退和加载控制放在顶部，为文本正文留出更多空间。回车可打开默认页，支持 UTF-8 换行阅读。\n\nQEMU 已实测 MayKernel Explorer 的 HTTP 正文。GitHub 清单已通过 Linux 下载器在宿主机的 HTTPS 测试。虚拟机内的公网更新仍待验证，MayKernel 的更新检查要求可信 UTC。\n\n- [MayOS-0.5.4-pre31-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d1f7c1ff055d997005e9356f37ae0e5e59e4e643/MayOS-0.5.4-pre31-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre31-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d1f7c1ff055d997005e9356f37ae0e5e59e4e643/MayOS-0.5.4-pre31-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre31-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d1f7c1ff055d997005e9356f37ae0e5e59e4e643/MayOS-0.5.4-pre31-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d1f7c1ff055d997005e9356f37ae0e5e59e4e643/SHA256SUMS.txt) · [Explorer 实测截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d1f7c1ff055d997005e9356f37ae0e5e59e4e643/MayOS-Explorer-QEMU.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre31",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre30",
+      "name": "MayOS 0.5.4-pre30 · 纯字标启动画面",
+      "published_at": "2026-11-27T13:56:22Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre30 · 纯字标启动画面\n\n- MayKernel64 和 Linux64 的系统启动画面只显示黑底白色 MayOS 字标。\n- 启动日志可按 Tab 查看。\n\n## 下载与 QEMU 实测\n\n- [MayOS-0.5.4-pre30-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4e23534ac6cf07111f0b60eb97e66edf91aa7bd7/MayOS-0.5.4-pre30-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre30-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4e23534ac6cf07111f0b60eb97e66edf91aa7bd7/MayOS-0.5.4-pre30-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre30-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4e23534ac6cf07111f0b60eb97e66edf91aa7bd7/MayOS-0.5.4-pre30-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4e23534ac6cf07111f0b60eb97e66edf91aa7bd7/SHA256SUMS.txt)\n- [MayKernel64 启动截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4e23534ac6cf07111f0b60eb97e66edf91aa7bd7/MayOS-wordmark-custom.png) · [Linux64 启动截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4e23534ac6cf07111f0b60eb97e66edf91aa7bd7/MayOS-wordmark-linux.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre30",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre29",
+      "name": "MayOS 0.5.4-pre29 · 开机动画",
+      "published_at": "2026-11-27T05:12:44Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre29 · 开机动画\n\n- MayKernel64 和 Linux64 共用黑底启动画面，中间显示 MayOS Logo，下方是环形加载动画。\n- 按 Tab 可在开机动画和启动日志之间切换。\n\n## 下载与 QEMU 实测\n\n- [MayOS-0.5.4-pre29-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/MayOS-0.5.4-pre29-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre29-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/MayOS-0.5.4-pre29-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre29-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/MayOS-0.5.4-pre29-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/SHA256SUMS.txt)\n- [MayKernel64 BIOS 启动视频](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/pre29-boot-custom.mp4) · [Linux64 UEFI 启动视频](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/pre29-boot-linux.mp4)\n- [启动画面](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/pre29-startup.png) · [启动日志](https://raw.githubusercontent.com/ZhongYeMay/MayOS/c76cbce3b2eafb17b1dc6c8e245fc3f74b6eb5a4/pre29-startup-log.png)\n\n双内核镜像沿用 Linux 7.3.1，并重新构建 Linux64 桌面。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre29",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre28",
+      "name": "MayOS 0.5.4-pre28 · 关机前的文件保护",
+      "published_at": "2026-11-27T05:01:40Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre28 · 关机前的文件保护\n\n- 从桌面或 MayShell 关机、重启时，检查编辑器草稿和只保存在当前会话的文件改动。\n- 如有数据可能丢失，弹窗说明原因。回车和 Esc 均返回桌面，继续关机或重启需要点选对应按钮。\n- 持久化磁盘写入失败时，关机会先尝试重新同步。仍失败时显示明确提示。\n\n## 下载与测试截图\n\n- [MayOS-0.5.4-pre28-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/MayOS-0.5.4-pre28-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre28-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/MayOS-0.5.4-pre28-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre28-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/MayOS-0.5.4-pre28-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/SHA256SUMS.txt)\n- [未保存文档](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/power-unsaved-editor.png) · [磁盘写入失败](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/power-failed-write.png) · [仅当前会话](https://raw.githubusercontent.com/ZhongYeMay/MayOS/84d01855a5aa47a2ee8d867734de97ea4be1ee3b/power-ram-maykernel.png)\n\n双内核镜像沿用 Linux 7.3.1，两个桌面都包含本次文件保护功能。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre28",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre27",
+      "name": "MayOS 0.5.4-pre27 · MayKernel 断网重连",
+      "published_at": "2026-11-27T04:53:45Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre27 · MayKernel 断网重连\n\n- 以太网链路断开后，MayKernel 清除旧的 IPv4 租约与 DNS 结果。链路恢复后自动重新获取 IPv4。\n- 断网前仍在运行的 DNS、UDP 和 TCP 请求会及时失败。网页和其他应用可以在恢复后重新发起请求。\n- 修复 DHCP 租约到期时，正在等待的 DNS 请求可能得不到失败通知的问题。\n\n## 下载与测试截图\n\n- [MayOS-0.5.4-pre27-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/MayOS-0.5.4-pre27-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre27-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/MayOS-0.5.4-pre27-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre27-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/MayOS-0.5.4-pre27-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/SHA256SUMS.txt)\n- [断线截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/network-e1000-link-down.png) · [重新取得 IPv4](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/network-e1000-ipv4-assigned.png) · [QEMU 测试结果](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c8f11e1bc233f4f0e9af619ee2dd7754bb24bb7/qemu-network-reconnect.txt)\n\n双内核镜像沿用 Linux 7.3.1，并重新构建了桌面。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre27",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre26",
+      "name": "MayOS 0.5.4-pre26 · MayKernel 网络状态",
+      "published_at": "2026-11-27T04:44:18Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre26 · MayKernel 网络状态\n\n- 任务管理器和网络设置区分未识别网卡、以太网链路断开、等待 IPv4 和已分配 IPv4。\n- MayShell 可用 `cat /proc/net/mayos` 查询链路与 IPv4 状态。`/proc/net/dev` 继续提供收发计数。\n- 已分配 IPv4 只表示取得了地址。网络吞吐量仍来自驱动计数。\n\n## 下载与测试截图\n\n- [MayOS-0.5.4-pre26-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b9d716bcec5b164135041b5ba92b479dd43a124/MayOS-0.5.4-pre26-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre26-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b9d716bcec5b164135041b5ba92b479dd43a124/MayOS-0.5.4-pre26-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre26-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b9d716bcec5b164135041b5ba92b479dd43a124/MayOS-0.5.4-pre26-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b9d716bcec5b164135041b5ba92b479dd43a124/SHA256SUMS.txt)\n- [以太网链路断开](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b9d716bcec5b164135041b5ba92b479dd43a124/network-e1000-link-down.png) · [已分配 IPv4](https://raw.githubusercontent.com/ZhongYeMay/MayOS/6b9d716bcec5b164135041b5ba92b479dd43a124/network-e1000-ipv4-assigned.png)\n\n双内核镜像沿用上一版 Linux 7.3.1 内核，重新构建桌面并更新了 Linux Live 版本标识。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre26",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre25",
+      "name": "MayOS 0.5.4-pre25 · MayKernel 磁盘检测",
+      "published_at": "2026-11-26T17:21:34Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre25 · MayKernel 磁盘检测\n\n- 任务管理器区分硬盘已识别但 MayFS 使用内存，以及没有识别到支持的硬盘。\n- MayKernel Live 会识别原生驱动支持的 NVMe、SATA/AHCI 或 ATA 磁盘，继续使用 RAM 文件系统。\n- `/proc/mounts` 显示实际挂载状态，`/proc/diskstats` 显示 MayKernel 记录的磁盘活动。\n\n## 下载与测试截图\n\n- [MayOS-0.5.4-pre25-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c67c90d59db677dce258c8c1a447fb1b972bbcf/MayOS-0.5.4-pre25-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre25-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c67c90d59db677dce258c8c1a447fb1b972bbcf/MayOS-0.5.4-pre25-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre25-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c67c90d59db677dce258c8c1a447fb1b972bbcf/MayOS-0.5.4-pre25-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c67c90d59db677dce258c8c1a447fb1b972bbcf/SHA256SUMS.txt)\n- [NVMe 已识别，MayFS 运行于 RAM](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c67c90d59db677dce258c8c1a447fb1b972bbcf/live-disk-nvme-task-manager.png) · [未连接磁盘](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5c67c90d59db677dce258c8c1a447fb1b972bbcf/live-disk-none-task-manager.png)\n\n双内核镜像沿用上一版 Linux 7.3.1 内核，并重新构建桌面和更新 Live 系统版本标识。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre25",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre24",
+      "name": "MayOS 0.5.4-pre24 · 任务管理器读数状态",
+      "published_at": "2026-11-26T17:06:50Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre24 · 任务管理器读数状态\n\n- CPU、磁盘和网络完成首次采样前显示「正在采样」。有效的零速率显示为 0 B/s。\n- 磁盘和网络没有匹配的设备时显示「未检测到设备」。读取 Linux 计数器失败时显示「无法读取计数器」。\n- GPU 驱动没有占用率接口时明确显示原因。桌面帧提交仍有独立的曲线和单位。\n\n## 下载与测试截图\n\n- [MayOS-0.5.4-pre24-DualKernel-Live-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/MayOS-0.5.4-pre24-DualKernel-Live-x86_64.iso)\n- [MayOS-0.5.4-pre24-Installer-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/MayOS-0.5.4-pre24-Installer-x86_64.iso)\n- [MayOS-0.5.4-pre24-MayKernel64-x86_64.iso](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/MayOS-0.5.4-pre24-MayKernel64-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/SHA256SUMS.txt)\n- [正在采样](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/telemetry-linux-sampling.png) · [实时读数](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/telemetry-linux-ready.png) · [GPU 状态](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/telemetry-linux-gpu.png) · [无磁盘和网卡](https://raw.githubusercontent.com/ZhongYeMay/MayOS/29b0ea7db764a8e776a9c9c2edc2f4a2070fd461/telemetry-no-devices-ready.png)\n\n双内核镜像沿用 pre23 的 Linux 内核，桌面和任务管理器已重新构建。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre24",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre23",
+      "name": "MayOS 0.5.4-pre23 · Dock",
+      "published_at": "2026-11-26T16:33:42Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre23 · Dock\n\nDock 固定显示启动台、文件、设置、终端和回收站。已打开的编辑器、Explorer 和任务管理器会出现在应用区，最小化后仍可从 Dock 恢复。回收站与应用区以分隔线区分。悬停显示名称，右键可打开、最小化或关闭应用窗口。打开顶栏菜单后，点击 Dock 会直接触发对应操作。MayKernel 分包交付鼠标按下与释放，避免快速点击被合并。\n\n- [双内核 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d5972c971dd934b14949c2b197ad308c3c5e09d5/MayOS-0.5.4-pre23-DualKernel-Live-x86_64.iso) · [安装／升级 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d5972c971dd934b14949c2b197ad308c3c5e09d5/MayOS-0.5.4-pre23-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d5972c971dd934b14949c2b197ad308c3c5e09d5/SHA256SUMS.txt)\n- [MayKernel Dock 截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d5972c971dd934b14949c2b197ad308c3c5e09d5/dock-native-window-menu.png) · [Linux Dock 截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/d5972c971dd934b14949c2b197ad308c3c5e09d5/dock-linux-window-menu.png)\n\nLinux 使用 pre22 的 7.3.1 内核，本次重编桌面程序。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre23",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre22",
+      "name": "MayOS 0.5.4-pre22 · 任务管理器内存统计",
+      "published_at": "2026-11-25T17:44:18Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre22 · 任务管理器内存统计\n\n- MayKernel 从 BIOS 或 UEFI 内存表统计检测到的可用物理 RAM，合并重叠并扣除固件保留页。\n- 页分配器由 128 MiB 地址范围扩大到 32 位 DMA 可用范围（4 GiB 以下）。如存在 4 GiB 以上的 RAM，系统会检测并单独显示，当前分配器无法使用该部分。\n- 任务管理器分别列出已用、可用和检测容量。显示单位自动选择 KiB、MiB 或 GiB，图表只计算系统能管理的内存。\n- MayKernel 的 /proc/meminfo 与任务管理器使用同一快照，并附加 MayDetected、MayAllocTotal 和 MayUnmanaged。Linux 继续读取其自身的 MemTotal 和 MemAvailable。\n\n## 镜像与实测截图\n\n- [双内核 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/MayOS-0.5.4-pre22-DualKernel-Live-x86_64.iso)\n- [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/MayOS-0.5.4-pre22-MayKernel64-x86_64.iso) · [MayKernel64 安装／升级 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/MayOS-0.5.4-pre22-Installer-x86_64.iso)\n- [SHA-256 校验文件](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/SHA256SUMS.txt)\n- [512 MiB BIOS 实测](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/task-memory-512.png) · [768 MiB UEFI 实测](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/task-memory-768.png) · [5 GiB BIOS 实测](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b7fd74ad296316eb03987bbdc5c2b28d3e481f48/task-memory-5120.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre22",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre21",
+      "name": "MayOS 0.5.4-pre21",
+      "published_at": "2026-11-25T17:30:33Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre21 · 任务管理器与显示模式\n\n- MayOS Task Manager 使用 Rust，在 MayKernel64 和 Linux64 提供设备侧栏、独立性能页和一分钟历史。布局以开源 Mission Center 的性能视图为参考，保留 MayOS 窗口控件。\n- CPU、内存、磁盘和网络来自内核计数器。Linux 提供逻辑 CPU 视图与进程操作。MayKernel 的 MayFS 统计按实际扇区大小累计字节，兼容 512 字节扇区和 4Kn。\n- GPU 视图显示驱动实际报告的占用率。Linux 支持 gpu_busy_percent 及 Intel i915 渲染引擎 PMU 接口。MayKernel 当前显示 PCI 图形设备与桌面提交速率，3D 引擎占用率依赖对应 GPU 驱动。\n- Linux 设置通过 DRM/KMS 切换单显示器的分辨率和驱动提供的刷新率组合。显示模式可以确认、手动恢复，或在 15 秒未确认时自动恢复。没有兼容 KMS 的环境继续使用固件缓冲区。\n- 原生 Explorer 可在收到完整且经过认证的定长 HTTP 响应后显示内容。TLS 证书和签名时间要求保留。\n\n## 镜像与实测截图\n\n- [双内核 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/MayOS-0.5.4-pre21-DualKernel-Live-x86_64.iso)\n- [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/MayOS-0.5.4-pre21-MayKernel64-x86_64.iso) · [MayKernel64 安装／升级 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/MayOS-0.5.4-pre21-Installer-x86_64.iso)\n- [SHA-256 校验文件](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/SHA256SUMS.txt) · [Linux 构建清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/linux-build-manifest.json)\n- [MayKernel64 任务管理器](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/task-manager-maykernel-cpu.png) · [Linux64 任务管理器](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/task-manager-linux-cpu.png) · [显示模式确认](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0e08fef47a854aa2afa28372b8f3b542c4e9af0b/linux-display-preview.png)\n\nQEMU 验证了两套内核的五个性能页和 Linux 进程终止确认，还验证了 Linux 的手动恢复及 15 秒自动恢复。\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre21",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre20",
+      "name": "MayOS 0.5.4-pre20",
+      "published_at": "2026-11-25T16:12:53Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre20 · 文件、编辑与更新流程\n\n- 文件管理器支持复制目录树和导入离线文件包。适用的 GPT MayFS 数据区支持 96 个条目和单文件 32,767 字节。旧快照保留，旧裸盘继续使用其原格式。\n- 编辑器支持光标移动、选区、剪切、复制、粘贴、撤销和重做。保存和切换文档会处理未提交的输入法文字与未保存的改动。\n- 设置可从 GitHub 查看版本、发布时间、大小、架构、内核与更新摘要。Linux Live 代码可下载固定 Git 提交中的 ISO，显示下载进度并校验 SHA-256。安装媒体显示实际写入和回读校验的阶段进度。\n- MayKernel Explorer 通过原生 HTTP 读取纯文本和简化 HTML 预览。HTTPS 要求受信任的时间与证书。网页脚本和完整排版暂未支持。\n- MayKernel 声音设置控制 Intel HDA 输出增益；有兼容 ALSA 控件的 Linux 可调整输出音量。MayKernel 在 GRUB 选择分辨率，Linux 可尝试切换驱动公布的模式。\n- 独立安装 ISO 只安装 MayKernel64。已有 MayKernel 安装应从安装介质启动，写入空闲槽位，经试启动后确认；同时保留原槽和用户数据。\n- QEMU 覆盖旧版 4Kn 迁移、冷启动与断电恢复、安装介质试启动及回退、编辑、文件导入与复制、原生 Explorer 和 HDA。实际显示器兼容性仍需在实体机上验证。\n\n## 下载与实际截图\n\n- [独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/MayOS-0.5.4-pre20-Installer-x86_64.iso)\n- [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/MayOS-0.5.4-pre20-MayKernel64-x86_64.iso)\n- [SHA-256 校验文件](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/SHA256SUMS.txt)\n- [安装器升级核对](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/upgrade-review.png) · [升级后](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/upgrade-completed.png)\n- [文件包导入](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/file-pack-workflow.png) · [Explorer](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/native-explorer.png) · [HDA 音量](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/native-audio.png) · [1080p 启动](https://raw.githubusercontent.com/ZhongYeMay/MayOS/0cee8212aadc51d0e5109d4739e8d97ff2be5c31/native-display-1080p.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre20",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre19",
+      "name": "MayOS 0.5.4-pre19 · 应用菜单与 MayFS 恢复",
+      "published_at": "2026-11-25T15:38:33Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre19 · 应用菜单与 MayFS 恢复\n\n- 顶栏在 MayOS 系统菜单右侧显示当前应用，显示相应的文件、输入、终端命令、设置分类或 Explorer 导航。\n- 最小化和关闭窗口时自动切换到仍可见的窗口。窗口菜单可切换和恢复已打开的窗口。\n- 修复 MayFS 备份快照写入中断后的冗余恢复。已验证的 GPT MayFS 分区有有效主快照时，下一次成功保存可重新写出两份有效快照。\n- QEMU NVMe 4Kn 测试使用专用诊断镜像触发宿主进程硬停止。发布镜像排除了诊断停机代码，实体 SATA 4Kn 和物理断电仍待验证。\n\n### 验证\n\n- MayKernel64 与 Linux64 测试环境均通过应用切换、菜单打开、关闭和最小化窗口的回归测试。菜单可创建并保存文稿，关闭带有未保存修改的编辑器会保留窗口。\n- 4Kn NVMe 在备份快照写入中途和刷新完成后分别强制停止 QEMU。移除诊断 ISO 后从安装盘冷启动，分别读回旧数据和已提交的新数据。随后再次保存可恢复两份有效快照。\n- 同一 ISO 分别安装两块 4Kn NVMe 并验证各自的数据可读。此次下载提供 MayKernel64 的 Live 与独立安装 ISO。\n\n### 下载\n\n[独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/81f7158cc7ccd467d1cb8292f4a36a1da7852d70/MayOS-0.5.4-pre19-Installer-x86_64.iso) · [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/81f7158cc7ccd467d1cb8292f4a36a1da7852d70/MayOS-0.5.4-pre19-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/81f7158cc7ccd467d1cb8292f4a36a1da7852d70/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre19",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre18",
+      "name": "MayOS 0.5.4-pre18 · 4Kn 安装和启动",
+      "published_at": "2026-11-25T15:18:45Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre18 · 4Kn 安装和启动\n\n- 安装器根据设备逻辑扇区大小选择 GPT 与 EFI 布局。512 字节目标最少 80 MiB，4Kn 目标最少 288 MiB。\n- MayKernel64 按实际逻辑扇区大小处理 NVMe、AHCI、GPT 和 MayFS 读写。MayFS 快照保留原有格式。\n- 4Kn 安装仍先检查整盘是否为空，写入后验证 GPT 与系统数据，并为每次安装生成独立标识。\n- NVMe 4Kn 可在 QEMU 测试。QEMU 的 AHCI 磁盘模型只接受 512 字节逻辑扇区，SATA 4Kn 待实体机验证。\n\n### QEMU 验证\n\n- 同一张 ISO 分别安装到两块 4Kn NVMe 盘。拔掉 ISO，两块盘分别冷启动并读回各自写入的文件。克隆盘标识重复时回退到 RAM，两块盘内容未变化。\n- 512 字节 SATA 与 4Kn NVMe 混合安装和启动通过。BIOS 下 ATA 文件与 GUI 编辑器持久化通过复测。\n- 既有 512 字节 pre17 安装通过离线试启动、回退和确认升级，MayFS 数据逐字节一致；4Kn 盘也通过同样的流程，使用单独制作的测试候选镜像。\n- ISO 可作为 BIOS 或 UEFI 启动介质。安装后的磁盘使用 UEFI x86_64 启动。\n\n### 下载\n\n[独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/14d7d0cb9b57550b64153e32f2cf1ba98a7cd72a/MayOS-0.5.4-pre18-Installer-x86_64.iso) · [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/14d7d0cb9b57550b64153e32f2cf1ba98a7cd72a/MayOS-0.5.4-pre18-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/14d7d0cb9b57550b64153e32f2cf1ba98a7cd72a/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre18",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre17",
+      "name": "MayOS 0.5.4-pre17 · NVMe 多盘启动",
+      "published_at": "2026-11-25T14:54:52Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre17 · NVMe 多盘启动\n\n- MayKernel64 枚举多个 NVMe PCI 控制器和每个控制器的活动命名空间，按启动分区标识选择对应的 MayFS。\n- NVMe 控制器各自使用独立的队列和 DMA 缓冲区。读写和刷新均发送到选中的命名空间。\n- 扫描未完成或出现多个匹配标识时，安装版回退到 RAM 会话。\n- 此次驱动覆盖使用 512 字节逻辑块、无附加元数据及保护信息的 NVMe 命名空间。\n\n### QEMU 验证\n\n- 两块独立 NVMe 同时接入，分别启动后均能读回各自写入的文件。\n- 同一控制器的两个 NVMe 命名空间分别通过一次性 UEFI 启动项或默认启动项引导，均可独立挂载并读回各自的文件。\n- 遇到克隆盘标识重复时回退到 RAM，两块盘的校验值均未改变。双 SATA 及 SATA＋NVMe 的安装与冷启动回归通过。\n- 实体机和 4Kn 磁盘待验证。\n\n### 下载\n\n[独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/06ce59a33b0cf31343353ad20dca37c12f7ee5b1/MayOS-0.5.4-pre17-Installer-x86_64.iso) · [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/06ce59a33b0cf31343353ad20dca37c12f7ee5b1/MayOS-0.5.4-pre17-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/06ce59a33b0cf31343353ad20dca37c12f7ee5b1/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre17",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre16",
+      "name": "MayOS 0.5.4-pre16 · SATA 多盘启动",
+      "published_at": "2026-11-23T17:00:25Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre16 · SATA 多盘启动\n\n- MayKernel64 枚举 AHCI 控制器上的 SATA 磁盘，并按引导器传入的标识选择安装对应的 MayFS。\n- 每个 SATA 端口使用独立的 DMA 缓冲区。若发现两个相同标识，或磁盘扫描未能完成，安装版进入 RAM 会话。\n\n### QEMU 验证\n\n- 同一 AHCI 控制器上的两块 SATA 盘使用同一张 ISO 分别安装。两块盘同时接入并分别引导时，两套系统各自读回了写入的文件。\n- 接入同一标识的 SATA 克隆盘时，系统进入 RAM 会话，前后两块盘的 SHA-256 均一致。\n- SATA 与 NVMe 同时接入的安装和冷启动回归通过。实体机 SATA 多盘仍待验证，NVMe 暂时只扫描一个命名空间。\n- 早期一次 QEMU 冷启动在 MayKernel 启动前超时。独立重测与最终镜像的同控制器双盘测试均通过。\n\n### 镜像下载\n\n[独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5a925f95315cb710482aebfd97b5e3d7bfe3c1b0/MayOS-0.5.4-pre16-Installer-x86_64.iso) · [MayKernel64 Live ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5a925f95315cb710482aebfd97b5e3d7bfe3c1b0/MayOS-0.5.4-pre16-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/5a925f95315cb710482aebfd97b5e3d7bfe3c1b0/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre16",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre15",
+      "name": "MayOS 0.5.4-pre15 · 每次安装使用独立磁盘标识",
+      "published_at": "2026-11-23T16:45:42Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre15 · 每次安装使用独立磁盘标识\n\n- 同一张安装 ISO 安装到不同磁盘时，分别为 GPT 磁盘、EFI 系统分区和 MayFS 分区生成 UUID，并校验两份 GPT。\n- 安装器同步更新启动加载器和 FAT32 卷标识。GRUB 查找并校验指定 EFI 分区，MayKernel64 只挂载对应磁盘上的 MayFS。\n- 若 GRUB 无法确认对应 EFI 分区，会停止加载该系统。内核在检测到重复分区标识时退回 RAM。新版内核仍兼容使用旧版磁盘标识的启动项。\n\n### QEMU 安装验证\n\n- 同一张安装 ISO 分别安装到 SATA 和 NVMe，六个 GPT 标识各不相同。\n- 两块盘同时连接时，分别选择 SATA 和 NVMe 启动，两套系统各自挂载自己的 MayFS 并读回测试文件。\n- 每块盘均通过两次移除 ISO 后的冷启动。重复标识的克隆盘触发 RAM 回退，两个磁盘均未挂载。\n- 只携带旧版 `mayos.disk=` 参数的安装盘仍能挂载 MayFS。实体机验证待完成。\n\n[MayKernel64 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e004e53085656d01c61c3aff669f57f901812505/MayOS-0.5.4-pre15-MayKernel64-x86_64.iso) · [独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e004e53085656d01c61c3aff669f57f901812505/MayOS-0.5.4-pre15-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e004e53085656d01c61c3aff669f57f901812505/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre15",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre14",
+      "name": "MayOS 0.5.4-pre14 · 大容量 SATA 与 NVMe",
+      "published_at": "2026-11-23T16:32:55Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre14 · 大容量 SATA / NVMe 磁盘\n\n- 安装器移除了约 128 GiB 的旧上限，使用 64 位扇区地址保存 GPT。超过 2 TiB 时，保护性 MBR 字段按规范饱和。\n- MayKernel64 使用 64 位容量读取 SATA/AHCI 和 NVMe 的 GPT。在大盘上仍可按安装盘标识选择 MayFS。\n- 安装前继续逐扇区检查非空目标。常见 512 字节逻辑扇区磁盘适用。主机侧复制大容量稀疏镜像时保留稀疏布局。\n\n测试覆盖 512 GiB 非空 NVMe 拒绝写入、3 TiB GPT 镜像在 SATA/AHCI 和 NVMe 下冷启动并保留文件，以及独立安装 ISO 在 96 MiB 空白虚拟盘上的完整安装。129 GiB 全盘扫描、写入和回读使用宿主机稀疏磁盘测试适配层验证。实体机仍待验证。\n\n[MayKernel64 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/2984aeca44d9720420ef5cc319f793516f651a65/MayOS-0.5.4-pre14-MayKernel64-x86_64.iso) · [独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/2984aeca44d9720420ef5cc319f793516f651a65/MayOS-0.5.4-pre14-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/2984aeca44d9720420ef5cc319f793516f651a65/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre14",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre13",
+      "name": "MayOS 0.5.4-pre13 · SATA 与 NVMe 混合存储",
+      "published_at": "2026-11-23T16:22:40Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre13 · SATA 与 NVMe 混合存储\n\n- 安装器给目标盘生成 GPT 磁盘标识，GRUB 将该标识传入 MayKernel64。内核据此挂载安装盘上的 MayFS。\n- 安装盘缺失或在多个存储控制器上出现同一标识时，内核运行于 RAM，避免把文件写入其他磁盘。\n- 提供 MayKernel64 启动 ISO 和独立安装 ISO。QEMU 的测试使用独立虚拟磁盘；实体机兼容性继续按通用 x86_64 硬件矩阵验收。\n\nQEMU 验证通过 SATA 和 NVMe 双盘共存时的分别安装、两次冷启动、文件持久化、旁路磁盘校验和及重复 GPT 标识回退。\n\n[MayKernel64 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e88ef8a206de84a30c996565de23d8a8113a5723/MayOS-0.5.4-pre13-MayKernel64-x86_64.iso) · [独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e88ef8a206de84a30c996565de23d8a8113a5723/MayOS-0.5.4-pre13-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e88ef8a206de84a30c996565de23d8a8113a5723/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre13",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre12",
+      "name": "MayOS 0.5.4-pre12 · angelkawaii 彩蛋命令",
+      "published_at": "2026-11-23T16:11:48Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre12 · 超絶最かわてんしちゃん\n\nMayShell 输入 `angelkawaii` 打开彩蛋。窗口以原比例显示用户提供的黑底白字图片，标题为「超絶最かわてんしちゃん」。可按 Esc 或点击返回按钮关闭。\n\n已在 QEMU 的 BIOS 和 x86_64 UEFI 下验证。\n\n[MayKernel64 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/df4ecdc6b4a1b52190bc19e06c3ac7b962e0e158/MayOS-0.5.4-pre12-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/df4ecdc6b4a1b52190bc19e06c3ac7b962e0e158/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre12",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre11",
+      "name": "MayOS 0.5.4-pre11 · 超絶最かわてんしちゃん",
+      "published_at": "2026-11-23T16:07:22Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre11 · 超絶最かわてんしちゃん\n\nMayShell 输入 `ascii` 打开彩蛋。窗口以原比例显示用户提供的黑底白字图片，标题为「超絶最かわてんしちゃん」。可按 Esc 或点击返回按钮关闭。\n\n已在 QEMU 的 BIOS 和 x86_64 UEFI 下验证。\n\n[MayKernel64 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/760ae7c3f5511fd4f3506214938ebb21082fd146/MayOS-0.5.4-pre11-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/760ae7c3f5511fd4f3506214938ebb21082fd146/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre11",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre10",
+      "name": "MayOS 0.5.4-pre10 · 统一视觉与字符画彩蛋",
+      "published_at": "2026-11-23T15:14:03Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre10 · 统一视觉与字符画彩蛋\n\n- 启动菜单、启动日志、安装界面、首次开机设置和桌面共用 MayOS 深色配色。\n- 新建配置与恢复默认均使用 Microsoft Fluent UI System Icons 的白色箭头，经 MayOS 补充深色描边；保留黑色和自定义指针选项。\n- MayShell 输入 ascii 打开字符画彩蛋，Esc 返回。原有 meow 彩蛋保留。\n- GRUB 启动菜单从版本文件读取 MayOS Live 版本号。\n\n安装介质进入图形安装器之前使用高对比度文字引导菜单，以保持固件显示兼容。QEMU 已验证 BIOS 取消安装不写盘，以及 UEFI 图形安装、回读校验、离线首次开机与文件跨冷启动保留。实体机仍按通用 x86_64 硬件矩阵验收。\n\n[MayKernel64 启动 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/07a1a1ad8902470953b4ec212d89f7a6831229de/MayOS-0.5.4-pre10-MayKernel64-x86_64.iso) · [独立安装 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/07a1a1ad8902470953b4ec212d89f7a6831229de/MayOS-0.5.4-pre10-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/07a1a1ad8902470953b4ec212d89f7a6831229de/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre10",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre9",
+      "name": "MayOS 0.5.4-pre9 · MayKernel64 自动可信时间",
+      "published_at": "2026-11-22T16:07:51Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre9 · MayKernel64 自动可信时间\n\n- 启动并取得 DHCP 租约后，MayKernel64 通过 Cloudflare Roughtime 自动获取签名 UTC，无需手动输入时间凭据。内核固定服务公钥，并检查一次性挑战、签名、时间精度和回拨。\n- 签名时间有效时，Bing 每日壁纸继续自动检查发布日期。成功同步后每小时续期。网络故障时保留已经显示的壁纸。\n- 需要支持的 Ethernet 网卡、RDSEED、DNS、Roughtime UDP 2003 和 Bing HTTPS。自动同步曾在 QEMU 的隔离签名时间及 HTTPS 服务中验证，公网直连仍待验证。\n\n[下载 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e18b4d8352c149541b96f6eb4264f29a4a6aeb13/MayOS-0.5.4-pre9-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e18b4d8352c149541b96f6eb4264f29a4a6aeb13/SHA256SUMS.txt) · [自动授时文档](https://github.com/ZhongYeMay/MayOS/blob/1b61c66c342dbd9d072c9463a8e70ea3da8b3aa2/versions/0.5.4-pre9/README.md#automatic-signed-network-time)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre9",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre8",
+      "name": "MayOS 0.5.4-pre8 · MayKernel64 原生 Bing 壁纸",
+      "published_at": "2026-11-22T15:59:08Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre8 · MayKernel64 原生 Bing 壁纸\n\n- 新增 MayKernel64 原生 Bing 壁纸下载。使用 DHCPv4、DNS 和校验证书的 TLS 1.2，沿用「设置 → 个性化 → 桌面 → Bing 每日」。\n- 可信时间有效时，每小时检查一次 Bing 的发布日期，日期更新才下载。失败时每五分钟重试，保留已显示的壁纸。壁纸保存在本次会话的内存中。\n- 公共 ISO 无预装的时间签发机构。部署时用自己的公钥构建镜像，启动后验签 UTC。签名时间六小时后需续签。\n- 此版源码包含 Mozilla CA 原始 PEM 和校验值，补齐上一版源码归档中缺少的文件。\n\n本版为 MayKernel64 BIOS / x86_64 UEFI 预发布。自动刷新在隔离的 QEMU HTTPS 环境验证。\n\n[下载 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e980a500eec933267f93ddc0e5e99d01e3a8a640/MayOS-0.5.4-pre8-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e980a500eec933267f93ddc0e5e99d01e3a8a640/SHA256SUMS.txt) · [可信时间配置](https://github.com/ZhongYeMay/MayOS/blob/a610b9e9e1a5a13f0bdf2a498e5b612bacce9e89/versions/0.5.4-pre8/README.md#public-ca-trust-and-signed-utc)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre8",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre7",
+      "name": "MayOS 0.5.4-pre7 · MayKernel64 CA 与可信时间",
+      "published_at": "2026-11-22T09:06:39Z",
+      "prerelease": true,
+      "body": "# MayOS 0.5.4-pre7 · MayKernel64 CA 与可信时间\n\n- 原生 TLS 接入 118 个 Mozilla 公共 CA 根证书。证书包以 SHA-256 固定，握手继续检查主机名和证书有效期。\n- 内核可验证 Ed25519 签名的 UTC。每次签名绑定一次性的 RDSEED 随机挑战，时间验签后由内核定时器推进。\n- BIOS 和 x86_64 UEFI 可共用这张 MayKernel64 ISO。公开镜像包含 CA 根证书。部署者需自行配置时间公钥，并在每次启动后完成时间验签。未取得可信时间时，公网 TLS 保持关闭。\n- QEMU 验证覆盖签名 UTC、旧挑战、时间回拨、私有 CA 拒绝，以及已验证的本地 TLS 链路。公网 Bing 自动刷新仍待验证和接入。\n\n时间机构的配置步骤见同目录 README。\n\n[下载 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/166d0026cb927dfe5b647acb38d7575895fc6f60/MayOS-0.5.4-pre7-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/166d0026cb927dfe5b647acb38d7575895fc6f60/SHA256SUMS.txt) · [部署文档](https://github.com/ZhongYeMay/MayOS/blob/65d365eb004eab8f37d61a0e78cb73a89c20eab6/versions/0.5.4-pre7/README.md#public-ca-trust-and-signed-utc)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre7",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre6",
+      "name": "MayOS 0.5.4-pre6 · MayKernel64 系统熵源",
+      "published_at": "2026-11-22T08:44:26Z",
+      "prerelease": true,
+      "body": "MayKernel64 原生 TLS 熵源预发布。\n\n- BearSSL 创建握手前读入 CPU RDSEED，为 HMAC-DRBG 播种。采样失败有重试上限，拒绝重复、卡死样本，混入后清除原始种子。\n- QEMU 支持 RDSEED 时，独立测试镜像使用系统播种完成真实 TLS 握手、HTTPS 响应读取和关闭。关闭 RDSEED 时，未提供诊断种子的 TLS 请求在发起 TCP 前被拒绝。\n- 公开镜像不包含测试证书、测试种子或测试命令。公网 CA、可信时间和 MayKernel64 的 Bing 自动刷新仍待接入。\n\n[下载 BIOS / UEFI ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/31df7c5eacf5a3f039f11d49381ca23897d3419b/MayOS-0.5.4-pre6-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/31df7c5eacf5a3f039f11d49381ca23897d3419b/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre6",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre5",
+      "name": "MayOS 0.5.4-pre5 · MayKernel64 原生 TLS",
+      "published_at": "2026-11-22T08:32:54Z",
+      "prerelease": true,
+      "body": "MayKernel64 原生 TLS 传输预发布。\n\n- BearSSL TLS 1.2 接入 MayKernel 的非阻塞 TCP 流，启用证书主机名验证，使用 ECDHE 与 AEAD 密码套件。\n- 内核使用不依赖 XMM 状态的 BearSSL 软件实现，修复完整握手时出现的非法指令异常。\n- QEMU 的独立测试镜像通过真实 TLS 握手、HTTPS 响应读取和关闭通知。错误主机名、过期证书、不受信任的 CA 以及没有认证关闭通知的截断都被拒绝。\n- 此处下载的公开镜像已通过 UEFI 启动验证。它不包含测试 CA、种子或诊断命令。生产信任根、可信时间和系统熵源接入前，公网 HTTPS 和原生 Bing 自动刷新仍未启用。\n\n[下载 BIOS / UEFI ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/056e36d55a8dc75c6b1e32b7be8af8f99c77d812/MayOS-0.5.4-pre5-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/056e36d55a8dc75c6b1e32b7be8af8f99c77d812/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre5",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre4",
+      "name": "MayOS 0.5.4-pre4 · MayKernel64 原生 TCP",
+      "published_at": "2026-11-22T08:23:33Z",
+      "prerelease": true,
+      "body": "MayKernel64 原生 TCP 预发布。\n\n- 新增单连接、非阻塞 IPv4 TCP 客户端，从 DHCP 租约选择发包地址与下一跳，并通过 ARP 查询目标或网关的 MAC。\n- 支持连接、分段收发、接收窗口、重试、超时和连接关闭。MayShell 的 net tcp-echo 命令可在自有回显服务上测试 8 KiB 收发，net status 显示连接状态。\n- QEMU 验证 8 KiB 双向收发、FIN、拒绝与邻居不可达、跨网段 SYN 发到 DHCP 网关，以及原有 DHCP/DNS/TCP 诊断。BIOS 使用 E1000，UEFI 使用 RTL8139。\n- 此镜像仅包含 MayKernel64。证书验证 HTTPS 和原生 Bing 自动刷新尚未接入。\n\n[下载 BIOS / UEFI ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/76b1c569fefb9fbe7771c39e0e30473bd5239bf1/MayOS-0.5.4-pre4-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/76b1c569fefb9fbe7771c39e0e30473bd5239bf1/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre4",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre3",
+      "name": "MayOS 0.5.4-pre3 · MayKernel64 DNS 路由",
+      "published_at": "2026-11-22T07:51:43Z",
+      "prerelease": true,
+      "body": "MayKernel64 原生网络预发布。\n\n- DHCP 分配地址后，DNS 使用租约中的地址、掩码和解析器。内核通过 ARP 查找同网段 DNS 服务器，或为跨网段解析选择默认网关。\n- 内核会回应发给租约地址的 ARP 查询。DNS 请求由桌面后台轮询处理，并检查响应的来源、端口、事务编号与查询内容。\n- 已在 QEMU 的 (172.31.44.0/24) 自定义子网验证 E1000 和 RTL8139 能直接解析，无需运行旧的 ARP 诊断命令。原有 DHCP、TCP 重传、关闭连接测试仍通过。\n- 通用公网 TCP 和证书验证 HTTPS 继续开发。此镜像为 MayKernel64 单内核预览。\n\n[下载 BIOS / UEFI ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/97e0bb991f9ec5420433aef1d7852608215ed435/MayOS-0.5.4-pre3-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/97e0bb991f9ec5420433aef1d7852608215ed435/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre3",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre2",
+      "name": "MayOS 0.5.4-pre2 · MayKernel64 DHCP 与 USB 输入",
+      "published_at": "2026-11-22T07:46:20Z",
+      "prerelease": true,
+      "body": "MayKernel64 原生内核预发布。\n\n- 支持的以太网适配器自动申请 DHCPv4 地址，丢失响应时重试并退避，租约到期后重新发现。\n- 设置的网络页显示已获取的地址。\n- xHCI USB 键盘的 Win／Super 键可以打开应用启动台。\n- 原生公网 TCP 和证书验证 HTTPS 仍在开发。此镜像仅包含 MayKernel64。\n\n[下载 BIOS / UEFI ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b78da3794d96162e85e248403c120b2da709fd4e/MayOS-0.5.4-pre2-MayKernel64-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/b78da3794d96162e85e248403c120b2da709fd4e/SHA256SUMS.txt)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre2",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.4-pre1",
+      "name": "MayOS 0.5.4-pre1 · Daily Bing Wallpaper and Linux64 persistence",
+      "published_at": "2026-11-22T07:36:39Z",
+      "prerelease": true,
+      "body": "MayOS 0.5.4-pre1 双内核桌面预览。\n\n- Linux64 新桌面默认选择 Bing 每日壁纸。联网后定时查看 Bing 美国区当天发布的图片，日期变化才更换。图片下载和解码在独立进程完成。断网保留当前会话已有壁纸，首次离线时使用自带背景。可在「设置 → 个性化 → 桌面」切换。\n- MayKernel64 已验证可以显示启动介质中的 Bing 壁纸快照。原生自动下载仍需面向公网的 TCP 和受信任的 HTTPS 链路，当前使用自带背景作为默认回退。ISO 内未预装 Bing 照片。\n- 合入应用启动台、菜单、设置修复和显示模式回退。Linux64 用户空间更新，沿用经过校验的 Linux 7.3.1 内核。实体显示器自动选模仍需实际硬件和驱动验证。\n- Linux64 默认使用内存。明确指定并带有效标记的 ext4 数据盘可选用持久化，QEMU 已验证保存、冷启动、已完成写入后突然退出的恢复，以及无标记盘数据不变。\n- 正式构建文件通过全部八项 BIOS、UEFI、Live 和安装 QEMU 验收。Bing 下载和显示通过测试网关验证，当前测试环境的虚拟机直连 Bing 超时。\n\n[下载双内核 ISO](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e7418d1bec12c1e8d15fa67da10942673fb535e8/MayOS-0.5.4-pre1-DualKernel-Live-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e7418d1bec12c1e8d15fa67da10942673fb535e8/SHA256SUMS.txt) · [清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e7418d1bec12c1e8d15fa67da10942673fb535e8/MayOS-0.5.4-pre1-DualKernel-Live-Installer-x86_64.manifest.json) · [QEMU 验收](https://raw.githubusercontent.com/ZhongYeMay/MayOS/e7418d1bec12c1e8d15fa67da10942673fb535e8/qemu-0.5.4-pre1-acceptance.json)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-pre1",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.3-pre2",
+      "name": "MayOS 0.5.3-pre2 · 应用启动台、菜单与设置",
+      "published_at": "2026-11-22T03:46:41Z",
+      "prerelease": true,
+      "body": "基于 0.5.3-pre1 的双内核桌面修复预发布。\n\n- 底栏九宫格与 MayOS 菜单可打开应用启动台。启动台可检索文件管理器、设置、终端、文本编辑器、MayOS Explorer、MayOS Task Manager 和回收站。MayKernel 另有《夏日未寄》。\n- 顶部菜单提供设置跳转、创建和保存文件、复制和粘贴、外观切换、窗口管理、快捷键与开源说明。\n- 通用页显示设备、账户和存储状态，并提供会话设备改名、磁盘同步和相关设置入口。个性化独立显示。声音和网络分开显示实际可用的状态，系统音量调节仍不可用。\n- 两套桌面的 QEMU 交互测试通过。离线安装只验证了虚拟空白盘，首次试用可选择 MayOS Live 0.5.3-pre2。\n\n[下载双内核 ISO · 68 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/fffc48cdcc60296a8832150fb9705483005be856/MayOS-0.5.3-pre2-DualKernel-Live-Installer-x86_64.iso) · [SHA-256](https://raw.githubusercontent.com/ZhongYeMay/MayOS/fffc48cdcc60296a8832150fb9705483005be856/SHA256SUMS.txt) · [构建清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/fffc48cdcc60296a8832150fb9705483005be856/MayOS-0.5.3-pre2-DualKernel-Live-Installer-x86_64.manifest.json)\n\n[应用启动台](https://raw.githubusercontent.com/ZhongYeMay/MayOS/fffc48cdcc60296a8832150fb9705483005be856/MayKernel64-application-launcher.png) · [设置通用](https://raw.githubusercontent.com/ZhongYeMay/MayOS/fffc48cdcc60296a8832150fb9705483005be856/MayKernel64-settings-general.png) · [窗口菜单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/fffc48cdcc60296a8832150fb9705483005be856/MayKernel64-window-menu.png)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.3-pre2",
+      "assets_count": 0
+    },
+    {
+      "tag": "v0.5.3-pre1",
+      "name": "MayOS 0.5.3-pre1 · 显示与设置修复",
+      "published_at": "2026-11-22T03:15:18Z",
+      "prerelease": true,
+      "body": "## 下载\n\n- [双内核 ISO · 68 MiB](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4ef985d737456314014066ff73626bb1bf8e2b8f/MayOS-0.5.3-pre1-DualKernel-Live-Installer-x86_64.iso)\n- [SHA-256 校验](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4ef985d737456314014066ff73626bb1bf8e2b8f/SHA256SUMS.txt)\n- [构建清单](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4ef985d737456314014066ff73626bb1bf8e2b8f/MayOS-0.5.3-pre1-DualKernel-Live-Installer-x86_64.manifest.json)\n- [MayKernel64 设置截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4ef985d737456314014066ff73626bb1bf8e2b8f/MayKernel64-1024x768-settings.png) · [Linux64 设置截图](https://raw.githubusercontent.com/ZhongYeMay/MayOS/4ef985d737456314014066ff73626bb1bf8e2b8f/Linux64-1024x768-settings.png)\n\n在 MayOS 0.5.2 基础上修复实体机反馈的显示问题。此版本为预发布。\n\n- GRUB 优先采用固件提供的自动图形模式，把已选模式传给两个内核。固件未暴露面板原生模式时，仍可能回退到较低分辨率。\n- 1024×768 等较小模式下，桌面缩小会对细笔画做插值。显示设置中的分辨率、刷新率和实际缩放分开排版。\n- 设置窗口的最小化、最大化／还原和关闭按钮移到右上角，绘制区域与点击区域统一。修正显示、声音、个性化、更新、关于和语言等图标。\n- 双内核 x86_64 ISO 包含 MayKernel64、Linux64、无写盘 Live 和离线安装器。仍使用经过校验的 Linux 7.3.1 内核和基础运行时，重新编译 Linux64 桌面。安装器写入的 MayKernel64 与 Live 采用同一 ELF。\n- QEMU 验证 BIOS/UEFI、两个内核、无写盘 Live、空白盘安装和安装后冷启动，也测试了两个桌面在 1024×768 下的窗口按钮。实体机兼容性仍需验证。\n\n从 U 盘启动时建议先选择 MayOS Live 0.5.3-pre1 试用。\n\n[部署指南](https://zhongyemay.github.io/MayOS/deployment.html)\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.3-pre1",
+      "assets_count": 0
+    },
     {
       "tag": "v0.5.2",
       "name": "MayOS v0.5.2 Official — Live + DualKernel + Installer",
@@ -15,13 +378,13 @@
       "assets_count": 4
     },
     {
-      "name": "MayOS 0.5.4 Beta 6 · Linux64 桌面应用与硬盘安装",
-      "published_at": "2026-12-05T14:26:49Z",
+      "tag": "v0.5.2-pre4-dual-installer-test1",
+      "name": "MayOS 0.5.2-pre4 DualKernel + 0.5.2-pre2 installer TEST1",
+      "published_at": "2026-11-21T18:43:10Z",
       "prerelease": true,
-      "body": "## Linux64 硬盘安装预览\n\n- 新增 PDF 阅读器、时钟和画图，支持从 MayOS 启动台打开。\n- Dock 包含计算器、照片、截图和压缩包工具。文件管理器支持本地目录、搜索、复制、移动与重命名。\n- Linux x86_64 单内核镜像，可从安装介质写入空白目标盘，也可对现有 MayOS Linux64 A/B 安装进行离线升级。\n- QEMU 验证 64 MiB 命令行、128 MiB BIOS 桌面、256 MiB UEFI 桌面、从公开 Beta 5 升级、自动回退及确认升级后保留用户文件。\n- PDF 渲染与搜索按需安装 `poppler-utils`。Firefox ESR 可按需安装。时钟闹钟需要保持应用运行。\n- 64 MiB 正常关机仍待修复。本次验证覆盖 QEMU 环境。\n\n[官网安装及升级指南](https://zhongyemay.github.io/MayOS/linux64-installed.html)\n",
-      "tag": "v0.5.4-beta.6",
-      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-beta.6",
-      "assets_count": 2
+      "body": "Experimental MayOS combined BIOS/UEFI ISO, QEMU verified.\nMayKernel64 live kernel: v0.5.2-pre4.\nLinux64 desktop and rescue kernel: 7.3.1.\nOffline MayOS installer/recovery: v0.5.2-pre2.\nIMPORTANT: The installer installs 0.5.2-pre2, not 0.5.2-pre4.\nQEMU BIOS dual-boot, UEFI cancellation without data loss, installation\nonto isolated blank 96 MiB QEMU disk, GPT integrity and cold boot\nwithout the original ISO have all PASSED.\nNot tested for safe installation on physical computers; Secure Boot off.\nTreat removable USB media as boot media, NOT a supported installer target.\n",
+      "url": "https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2-pre4-dual-installer-test1",
+      "assets_count": 4
     },
     {
       "tag": "v0.5.2-pre4",

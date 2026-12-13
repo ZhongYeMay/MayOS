@@ -53,10 +53,10 @@
 </header>
 <main id="main" tabindex="-1">
 <section class="page-hero container">
-  <p class="eyebrow">MayOS 0.5.2 · 双内核正式版</p>
+  <p class="eyebrow">MayOS 0.5.2 · 历史双内核版</p>
   <h1>部署指南</h1>
   <p class="lead">启动 Live 不需要安装。要写入硬盘，请先用 QEMU 验证镜像，再准备空白测试盘。</p>
-  <p>最新 Linux64 Beta 6 的全新安装和离线升级请查看 <a class="link" href="linux64-installed.html">Linux64 硬盘版指南</a>。</p>
+  <p>本页仅适用于 0.5.2。安装 Linux64 0.5.4 正式版或从 Beta 6 升级请查看 <a class="link" href="linux64-installed.html">Linux64 硬盘版指南</a>。</p>
 <div class="specs"><span class="chip">x86_64</span><span class="chip">BIOS / UEFI x64</span><span class="chip">关闭 Secure Boot</span><span class="chip">QEMU 优先</span></div>
 
   <nav class="page-jumps" aria-label="部署指南页内导航">
@@ -78,7 +78,7 @@
 <article class="resource-card"><h3>离线安装器</h3><p>图形界面或串口控制台，安装到空白目标盘的系统版本为 <strong>0.5.2</strong>。安装后 A 槽内核与 Live、普通启动的 ELF SHA-256 完全一致。</p></article>
 </div>
 <div class="info-strip"><p><strong>已完成八项 QEMU 验证</strong><br>BIOS MayKernel、BIOS Linux、BIOS Live 无写盘、UEFI Live 无写盘、安装取消不写盘、空白虚拟盘写入、安装内核 SHA 完全一致、移除 ISO 后 UEFI 冷启动。<strong>实体 USB 引导和实体硬盘安装没有得到同等级验证。</strong></p></div>
-<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.2/MayOS-0.5.2-DualKernel-Live-Installer-x86_64.iso">下载正式版 v0.5.2 ISO（69.9 MiB）</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.2/SHA256SUMS.txt">SHA-256 校验清单</a><a class="btn secondary" href="requirements.html">硬件要求</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2">GitHub 正式版发布与测试记录</a></div>
+<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.2/MayOS-0.5.2-DualKernel-Live-Installer-x86_64.iso">下载正式版 v0.5.2 ISO（69.9 MiB）</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.2/SHA256SUMS.txt">SHA-256 校验清单</a><a class="btn secondary" href="requirements.html#installer">硬件要求</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2">GitHub 正式版发布与测试记录</a></div>
 <p><strong>ISO SHA-256：</strong><code>a394e27c608e09d5dd1848b288cf540541319841b022e9da60448e3a2a4bba91</code></p>
 </article>
 <article class="download-panel" id="verify"><p class="eyebrow">STEP 01</p><h2>先验证下载文件</h2>
@@ -131,7 +131,7 @@ qemu-system-x86_64 -m 1024 -vga std -cdrom MayOS-0.5.2-DualKernel-Live-Installer
         <h2>获取 MayOS</h2>
         <a href="download.html">下载中心</a>
         <a href="linux64-installed.html">安装与升级</a>
-        <a href="deployment.html">正式版部署指南</a>
+        <a href="deployment.html">0.5.2 双内核指南</a>
         <a href="requirements.html">硬件要求</a>
       </div>
       <div>
