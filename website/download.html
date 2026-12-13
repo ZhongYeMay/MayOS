@@ -59,6 +59,7 @@
   <div class="actions"><a class="link" href="#linux64-stable">下载正式版 ↗</a><a class="link" href="requirements.html">核对硬件要求 ↗</a></div>
   <nav class="page-jumps" aria-label="下载中心页内导航">
     <a href="#linux64-release">Linux64 正式版</a>
+    <a href="#driver-disc">驱动光盘</a>
     <a href="#preview">Beta 6</a>
     <a href="#stable">双内核 0.5.2</a>
     <a href="#other-previews">其他预览版</a>
@@ -75,6 +76,23 @@
   <div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso">下载 0.5.4 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256">SHA-256 校验文件</a><a class="link" href="linux64-installed.html#low-memory-install">全新安装</a><a class="link" href="linux64-installed.html#offline-upgrade">离线升级</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4">发布说明</a></div>
   <p><strong>SHA-256</strong> <code id="linux64-stable-digest">b51592d20df83034114a0d56ad41344a52be7efbd92dd0c97302f818e32966e8</code> <button hidden type="button" class="copy" data-copy="linux64-stable-digest">复制校验值</button><span role="status" class="copy-status"></span></p>
   <p>建议先在 QEMU 中使用 512 MiB 内存和 5 GiB 空白虚拟硬盘。仅支持已有 Linux64 A/B 布局的离线升级，不能覆盖升级 0.5.2 双内核版。请先备份重要文件。<a class="link" href="requirements.html#linux64-stable">硬件限制 ↗</a></p>
+ </article>
+</section>
+<section class="container download-channel" aria-labelledby="driver-disc">
+ <h2 id="driver-disc">可选驱动与固件</h2>
+ <article class="download-panel release-download">
+  <p class="eyebrow">硬件预览版 · 非启动盘</p>
+  <h2>Hardware Preview 5 驱动光盘</h2>
+  <p>仅适用于已安装的 MayOS Linux64 Hardware Preview 5，<strong>不适用于 0.5.4 正式版</strong>。配套基础镜像尚未公开下载。这张光盘不能启动、安装或升级系统。</p>
+  <div class="specs"><span class="chip">308 MiB</span><span class="chip">Linux x86_64</span><span class="chip">仅在 QEMU UEFI 下验证</span></div>
+  <div class="actions">
+   <a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-hw-preview.5/MayOS-Linux64-Hardware-Preview-5-Drivers.iso">下载驱动光盘 ISO</a>
+   <a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-hw-preview.5/MayOS-Linux64-Hardware-Preview-5-Drivers.iso.sha256">SHA-256 校验文件</a>
+   <a class="link" href="linux64-installed.html#driver-disc">驱动安装步骤</a>
+   <a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-hw-preview.5">发布说明</a>
+  </div>
+  <p><strong>SHA-256</strong> <code id="driver-disc-digest">8c816c28dfc98a3de7392e653907493a9168cc334be438d35398e8aea026ebe4</code> <button hidden type="button" class="copy" data-copy="driver-disc-digest">复制校验值</button><span role="status" class="copy-status"></span></p>
+  <p>光盘包含 441 个 Linux 模块和 1,432 个固件文件。固件许可见盘内 <code>LICENSES</code>。<a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-hw-preview.5/MayOS-Linux64-Hardware-Preview-5-Linux-Sources.tar">Linux 模块对应源码</a> · <a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4-hw-preview.5/MayOS-Linux64-Hardware-Preview-5-Linux-Sources.tar.sha256">源码校验文件</a></p>
  </article>
 </section>
 <section class="container download-channel" aria-labelledby="preview">

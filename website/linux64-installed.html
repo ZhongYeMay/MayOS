@@ -63,6 +63,7 @@
     <a href="#low-memory-install">全新安装</a>
     <a href="#offline-upgrade">离线升级与回退</a>
     <a href="#optional-apps">可选组件</a>
+    <a href="#driver-disc">预览版驱动光盘</a>
     <a href="#firefox">安装 Firefox</a>
     <a href="#recording">历史录像</a>
     <a href="#install">旧版部署</a>
@@ -104,6 +105,16 @@
 <li>Firefox ESR 浏览器：<code>sudo mayos-install-firefox</code></li>
 </ul>
 <p>可选软件装在当前系统槽中。切换系统槽后，可能需要重新安装。</p>
+</article>
+<article class="panel" id="driver-disc">
+<h2>为 Hardware Preview 5 安装驱动</h2>
+<p>仅适用于配套的 Linux64 Hardware Preview 5（x86_64），不适用于上面的 0.5.4 正式版。基础镜像尚未公开下载。以下步骤仅在 QEMU 的 UEFI 虚拟机中验证。</p>
+<ol>
+<li>从硬盘启动已安装的 Hardware Preview 5。进入桌面后，将<a class="link" href="download.html#driver-disc">驱动光盘 ISO</a>挂载到虚拟光驱。不要从这张光盘启动。</li>
+<li>打开「设置 → 硬件兼容性 → 驱动光盘」，选择「校验光盘」。也可以点击插盘时出现的桌面通知进入该页面。</li>
+<li>校验通过后，选择「安装驱动包」，输入本地管理员密码并确认。安装过程中请勿弹出光盘。</li>
+<li>安装完成后，弹出光盘并重启系统。</li>
+</ol>
 </article>
 <h2 class="subsection">旧版镜像与开发记录</h2>
 <article class="download-panel release-download" id="desktop-preview-iso">
