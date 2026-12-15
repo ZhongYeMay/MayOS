@@ -55,11 +55,12 @@
 <section class="page-hero container">
   <p class="eyebrow">0.5.4 · Linux64 正式版</p>
   <h1>安装与升级</h1>
-  <p class="lead">用同一张 ISO 安装到空白硬盘，或从Linux64 Beta 6 A/B 系统离线升级。安装前请先备份重要文件。</p>
+  <p class="lead">先备份重要文件，再根据当前系统选择全新安装或离线升级。两种方式都使用 0.5.4 正式版 ISO。</p>
   <p><a class="link" href="linux64-screenshots.html#linux64-stable">查看桌面、设置和时钟实测</a></p>
 <div class="specs"><span class="chip">x86_64 · UEFI 安装</span><span class="chip">Linux 7.3.1</span><span class="chip">Firefox ESR 按需安装</span><span class="chip">A/B 原地升级</span></div>
 <div class="actions"><a class="link" href="download.html#linux64-stable">下载正式版与校验值 ↗</a><a class="link" href="requirements.html#linux64-stable">完整配置 ↗</a></div>
   <nav class="page-jumps" aria-label="安装与升级页内导航">
+    <a href="#beta5-app-development">选择方式</a>
     <a href="#low-memory-install">全新安装</a>
     <a href="#offline-upgrade">离线升级与回退</a>
     <a href="#optional-apps">可选组件</a>
@@ -71,8 +72,25 @@
 </section>
 <section class="container">
 <article class="panel" id="beta5-app-development">
-<h2>选对安装方式</h2>
-<p>第一次使用建议先在 QEMU 中安装到空白虚拟硬盘。已有 Linux64 Beta 6 的用户请选择升级，保留原系统槽。0.5.2 双内核版不支持这种升级方式。</p>
+<h2>我应该选哪种方式？</h2>
+<div class="resource-grid">
+  <section class="resource-card">
+    <h3>第一次安装</h3>
+    <p>在 QEMU 中新建一块空白硬盘。安装器会使用整块盘，不支持和现有系统共用分区。</p>
+    <a class="link" href="#low-memory-install">全新安装步骤 ↓</a>
+  </section>
+  <section class="resource-card">
+    <h3>已有 Linux64 Beta 6</h3>
+    <p>确认磁盘使用 A/B 双系统槽。升级写入备用槽，保留旧系统和用户分区。</p>
+    <a class="link" href="#offline-upgrade">升级与回退步骤 ↓</a>
+  </section>
+  <section class="resource-card">
+    <h3>仍在用 0.5.2 双内核版</h3>
+    <p>不能直接升级。保留原盘，另备空白盘安装 0.5.4；继续使用旧版可查原部署指南。</p>
+    <a class="link" href="deployment.html">0.5.2 部署指南 ↗</a>
+  </section>
+</div>
+<h3>启动前核对系统镜像</h3>
 <p>下载 ISO 和同名校验文件，在两者所在目录运行以下命令。只有结果为 <code>OK</code> 才继续。</p>
 <pre><code>sha256sum -c MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256</code></pre>
 <div class="actions"><a class="btn secondary" href="linux64-screenshots.html#linux64-stable">桌面截图</a><a class="link" href="changelog.html#linux64-stable">更新日志</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/49048330708">整机验收记录</a></div>
@@ -108,13 +126,18 @@
 </article>
 <article class="panel" id="driver-disc">
 <h2>为 Hardware Preview 5 安装驱动</h2>
-<p>仅适用于配套的 Linux64 Hardware Preview 5（x86_64），不适用于上面的 0.5.4 正式版。基础镜像尚未公开下载。以下步骤仅在 QEMU 的 UEFI 虚拟机中验证。</p>
+<p><strong>如果你使用的是 0.5.4 正式版，请跳过本节。</strong>这张数据盘仅供已安装的 Linux64 Hardware Preview 5 使用，配套基础镜像尚未公开下载。</p>
+<h3>先核对版本</h3>
+<p>系统必须是 Hardware Preview 5，架构为 <code>x86_64</code>，内核版本为 <code>6.12.121+deb13-amd64</code>。精简版和旧硬件预览版均不适用。任一项不符或无法确认时，请勿安装。</p>
+<p>以下步骤只在 QEMU 的 UEFI 虚拟机中验证。请先核对<a class="link" href="download.html#driver-disc">驱动盘的 SHA-256</a>，不要使用正式版系统盘的校验值。</p>
+<h3>挂载与安装</h3>
 <ol>
 <li>从硬盘启动已安装的 Hardware Preview 5。进入桌面后，将<a class="link" href="download.html#driver-disc">驱动光盘 ISO</a>挂载到虚拟光驱。不要从这张光盘启动。</li>
 <li>打开「设置 → 硬件兼容性 → 驱动光盘」，选择「校验光盘」。也可以点击插盘时出现的桌面通知进入该页面。</li>
 <li>校验通过后，选择「安装驱动包」，输入本地管理员密码并确认。安装过程中请勿弹出光盘。</li>
-<li>安装完成后，弹出光盘并重启系统。</li>
+<li>安装完成后，弹出光盘并重启系统，检查需要的设备是否正常工作。</li>
 </ol>
+<div class="info-strip"><p><strong>校验失败怎么办？</strong> 弹出光盘，重新核对版本和校验值。不要替换系统内的驱动清单或跳过校验。<a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4-hw-preview.5">查看驱动盘说明 ↗</a></p></div>
 </article>
 <h2 class="subsection">旧版镜像与开发记录</h2>
 <article class="download-panel release-download" id="desktop-preview-iso">
