@@ -4,7 +4,14 @@
 
 MayOS 是一个不断迭代的系统开发项目。最新版源码提供自研 x86_64 64 位 MayKernel 桌面、Linux x86_64 用户态图形桌面、BusyBox 救援终端，以及共享的文件管理器、设置、终端与编辑器。
 
-## 最新正式版 · MayOS v0.5.2
+## 最新正式版 · MayOS v0.5.4（Linux64）
+
+[离线安装 ISO 与 SHA-256 校验文件](https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4) · [安装与离线升级指南](https://zhongyemay.github.io/MayOS/linux64-installed.html#low-memory-install)
+
+- 正式镜像仅包含 Linux x86_64 单内核，支持全新安装及从 Linux64 Beta 6 离线升级；不支持直接升级旧双内核系统。
+- [HP5 可选驱动光盘](https://zhongyemay.github.io/MayOS/download.html#driver-disc) 仅供已安装且内核版本匹配的 Hardware Preview 5 使用，不适用于 0.5.4 正式版。
+
+## 历史双内核正式版 · MayOS v0.5.2
 
 [下载已发布的正式双内核 + MayOS Live + 安装器 ISO](https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.2) · [官网部署指南](https://zhongyemay.github.io/MayOS/deployment.html)
 
@@ -40,7 +47,7 @@ GitHub 默认分支将每个版本的源码放在根目录下的 [`versions/`](v
 
 ## 发行状态
 
-当前 GitHub 正式版为 **MayOS v0.5.2**（QEMU 8/8 验收）。正式版标签表示此版本已发布，**不代表物理电脑已完成日用化认证**。后面的阶段性开发记录保留为历史，不应被视为最新版本说明。
+最新正式版及下载入口见文首。正式版标签表示此版本已发布，**不代表物理电脑已完成日用化认证**。后面的阶段性开发记录保留为历史，不应被视为最新版本说明。
 
 ## 2026-11-14 日用化第一阶段（开发分支）
 
