@@ -1,5 +1,5 @@
-# Only the reviewed source-only parent may activate this single native QA run.
-name: MayOS Linux64 C-ESD native QA (D84, no Easter artwork)
+# Only the reviewed D85 QA-helper-only parent may activate this single native QA retry.
+name: MayOS Linux64 C-ESD native QA (D85 signature retry, no Easter artwork)
 on:
   push:
     branches:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '81024b2c90f1aeca4295cc1fe58160c014474c8b' &&
+          github.event.before == 'cda194fd29987593de28a894958fd4f8e09b0728' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -40,15 +40,16 @@ jobs:
           persist-credentials: false
           submodules: false
           lfs: false
-      - name: Verify only the approved workflow was added and recheck the source lock
+      - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_PARENT: 81024b2c90f1aeca4295cc1fe58160c014474c8b
+          MAYOS_QA_EXPECTED_PARENT: cda194fd29987593de28a894958fd4f8e09b0728
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_PARENT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git show -s --format=%P HEAD)" == "$MAYOS_QA_EXPECTED_PARENT" ]]
-          [[ "$(git diff --name-status HEAD^ HEAD)" == $'A\t.github/workflows/mayos-esd-native-qa.yml' ]]
+          [[ "$(git diff --name-status HEAD^ HEAD)" == $'M\t.github/workflows/mayos-esd-native-qa.yml' ]]
+          printf '%s  %s\n' '0a6b6c3ade3b6ea90b95f528ee9606b9efe06098052ff2062d80b16f2d465ad9' 'qa/esd-native/signed-inputs.py' | sha256sum -c -
           [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
           python3 -I -B qa/esd-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
       - name: Build and validate the signed-input ephemeral ESD QA ISO
