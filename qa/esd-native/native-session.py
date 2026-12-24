@@ -432,8 +432,13 @@ def installer(q,s,frame):
     need("vda" in target and "1024" in target and not red_enabled(before),"target/unchecked confirmation not proven")
     check_box=region(455,373,466,384)
     before_box=before.crop(check_box).tobytes()
-    at(q,460,377);at(q,568,442);q.type("INSTALL vda")
+    # The painted permission page starts with native consent focus. Use one
+    # keyboard event queue: Space checks consent, Tab selects phrase, then type.
+    # No Enter or other advance action is sent before the full visual gate.
+    q.key("spc");q.key("tab");q.type("INSTALL vda")
+    last_permission_checks=None
     def permission(im):
+        nonlocal last_permission_checks
         from PIL import Image, ImageOps
         # Preserve every pixel of the exact native crop, including the caret.
         # Contrast inversion and integral enlargement improve small bitmap OCR;
@@ -441,8 +446,21 @@ def installer(q,s,frame):
         crop=ImageOps.invert(im.crop(region(459,430,650,459)).convert("L"))
         crop=crop.resize((crop.width*3,crop.height*3),Image.Resampling.NEAREST)
         field=compact(words(crop,lang="eng",psm="7"))
-        return field in ("installvda","installvda|") and red_enabled(im) and im.crop(check_box).tobytes()!=before_box
-    wait_frame(q,frame,permission,gate="installer-permission-phrase")
+        last_permission_checks=(field in ("installvda","installvda|"),
+                                red_enabled(im), im.crop(check_box).tobytes()!=before_box)
+        return all(last_permission_checks)
+    try:
+        wait_frame(q,frame,permission,gate="installer-permission-phrase")
+    except ValueError as exc:
+        if str(exc)=="genuine 1080p frame did not positively match the intended native control: installer-permission-phrase":
+            # Fixed non-acceptance detail only, never emit source pixels or OCR text.
+            if last_permission_checks is None:
+                print("Native permission final predicate: no-1080p-match-frame",flush=True)
+            else:
+                states=tuple("match" if v else "mismatch" for v in last_permission_checks)
+                print("Native permission final predicate: OCR="+states[0]+
+                      " red="+states[1]+" checkbox="+states[2],flush=True)
+        raise
     q.zero_writes()
     primary(q);page(s,"writing",50)
     wait_serial(s,"MAYOS_INSTALL_READY=done",1200)
