@@ -227,14 +227,18 @@ def phase(dirpath, base, iso, operate):
                 except sp.TimeoutExpired:p.kill();p.wait()
             p.stdin.close();p.stdout.close()
 
-def wait_serial(serial, positive, timeout=80):
+def wait_serial(serial, positive, timeout=80, *, mid_probe=None):
     end=time.monotonic()+timeout
+    probe_at=end-timeout*2/3
     while time.monotonic()<end:
         need(regular(serial).st_size<4*MIB,"unsafe or excessive UART")
         data=serial.read_text(errors="replace").splitlines()
         need(not any("MAYOS_INSTALL_FAILED=" in s or "MayOS OOBE: save failed" in s for s in data),
              "genuine native stage returned failure")
         if positive in data:return
+        if mid_probe is not None and time.monotonic()>=probe_at:
+            mid_probe()
+            mid_probe=None
         time.sleep(.4)
     raise ValueError("native stage did not become ready: "+positive)
 
@@ -279,8 +283,123 @@ def red_enabled(im):
     # Exact C painter color on button interior, away from text and border.
     return sum(px==(199,78,74) for px in im.crop(region(1001,515,1018,535)).getdata())>=60
 
+# D89: bounded diagnostic-only observations before the first installer input.
+# Never log raw UART, OCR, screenshots, guest names, account fields or host paths.
+# These tokens do not satisfy a readiness gate, even when the GUI is visible.
+PREWELCOME_TOKENS = (
+    ("grub_text", ("GNU GRUB", "Install MayOS Linux64 (graphical)")),
+    ("grub_graphical_boot", ("Booting `Install MayOS Linux64 (graphical)'",)),
+    ("firmware_boot_error_text", ("No bootable device", "No bootable option", "BdsDxe: failed to load")),
+    ("kernel_panic", ("Kernel panic - not syncing",)),
+    ("offline_init", ("MayOS Linux64  |  Offline installer",)),
+    ("installation_driver_failed", ("Could not load installation driver",)),
+    ("media_not_detected", ("MayOS installation media was not detected",)),
+    ("fuse_unavailable", ("the verified decoder or FUSE is unavailable",)),
+    ("root_checksum_mismatch", ("root checksum record mismatch",)),
+    ("esd_checking", ("MayOS ESD: checking compressed system before mounting",)),
+    ("esd_verified", ("MayOS ESD: verified. Opening read-only system image",)),
+    ("esd_rejected", ("cannot open verified payload", "size or SHA-256 mismatch")),
+    ("root_missing", ("The system image is missing from the payload",)),
+    ("loop_missing", ("No loop device is available for the system image",)),
+    ("loop_attach_failed", ("Could not attach the system image",)),
+    ("root_mount_failed", ("Could not mount the system image",)),
+    ("text_installer", ("Continuing in the text installer", "Target disk path (for example /dev/sda)")),
+    ("installer_closed", ("Installer closed. Power on to retry",)),
+)
+
+def prewelcome_tokens(data):
+    # Strip ANSI CSI only for matching, then normalize spacing. No content returned.
+    cleaned = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", data)
+    flat = " ".join(cleaned.casefold().split())
+    found = [label for label, phrases in PREWELCOME_TOKENS
+             if any(" ".join(p.casefold().split()) in flat for p in phrases)]
+    if any(line == "MAYOS_INSTALL_PAGE=welcome" for line in cleaned.splitlines()):
+        found.append("welcome_marker")
+    if any(line.startswith("MAYOS_INSTALL_FAILED=") for line in cleaned.splitlines()):
+        found.append("installer_failed_marker")
+    if re.search(r"MAYOS_INSTALL_PAGE=(?!welcome(?:\r?\n|$))", cleaned):
+        found.append("unexpected_page_marker")
+    if "安装mayos" in compact(cleaned) and "全新安装" in compact(cleaned):
+        found.append("welcome_screen_text")
+    return found
+
+def prewelcome_uart(serial):
+    try:
+        if regular(serial).st_size >= 4*MIB:
+            return {"uart": "oversize", "uart_tokens": []}
+        with serial.open("rb") as stream:
+            data = stream.read(4*MIB)
+        if len(data) >= 4*MIB:
+            return {"uart": "oversize", "uart_tokens": []}
+        return {"uart": "present" if data else "empty",
+                "uart_tokens": prewelcome_tokens(data.decode("utf-8", errors="replace"))}
+    except (OSError, ValueError):
+        return {"uart": "unavailable", "uart_tokens": []}
+
+def prewelcome_scanout(q, frame):
+    from PIL import Image
+    path = frame.with_name("prewelcome-diagnostic.png")
+    if path.exists() or path.is_symlink():
+        return {"scanout": "unexpected_path", "screen_tokens": []}
+    try:
+        q.call("screendump", {"filename": str(path), "format": "png"})
+        if regular(path).st_size > 40*MIB:
+            return {"scanout": "oversize", "screen_tokens": []}
+        with Image.open(path) as im:
+            if im.format != "PNG" or not (0 < im.width <= 4096 and 0 < im.height <= 2160):
+                return {"scanout": "unsupported", "screen_tokens": []}
+            resolution = [im.width, im.height]
+            im.load()
+            # OCR is diagnostic only, and no raw OCR text or screenshot leaves this function.
+            tokens = prewelcome_tokens(words(im.convert("RGB"), psm="11"))
+        return {"scanout": "observed", "resolution": resolution, "screen_tokens": tokens}
+    except (OSError, ValueError, KeyError, TypeError, sp.SubprocessError):
+        return {"scanout": "unavailable", "screen_tokens": []}
+    finally:
+        # The directory was created exclusively for this VM; never retain this frame.
+        if path.exists() or path.is_symlink():
+            path.unlink()
+
+def prewelcome_diagnostic(q, serial, frame, when):
+    need(when in ("mid_wait", "rejected"), "invalid diagnostic phase")
+    result = {"phase": when, **prewelcome_uart(serial), "qemu": "unavailable",
+              "scanout": "not_sampled", "screen_tokens": []}
+    if q.p.poll() is not None:
+        result["qemu"] = "exited"
+    else:
+        try:
+            status = q.call("query-status").get("status")
+            if status in ("running", "paused", "shutdown", "internal-error", "guest-panicked", "io-error", "prelaunch"):
+                result["qemu"] = status
+        except (OSError, ValueError, KeyError, TypeError, sp.SubprocessError):
+            pass
+        # Never take a diagnostic frame if the serial stream already shows a later page.
+        if (result["qemu"] in ("running", "paused", "guest-panicked", "internal-error", "io-error")
+                and result["uart"] in ("empty", "present")
+                and "unexpected_page_marker" not in result["uart_tokens"]):
+            try:
+                result.update(prewelcome_scanout(q, frame))
+            except (OSError, ValueError, KeyError, TypeError, sp.SubprocessError):
+                result["scanout"] = "unavailable"
+    print("Pre-welcome diagnostic (non-acceptance): "+json.dumps(result, sort_keys=True), flush=True)
+
+def safe_prewelcome_diagnostic(q, serial, frame, when):
+    # A diagnostic error is not an authorization, and cannot end or pass the original wait.
+    try:
+        prewelcome_diagnostic(q, serial, frame, when)
+    except Exception:
+        print("Pre-welcome diagnostic unavailable (non-acceptance).", flush=True)
+
 def installer(q,s,frame):
-    page(s,"welcome",360); wait_frame(q,frame,lambda im:True)
+    try:
+        wait_serial(s,"MAYOS_INSTALL_PAGE=welcome",360,
+                    mid_probe=lambda:safe_prewelcome_diagnostic(q,s,frame,"mid_wait"))
+    except (ValueError,OSError) as exc:
+        if str(exc) in ("native stage did not become ready: MAYOS_INSTALL_PAGE=welcome",
+                        "genuine native stage returned failure"):
+            safe_prewelcome_diagnostic(q,s,frame,"rejected")
+        raise
+    wait_frame(q,frame,lambda im:True)
     # Controller focus starts on the native first (fresh graphical) choice.
     q.key("ret"); page(s,"preferences")
     primary(q);page(s,"media");wait_serial(s,"MAYOS_INSTALL_READY=media",360)
