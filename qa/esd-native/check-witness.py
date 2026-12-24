@@ -11,7 +11,7 @@ import struct
 import subprocess as sp
 import sys
 
-SOURCE="7b7dc56628398131e3f64382992ff2c28b418e7d518f6669d2e677217f54583e"
+SOURCE="5940a4e7b4f940a68b3519e5d8748f31b44283b874383af00bd1fde371435824"
 VARIANT="D86-no-easter-native-qa"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
@@ -216,6 +216,12 @@ def png_check(path, item):
 def promote(work):
     b=j(work/"records/build.json"); native=j(work/"records/native.json")
     p=j(work/"debian/fastfetch-closure.json")
+    seat=j(work/"debian/local-seat.json")
+    require(b.get("seat_receipt")=="debian/local-seat.json" and seat.get("root_sha256")==b["root_sha256"],
+            "missing sealed local graphical-session package proof")
+    require(seat["members"].get("/etc/pam.d/runuser")==
+            {"sha256":"0e69c94e9e228b89d6fcdc99d736943adf17b1bdef61a75b43122ab73d6ef8e1","mode":0o644,"size":396},
+            "wrong local graphical-session configuration proof")
     cap=verified_schema(b,native,p)
     iso=work/"MayOS-esd-qa.iso";root=work/"native-root.img"
     require(not safe(iso).st_mode&0o222 and not safe(root).st_mode&0o222

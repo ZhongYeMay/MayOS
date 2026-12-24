@@ -7,7 +7,7 @@ if [[ $EUID != 0 || $# != 1 ]]; then
 fi
 packages=systemd-sysv,udev,kmod,dbus,busybox-static
 case "${MAYOS_KERNEL:-debian}" in
-    debian) packages+=,linux-image-amd64,initramfs-tools ;;
+    debian) packages+=,linux-image-amd64,initramfs-tools,libpam-systemd,polkitd ;;
     mayos) ;;
     *) echo 'MAYOS_KERNEL must be debian or mayos' >&2; exit 2 ;;
 esac

@@ -16,6 +16,23 @@ source_dir=$(dirname "$(realpath "$0")")
 if [[ $# == 5 ]]; then
     grub-file --is-x86-linux "$5"
 fi
+if [[ $# == 4 ]]; then
+    # Stock Debian-kernel image only. HP5 configures its separate built-in-kernel image.
+    # Debian runuser takes PAM_TTY from its real terminal; do not supply seat/VT hints.
+    pam=$root/etc/pam.d/runuser
+    [[ -d $root/etc/pam.d && ! -L $root/etc && ! -L $root/etc/pam.d ]]
+    [[ -f $pam && ! -L $pam && $(stat -c '%u:%g:%a:%h' -- "$pam") == 0:0:644:1 ]]
+    [[ -f $root/usr/lib/x86_64-linux-gnu/security/pam_succeed_if.so &&
+       -f $root/usr/lib/x86_64-linux-gnu/security/pam_systemd.so && -x $root/usr/lib/polkit-1/polkitd ]]
+    # Never append to a customized or already-configured PAM stack.
+    printf '%s  %s\n' '2d430cb6628248953568010427d663f3305856f3cb055955c2239bea226c5280' "$pam" | sha256sum --check --status
+    cat >>"$pam" <<'PAM'
+
+# Register MayOS's local desktop, not background, pseudo-terminal or other-user sessions.
+session [success=ok default=1] pam_succeed_if.so quiet user = mayos uid eq 1000 tty = /dev/tty1
+session required pam_systemd.so type=x11 class=user desktop=MayOS
+PAM
+fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
 # Files is the only file browser on the installed desktop; never package a silent fallback.

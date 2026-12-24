@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 7b7dc56628398131e3f64382992ff2c28b418e7d518f6669d2e677217f54583e ]] || die 'wrong QA source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 5940a4e7b4f940a68b3519e5d8748f31b44283b874383af00bd1fde371435824 ]] || die 'wrong QA source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
@@ -163,7 +163,7 @@ from pathlib import Path
 import hashlib,sys
 source,dest=map(Path,sys.argv[1:])
 raw=source.read_bytes()
-if hashlib.sha256(raw).hexdigest()!="c686eafe3cff7a810e57556a70da48271a9a95c4a328001a55ecedc3f13fcbb8":
+if hashlib.sha256(raw).hexdigest()!="91784a43b8ac82056a07cceb8029091b10ffe5aac3b5e64925bc643476300b97":
     raise SystemExit("canonical bootstrap contract changed")
 before=b'exec mmdebstrap --mode=root --variant=minbase --architectures=amd64'
 after=(b'packages+=,fastfetch=2.40.4+dfsg-1,linux-image-6.12.122+deb13-amd64=6.12.122-1\n'
@@ -190,6 +190,7 @@ sudo -n env -u MAYOS_PORTABLE_PUBLIC_KEY -- "$src/linux/installed/package-root" 
 sudo -n chown -- "$(id -u):$(id -g)" "$rootimg"
 chmod 0400 "$rootimg"
 root_sha=$(sha256sum "$rootimg" | cut -d' ' -f1)
+/usr/bin/python3 -I -B "$qa/signed-inputs.py" prove-seat "$d" "$rootimg" "$root_sha"
 for mod in mayos_devices.py mayos_portable.py portable_store.py deb_portable.py; do
   want=$(sha256sum "$src/linux/apps/$mod" | cut -d' ' -f1)
   got=$(debugfs -R "cat /usr/lib/mayos/apps/$mod" "$rootimg" | sha256sum | cut -d' ' -f1)
@@ -264,6 +265,6 @@ with (work/"records"/"build.json").open("x") as f:
     json.dump(dict(zip(("iso_sha256","root_sha256","sdk_sha256","release","source_lock_sha256"),sys.argv[2:])) |
               {"schema":1,"variant":"D86-no-easter-native-qa","iso_size":iso.stat().st_size,
                "payload":"esd","bios_catalog":True,"uefi_catalog":True,"hp5":False,
-               "fastfetch_receipt": "debian/fastfetch-closure.json"},f,sort_keys=True)
+               "fastfetch_receipt": "debian/fastfetch-closure.json", "seat_receipt": "debian/local-seat.json"},f,sort_keys=True)
 PY
 printf 'Ephemeral ESD QA ISO inspected, not published: %s\n' "$iso_sha"

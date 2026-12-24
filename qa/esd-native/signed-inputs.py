@@ -3,6 +3,8 @@
 import datetime as dt
 import email.utils
 import hashlib
+import io
+import tarfile
 import json
 import lzma
 import os
@@ -47,6 +49,29 @@ PINS = {
     "fastfetch": ("trixie","2.40.4+dfsg-1","amd64",542872,"bcb27d235d2a44b18a44345b5667d382d945891fd3d1b53b1d8bc4e003c32f44"),
     "linux-image-6.12.122+deb13-amd64": ("trixie-security","6.12.122-1","amd64",108794644,"0a8bcdd2e6177a15a3226a1e0e51b9b2d1d7b8f7a4c803fbcf934534f94350f1"),
 }
+# D100: independently authenticated actual local graphical-session inputs.
+SEAT_PINS = {
+    "libduktape207": ("trixie","2.7.0-2+b2","amd64",134688,"2d92606f49cf79e23fb4ea67ab7702d52e016a671d32edc51482c4f1e3bade7c"),
+    "libpam-modules": ("trixie","1.7.0-5","amd64",178696,"9679ade117f8775ac0471f48a92652ab8e8dcda4e2ff06de75158cded9cfd83c"),
+    "libpam-systemd": ("trixie","257.13-1~deb13u1","amd64",297256,"fcf4ee7d09e14ac9e52d8a9adb8f609ba06cc6a3ecbccc205e2c9a1ba1c39d16"),
+    "libpolkit-agent-1-0": ("trixie","126-2","amd64",26380,"51e009b34beaf895f87c22a1579f4a46157381342af8f5f5090944d8de0026b5"),
+    "libpolkit-gobject-1-0": ("trixie","126-2","amd64",47960,"7f8dd1d863614ab3842906985355c74a7738437c723b7b3736e8db33c3586702"),
+    "polkitd": ("trixie","126-2","amd64",122468,"d5a9482759b4f7379eb0d83f7afb49b315165adcfd38ebb00512bb27b7cc5d74"),
+    "sgml-base": ("trixie","1.31+nmu1","all",10868,"a355b832d9f0f4dc9eca1a661080db5dc118e6c435f107a5c4dd201d7af59ba8"),
+    "systemd": ("trixie","257.13-1~deb13u1","amd64",3093632,"ee81302a1d5b7434762b6e784a572854d4b6cf6235e33e2d104ad4e1cae71ab4"),
+    "util-linux": ("trixie","2.41.5-0+deb13u1","amd64",1242392,"7d5b1176cc3d8cc6b290b3ec17af458f362d9200845f30da22057a8198744430"),
+    "xml-core": ("trixie","0.19","all",20088,"079ec5e10b1c49aa23a6c53ae8e55e33aec121d1c87a131d2172bdabc3f4030e"),
+}
+SEAT_MEMBERS = (
+    ("libpam-modules","/usr/lib/x86_64-linux-gnu/security/pam_succeed_if.so","782ce3b83b452e8e2f7a234846322e13a4c43c986e2ebf5d6f2023bb3fe1e53e"),
+    ("libpam-systemd","/usr/lib/x86_64-linux-gnu/security/pam_systemd.so","83541e048607f357036ba87847f601e79b3bbcbfdb669a6b9b8f38c425070de4"),
+    ("polkitd","/usr/lib/polkit-1/polkitd","1137d506d88e30d4ec0ac7a8ae709e10c53aa1ffed578bd9233ef44ba13c3fa9"),
+    ("polkitd","/usr/share/dbus-1/system-services/org.freedesktop.PolicyKit1.service","baed12288339ed4b1df90f017beb8af07b56eba1b2edc4a60914880c13617af1"),
+    ("systemd","/usr/lib/systemd/systemd-logind","875334a3af73aee39325251c97de2db61665eb1e9099fbf954363a15581536ca"),
+    ("systemd","/usr/share/polkit-1/actions/org.freedesktop.login1.policy","b2c416657bac00b38e66d37a3c4a541bdd0000d06aabe0a5f6e94580ea4c7807"),
+    ("util-linux","/usr/sbin/runuser","ea71a94cb0097f3e1d5ce2fa8fb775bf1bd1ddd74960fad3ee22d7d8d1ef4488"),
+)
+PINS.update(SEAT_PINS)
 WIM_ORIG = "wimlib_1.14.4.orig.tar.gz"
 WIM_SHA = "3633db2b6c8b255eb86d3bf3df3059796bd1f08e50b8c9728c7eb66662e51300"
 FAST_DEPS = {"fastfetch","libyyjson0","libc6","libgcc-s1","gcc-14-base"}
@@ -315,12 +340,82 @@ def prove_root(work, status, executable):
                    "proof":"signed APT closure plus installed byte comparison, not execution"},f,sort_keys=True)
     print("Exact official Fastfetch ELF and signed installed amd64 dependency closure verified.")
 
+
+def prove_seat(work, image, root_digest):
+    """Inspect only the sealed post-packaging native root; no guest execution."""
+    require(HEX.fullmatch(root_digest) and stat.S_ISREG(image.lstat().st_mode)
+            and image.stat().st_size==1610612736 and not image.stat().st_mode&0o222
+            and sha(image)==root_digest, "wrong sealed local-seat root image")
+    with (work/"signed-inputs.json").open() as f:
+        signed=json.load(f)
+    indexes={"amd64":(work/"trixie"/"Packages.xz",signed["trixie"]["Packages"]),
+             "all":(work/"trixie"/"Packages-all.xz",signed["trixie"]["Packages-all"])}
+    rows={}
+    for arch,(idx,digest) in indexes.items():
+        require(sha(idx)==digest,"authenticated seat index changed")
+        rows[arch]=decoded_rows(idx)
+    def ext_read(path):
+        # Paths are fixed and reviewed below. debugfs is deliberately read-only.
+        require(path.startswith("/") and relative(path[1:])==path[1:], "wrong local-seat image path")
+        return subprocess.check_output(["debugfs","-R","cat "+path,str(image)],stderr=subprocess.DEVNULL)
+    status=ext_read("/var/lib/dpkg/status")
+    require(0<len(status)<=8_000_000, "wrong installed package-status readback")
+    installed={}
+    for row in read_deb822(status.decode("utf-8",errors="strict").splitlines()):
+        name=row.get("Package")
+        if name not in SEAT_PINS:continue
+        require(name not in installed and row.get("Status")=="install ok installed", "ambiguous/uninstalled seat package")
+        installed[name]=row
+    require(installed.keys()==SEAT_PINS.keys(), "missing native seat package")
+    proven={}
+    for name,(suite,version,arch,size,digest) in SEAT_PINS.items():
+        r=installed[name]
+        pin=dict(package_pin(rows[arch],name,version,arch,(size,digest)),suite=suite)
+        require(r["Version"]==version and r["Architecture"]==arch and signed["packages"][name]==pin,
+                "local-seat installed package pin differs")
+        p=work/(name+".deb")
+        require(stat.S_ISREG(p.lstat().st_mode) and p.stat().st_size==size and sha(p)==digest,
+                "signed local-seat .deb changed")
+        controls(p,pin)
+        proven[name]=pin
+    def file_proof(path,expected,mode,length):
+        info=subprocess.check_output(["debugfs","-R","stat "+path,str(image)],stderr=subprocess.DEVNULL,text=True)
+        require(re.search(r"\bType:\s+regular\b",info) is not None
+                and re.search(r"\bMode:\s+0*"+format(mode,"o")+r"\b",info) is not None
+                and re.search(r"\bUser:\s+0\s+Group:\s+0\b",info) is not None
+                and re.search(r"\bLinks:\s+1\b",info) is not None, "local-seat member metadata differs")
+        got=ext_read(path)
+        require(len(got)==length and hashlib.sha256(got).hexdigest()==expected,
+                "local-seat member bytes differ")
+        return {"sha256":expected,"mode":mode,"size":length}
+    # Compare security-sensitive files to exact signed vendor artifacts; PAM is
+    # the one deliberate config overlay, bound separately to reviewed bytes.
+    members={}
+    for package,path,expected in SEAT_MEMBERS:
+        raw=subprocess.check_output(["dpkg-deb","--fsys-tarfile",str(work/(package+".deb"))])
+        require(0<len(raw)<=90_000_000, "oversized local-seat package payload")
+        with tarfile.open(fileobj=io.BytesIO(raw),mode="r:") as archive:
+            hits=[m for m in archive.getmembers() if m.name in ("."+path,path[1:])]
+            require(len(hits)==1 and hits[0].isfile() and hits[0].uid==hits[0].gid==0
+                    and hits[0].mode in {0o644,0o755}, "signed local-seat member metadata differs")
+            m=hits[0]; data=archive.extractfile(m).read()
+            require(len(data)==m.size and hashlib.sha256(data).hexdigest()==expected,
+                    "signed local-seat member independent pin mismatch")
+            members[path]=file_proof(path,expected,m.mode,m.size)
+    members["/etc/pam.d/runuser"]=file_proof("/etc/pam.d/runuser","0e69c94e9e228b89d6fcdc99d736943adf17b1bdef61a75b43122ab73d6ef8e1",0o644,396)
+    require(sha(image)==root_digest,"sealed native root changed during local-seat proof")
+    with (work/"local-seat.json").open("x") as f:
+        json.dump({"root_sha256":root_digest,"package_versions":proven,"members":members},f,sort_keys=True)
+    print("Reviewed Debian desktop session packages and exact sealed native root members verified.")
+
 def main(argv):
     if len(argv)==2 and argv[0]=="prepare":
         prepare(Path(argv[1]))
     elif len(argv)==4 and argv[0]=="prove-root":
         prove_root(*(Path(a) for a in argv[1:]))
-    else: raise ValueError("expected prepare WORK or prove-root WORK DPKG-STATUS FASTFETCH-ELF")
+    elif len(argv)==4 and argv[0]=="prove-seat":
+        prove_seat(Path(argv[1]),Path(argv[2]),argv[3])
+    else: raise ValueError("expected prepare, prove-root or prove-seat")
 
 if __name__=="__main__":
     try:main(sys.argv[1:])
