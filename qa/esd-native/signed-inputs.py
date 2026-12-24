@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""D82: authenticate and pin official Debian inputs; never install a package."""
+"""D85: authenticate all pinned Debian archive signatures; never install a package."""
 import datetime as dt
 import email.utils
 import hashlib
@@ -19,7 +19,25 @@ KEYS = (
     ("archive-key-13.asc", "8dbd0029697f8c9b009eeb9a153c6536b62ca031fa0a5b4cec74e8d718fccef6"),
     ("release-13.asc", "abced156a22aa8683b228299ac35c1ea51515eef900cec0e562f56716dfe3915"),
     ("archive-key-13-security.asc", "be1a7981908ab9010352131fcbf101a9556f6a61db76a19a1c146d31ef2d72d8"),
+    # Debian's old/current archive cross-signatures, not an alternative trust path.
+    # Exact installed Debian 13 key packets; both old primary keys certify the
+    # already pinned Debian 13 automatic and security certificates.
+    ("archive-key-12.asc", "59dbde1397f8edc4e4aa24829ba36f9583ea5b4480091c34b89dad9e56360a19"),
+    ("archive-key-12-security.asc", "8bdddebd345030721f22d0f6a7291a4791a2183621bd444cc6a683d7ade73a6e"),
 )
+# Full signing key fingerprint and primary key fingerprint. Require every
+# expected signature, not merely one good signature or a matching key ID.
+SIGNERS = {
+    "trixie": {
+        ("4CB50190207B4758A3F73A796ED0E7B82643E131","B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"),
+        ("B8E5F13176D2A7A75220028078DBA3BC47EF2265","04B54C3CDCA79751B16BC6B5225629DF75B188BD"),
+        ("41587F7DB8C774BCCF131416762F67A0B2C39DE4","41587F7DB8C774BCCF131416762F67A0B2C39DE4"),
+    },
+    "trixie-security": {
+        ("B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8","05AB90340C0C5E797F44A8C8254CF3B5AEC0A8F0"),
+        ("89C87ACEA5DD6B8E6A7068808E9F831205B4BA95","5E04A1E3223A19A20706E20F9904613D4CCE68C6"),
+    },
+}
 # Exact independently verified deb controls and full-file pins from D74/D76/D81.
 PINS = {
     "libfuse3-dev": ("trixie","3.17.2-3","amd64",154964,"ed2a1a9ce9cea889aa29cd5dd2124d0f31c8a9e7b1b9578615a5b1ff316e6d54"),
@@ -119,11 +137,52 @@ def decoded_rows(path):
     with lzma.open(path,"rt",encoding="utf-8",errors="strict") as f:
         return list(read_deb822(f))
 
+def verify_signer_status(status, codename):
+    # gpgv's successful exit is a separate mandatory condition. In addition,
+    # demand one GOODSIG and one VALIDSIG for each exact NEWSIG group.
+    # Benign machine metadata is allowed; any other status (including expiry,
+    # revocation, bad/unknown signature or future protocol changes) fails closed.
+    metadata = {"KEY_CONSIDERED","SIG_ID","PLAINTEXT","PLAINTEXT_LENGTH",
+                "TRUST_UNDEFINED","TRUST_FULLY","TRUST_ULTIMATE"}
+    groups = []
+    for line in status.splitlines():
+        require(line.startswith("[GNUPG:] "), "unexpected gpgv status format")
+        fields = line[len("[GNUPG:] "):].split()
+        require(bool(fields), "empty gpgv status")
+        tag = fields[0]
+        if tag == "NEWSIG":
+            groups.append([])
+        elif tag in {"GOODSIG","VALIDSIG"}:
+            require(bool(groups), "gpgv signature outside a group")
+            groups[-1].append(fields)
+        else:
+            require(tag in metadata, "unexpected gpgv status: "+tag)
+    expected = SIGNERS[codename]
+    require(len(groups)==len(expected), "wrong number of Debian archive signatures")
+    seen = set()
+    for group in groups:
+        require(len(group)==2 and group[0][0]=="GOODSIG" and len(group[0])>=2
+                and group[1][0]=="VALIDSIG" and len(group[1])==11,
+                "incomplete or ambiguous Debian archive signature")
+        good,valid=group
+        pair=(valid[1],valid[10])
+        require(pair in expected and pair not in seen and good[1] in {valid[1],valid[1][-16:]}
+                and valid[8] in {"8","9","10"} and valid[9]=="01",
+                "unexpected, duplicate or unsupported Debian archive signer")
+        seen.add(pair)
+    require(seen==expected, "required Debian archive signer missing")
+    return sorted(seen)
+
 def official_index(directory, base, codename, keyring, need_source):
     d=directory/codename
     d.mkdir()
     fetch(base+"dists/"+codename+"/InRelease",d/"InRelease",1_000_000)
-    subprocess.run(["gpgv","--keyring",str(keyring),"--output",str(d/"Release"),str(d/"InRelease")],check=True)
+    status = subprocess.check_output(["gpgv","--homedir",str(directory/"gnupg"),
+                                      "--keyring",str(keyring),"--status-fd","1",
+                                      "--output",str(d/"Release"),str(d/"InRelease")],
+                                     encoding="utf-8",errors="strict")
+    signers=verify_signer_status(status,codename)
+    print(codename+": verified every expected archive signature ("+str(len(signers))+")")
     release = list(read_deb822((d/"Release").read_text().splitlines()))
     require(len(release)==1 and release[0].get("Codename")==codename
             and release[0].get("Origin") in {"Debian","Debian-Security"}, "wrong signed suite")
@@ -135,7 +194,7 @@ def official_index(directory, base, codename, keyring, need_source):
     elif codename!="trixie":
         raise ValueError("missing security archive expiry")
     results={}
-    info={"release_sha256":sha(d/"Release")}
+    info={"release_sha256":sha(d/"Release"),"signers":signers}
     for kind in ["Packages", "Packages-all", "Sources"] if need_source else ["Packages"]:
         rel,sz,ck=release_index(r,kind)
         index=d/(kind+".xz")
@@ -153,18 +212,26 @@ def prepare(work):
     work.mkdir(mode=0o700)
     gp=work/"gnupg"
     gp.mkdir(mode=0o700)
-    keypaths=[]
+    keypaths={}
     for name,digest in KEYS:
         f=work/name
         key=work/(name+".gpg")
         fetch(KEY_BASE+name,f,32768)
         subprocess.run(["gpg","--batch","--no-options","--homedir",str(gp),"--dearmor",
                         "--output",str(key),str(f)],check=True)
-        require(sha(key)==digest,"official Debian 13 key packet has changed; no trust override")
-        keypaths.append(key)
-    for path,keys in [("trixie-main.gpg",keypaths[:2]),("trixie-security.gpg",keypaths[2:]),("trixie-all.gpg",keypaths)]:
+        require(sha(key)==digest,"official Debian archive key packet has changed; no trust override")
+        keypaths[name]=key
+    # Bookworm keys only authenticate additional signatures on the exact
+    # preflight suites with SIGNERS above. Keep the previously reviewed APT
+    # authority unchanged: mmdebstrap receives only the original Trixie keys.
+    rings = {
+        "trixie-main.gpg": ("archive-key-13.asc","release-13.asc","archive-key-12.asc"),
+        "trixie-security.gpg": ("archive-key-13-security.asc","archive-key-12-security.asc"),
+        "trixie-all.gpg": ("archive-key-13.asc","release-13.asc","archive-key-13-security.asc"),
+    }
+    for path,names in rings.items():
         with (work/path).open("xb") as f:
-            for k in keys: f.write(k.read_bytes())
+            for name in names: f.write(keypaths[name].read_bytes())
     m,mi=official_index(work,MAIN,"trixie",work/"trixie-main.gpg",True)
     s,si=official_index(work,SEC,"trixie-security",work/"trixie-security.gpg",False)
     db={"trixie":m["Packages"],"trixie-security":s["Packages"]}
