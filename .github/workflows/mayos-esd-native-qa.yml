@@ -1,5 +1,5 @@
-# Only the reviewed D89 helper-only parent may activate this one pre-welcome diagnostic.
-name: MayOS Linux64 C-ESD native QA (D89 pre-welcome diagnostic, no Easter artwork)
+# Only the reviewed D90 installer-framing parent may activate this final native QA run.
+name: MayOS Linux64 C-ESD native QA (D90 installer marker framing, no Easter artwork)
 on:
   push:
     branches:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '5f06acf8242477e05cfc565393ee147e56c87c67' &&
+          github.event.before == '6fa9d5d8721a15b5128f7f6f10baf56d7cd319c4' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -30,7 +30,7 @@ jobs:
     env:
       MAYOS_PUBLIC_QA_NO_EASTER_ART: '1'
       MAYOS_QA_BOTH_PHASES: approved
-      MAYOS_QA_SOURCE_LOCK_SHA256: e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b
+      MAYOS_QA_SOURCE_LOCK_SHA256: 7b7dc56628398131e3f64382992ff2c28b418e7d518f6669d2e677217f54583e
     steps:
       - name: Check out exact activation commit without keeping credentials
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -42,7 +42,7 @@ jobs:
           lfs: false
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_PARENT: 5f06acf8242477e05cfc565393ee147e56c87c67
+          MAYOS_QA_EXPECTED_PARENT: 6fa9d5d8721a15b5128f7f6f10baf56d7cd319c4
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_PARENT" =~ ^[0-9a-f]{40}$ ]]
@@ -51,7 +51,9 @@ jobs:
           [[ "$(git diff --name-status HEAD^ HEAD)" == $'M\t.github/workflows/mayos-esd-native-qa.yml' ]]
           printf '%s  %s\n' '0a6b6c3ade3b6ea90b95f528ee9606b9efe06098052ff2062d80b16f2d465ad9' 'qa/esd-native/signed-inputs.py' | sha256sum -c -
           printf '%s  %s\n' '650331cbdcaca627a13a9608100d4e735998cc56cc0cd171ce8777a2a35d3496' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
-          printf '%s  %s\n' 'a0edc80b3689da98ed6317d893047062976810f1364223598cd95aac3ac0304a' 'qa/esd-native/native-session.py' | sha256sum -c -
+          printf '%s  %s\n' 'c68c1110334a222b52ff6bc31cbff75e605f0f184f8e024d1c1f803ff0d8b297' 'qa/esd-native/native-session.py' | sha256sum -c -
+          printf '%s  %s\n' '261d34a93337a86191f99c9c560ca5a90c35eab43ae7aeb4923ec4c45dc78ba8' 'qa/esd-native/verify-source.py' | sha256sum -c -
+          printf '%s  %s\n' 'd8078b94080c0f1da2039459027f0910553d20f72d53dc2edb4e91e4cc02eb81' 'qa/esd-native/check-witness.py' | sha256sum -c -
           [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
           python3 -I -B qa/esd-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
       - name: Build and validate the signed-input ephemeral ESD QA ISO
