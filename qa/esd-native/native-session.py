@@ -264,7 +264,13 @@ def words(im, box=None, lang="chi_sim+eng", psm="6", tsv=False):
 def compact(s):
     return re.sub(r"\s+","",s).lower()
 
-def wait_frame(q,path,check,seconds=50):
+FRAME_GATES = frozenset(("installer-welcome-frame", "installer-owned-disk-row",
+                         "installer-permission-phrase", "installed-oobe-welcome",
+                         "installed-system-menu", "installed-about",
+                         "installed-native-terminal", "installed-fastfetch"))
+
+def wait_frame(q,path,check,seconds=50,*,gate):
+    need(gate in FRAME_GATES,"unknown fixed native frame gate")
     end=time.monotonic()+seconds
     while time.monotonic()<end:
         try:im=shot(q,path)
@@ -272,7 +278,7 @@ def wait_frame(q,path,check,seconds=50):
             time.sleep(.75);continue
         if check(im):return im
         time.sleep(.75)
-    raise ValueError("genuine 1080p frame did not positively match the intended native control")
+    raise ValueError("genuine 1080p frame did not positively match the intended native control: "+gate)
 
 def region(x0,y0,x1,y1): return tuple(round(v*1.5) for v in (x0,y0,x1,y1))
 def at(q,x,y): q.click(round(x*1.5),round(y*1.5))
@@ -399,7 +405,7 @@ def installer(q,s,frame):
                         "genuine native stage returned failure"):
             safe_prewelcome_diagnostic(q,s,frame,"rejected")
         raise
-    wait_frame(q,frame,lambda im:True)
+    wait_frame(q,frame,lambda im:True,gate="installer-welcome-frame")
     # Controller focus starts on the native first (fresh graphical) choice.
     q.key("ret"); page(s,"preferences")
     primary(q);page(s,"media");wait_serial(s,"MAYOS_INSTALL_READY=media",360)
@@ -407,7 +413,7 @@ def installer(q,s,frame):
     def is_owned_row(im):
         t=compact(words(im,region(620,272,945,309),"eng","7"))
         return "32.0" in t and "vda" in t and not re.search(r"(vdb|sda|nvme)",t)
-    wait_frame(q,frame,is_owned_row)
+    wait_frame(q,frame,is_owned_row,gate="installer-owned-disk-row")
     at(q,489,290); primary(q);page(s,"check")
     wait_serial(s,"MAYOS_INSTALL_READY=check",780)
     primary(q);page(s,"partition"); primary(q);page(s,"account")
@@ -428,9 +434,15 @@ def installer(q,s,frame):
     before_box=before.crop(check_box).tobytes()
     at(q,460,377);at(q,568,442);q.type("INSTALL vda")
     def permission(im):
-        field=compact(words(im,region(459,430,650,459),"eng","7"))
+        from PIL import Image, ImageOps
+        # Preserve every pixel of the exact native crop, including the caret.
+        # Contrast inversion and integral enlargement improve small bitmap OCR;
+        # no masking, text substitution or fallback acceptance is used.
+        crop=ImageOps.invert(im.crop(region(459,430,650,459)).convert("L"))
+        crop=crop.resize((crop.width*3,crop.height*3),Image.Resampling.NEAREST)
+        field=compact(words(crop,lang="eng",psm="7"))
         return field in ("installvda","installvda|") and red_enabled(im) and im.crop(check_box).tobytes()!=before_box
-    wait_frame(q,frame,permission)
+    wait_frame(q,frame,permission,gate="installer-permission-phrase")
     q.zero_writes()
     primary(q);page(s,"writing",50)
     wait_serial(s,"MAYOS_INSTALL_READY=done",1200)
@@ -499,23 +511,23 @@ def desktop(q,s,frame):
     for step in ("welcome","account","review","saved"):
         wait_serial(s,"MayOS OOBE: "+step,360)
         if step=="welcome":
-            wait_frame(q,frame,lambda im: "推荐设置" in compact(words(im)))
+            wait_frame(q,frame,lambda im: "推荐设置" in compact(words(im)),gate="installed-oobe-welcome")
             q.key("down") # default is step-by-step; select native offline recommendations
         q.key("ret")
     wait_serial(s,"MayOS: desktop ready",130)
     q.click(32,18)
-    menu=wait_frame(q,frame,lambda im:box_from_menu(im) is not None)
+    menu=wait_frame(q,frame,lambda im:box_from_menu(im) is not None,gate="installed-system-menu")
     q.click(*box_from_menu(menu))
-    about=wait_frame(q,frame,lambda im: all(x in compact(words(im,lang="eng",psm="11")) for x in ("version0.5.4","linuxx86","kernel")))
+    about=wait_frame(q,frame,lambda im: all(x in compact(words(im,lang="eng",psm="11")) for x in ("version0.5.4","linuxx86","kernel")),gate="installed-about")
     outdir=s.parent
     shutil.copyfile(frame,outdir/ABOUT)
     q.key("f6")
-    wait_frame(q,frame,lambda im: "mayshell" in compact(words(im,lang="eng",psm="11")))
+    wait_frame(q,frame,lambda im: "mayshell" in compact(words(im,lang="eng",psm="11")),gate="installed-native-terminal")
     q.type("fastfetch");q.key("ret")
     def real_fastfetch(im):
         t=compact(words(im,lang="eng",psm="11"))
         return all(w in t for w in ("fastfetchoutput","kernel","memory","uptime")) and "notfastfetch" not in t and "unavailable" not in t
-    wait_frame(q,frame,real_fastfetch)
+    wait_frame(q,frame,real_fastfetch,gate="installed-fastfetch")
     shutil.copyfile(frame,outdir/FAST)
     result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_f6":True,
             "captures":{n:{"sha256":sha(outdir/n),"width":1920,"height":1080,"origin":"QMP screendump PNG"} for n in (ABOUT,FAST)}}
