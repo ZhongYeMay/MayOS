@@ -590,6 +590,20 @@ def box_from_menu(im):
         found.append((x+5,y+30+h//2))
     return found[0] if len(found)==1 else None
 
+# Native X11 Settings uses pref_about(), not the legacy Version/Kernel card.
+# Source-derived fixed logical ROIs for the default Settings window cover its
+# installed title metrics at 100–150%; each value must be in its own real row.
+INSTALLED_ABOUT_FIELDS = (
+    ((850,226,1021,272),"0.5.4"),
+    ((680,378,1021,415),"linux6.12.122+deb13-amd64"),
+    ((820,413,1021,452),"x86_64"),
+    ((850,451,1021,491),"x11"),
+)
+
+def installed_about_checks(im):
+    return tuple(compact(words(im,region(*box),"eng","7"))==expected
+                 for box,expected in INSTALLED_ABOUT_FIELDS)
+
 def desktop(q,s,frame):
     cursor=0
     for step in ("welcome","account","review","saved"):
@@ -602,7 +616,23 @@ def desktop(q,s,frame):
     q.click(32,18)
     menu=wait_frame(q,frame,lambda im:box_from_menu(im) is not None,gate="installed-system-menu")
     q.click(*box_from_menu(menu))
-    about=wait_frame(q,frame,lambda im: all(x in compact(words(im,lang="eng",psm="11")) for x in ("version0.5.4","linuxx86","kernel")),gate="installed-about")
+    last_about_checks=None
+    def installed_about(im):
+        nonlocal last_about_checks
+        last_about_checks=installed_about_checks(im)
+        return all(last_about_checks)
+    try:
+        wait_frame(q,frame,installed_about,gate="installed-about")
+    except ValueError as exc:
+        if str(exc)=="genuine 1080p frame did not positively match the intended native control: installed-about":
+            # Fixed non-acceptance flags only; never emit OCR text or pixels.
+            if last_about_checks is None:
+                print("Native About final predicate: no-1080p-match-frame",flush=True)
+            else:
+                states=tuple("match" if v else "mismatch" for v in last_about_checks)
+                print("Native About final predicate: release="+states[0]+" kernel="+states[1]+
+                      " architecture="+states[2]+" session="+states[3],flush=True)
+        raise
     outdir=s.parent
     shutil.copyfile(frame,outdir/ABOUT)
     q.key("f6")
