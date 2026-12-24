@@ -65,7 +65,43 @@ for p in libfuse3-dev libmd-dev libwim-dev mmdebstrap; do
   dpkg-deb -x "$d/$p.deb" "$work/sdk-input/$p"
 done
 mm=$work/sdk-input/mmdebstrap/usr/bin/mmdebstrap
-test -x "$mm"; perl -c "$mm"
+mmtar=$work/sdk-input/mmdebstrap/usr/bin/mmtarfilter
+# D87: the previously pinned mmdebstrap package includes its Python companion.
+# Verify both exact extracted members before any execution; add only the
+# companion to a private command-search directory, never the system PATH.
+[[ -f $mm && ! -L $mm && -x $mm && -f $mmtar && ! -L $mmtar && -x $mmtar ]] || die 'missing exact mmdebstrap members'
+[[ $(stat -c %s -- "$mm") == 403838 && $(stat -c %s -- "$mmtar") == 11453 ]] || die 'wrong mmdebstrap member length'
+printf '%s  %s\n' \
+  c8a55d9731e81c00a78db8824854a099adbdb516f83f88b6d546d4d17b03ea1a "$mm" \
+  442b056aeb414aef0e33d59b6235623ca4d6072c62272508281d126cb3f3d957 "$mmtar" | sha256sum -c -
+[[ -x /usr/bin/perl && -x /usr/bin/python3 ]] || die 'missing mmdebstrap interpreter'
+/usr/bin/python3 -I -B -c 'import sys; raise SystemExit(sys.version_info < (3, 10))'
+mm_bin=$work/mmdebstrap-companion
+mkdir -m 0700 -- "$mm_bin"
+install -m 0700 -- "$mmtar" "$mm_bin/mmtarfilter"
+mm_path="$mm_bin:/usr/sbin:/usr/bin:/sbin:/bin"
+verify_mm_companion() (
+  # Include hidden entries so this isolated PATH directory has exactly one file.
+  shopt -s nullglob dotglob
+  [[ -d $mm_bin && ! -L $mm_bin && -O $mm_bin && $(stat -c %a -- "$mm_bin") == 700 ]] || die 'unsafe companion directory'
+  entries=("$mm_bin"/*)
+  [[ ${#entries[@]} == 1 && ${entries[0]} == "$mm_bin/mmtarfilter" ]] || die 'unexpected companion directory contents'
+  [[ -f $mm_bin/mmtarfilter && ! -L $mm_bin/mmtarfilter && -O $mm_bin/mmtarfilter &&
+     -x $mm_bin/mmtarfilter && $(stat -c %a -- "$mm_bin/mmtarfilter") == 700 &&
+     $(stat -c %s -- "$mm_bin/mmtarfilter") == 11453 ]] || die 'unsafe companion copy'
+  [[ -f $mm && ! -L $mm && -x $mm && $(stat -c %s -- "$mm") == 403838 ]] || die 'unexpected mmdebstrap executable'
+  printf '%s  %s\n' \
+    c8a55d9731e81c00a78db8824854a099adbdb516f83f88b6d546d4d17b03ea1a "$mm" \
+    442b056aeb414aef0e33d59b6235623ca4d6072c62272508281d126cb3f3d957 "$mm_bin/mmtarfilter" | sha256sum -c -
+  [[ $mm_path == "$mm_bin:/usr/sbin:/usr/bin:/sbin:/bin" &&
+     $(/usr/bin/env -i PATH="$mm_path" /bin/sh -c 'command -v mmtarfilter') == "$mm_bin/mmtarfilter" &&
+     $(/usr/bin/env -i PATH="$mm_path" /bin/sh -c 'command -v python3') == /usr/bin/python3 ]] || die 'wrong companion or interpreter resolution'
+  [[ -x /usr/bin/perl && -x /usr/bin/python3 ]] || die 'missing mmdebstrap interpreter'
+  /usr/bin/python3 -I -B -c 'import sys; raise SystemExit(sys.version_info < (3, 10))'
+)
+verify_mm_companion
+/usr/bin/env -i PATH="$mm_path" LC_ALL=C "$mm_bin/mmtarfilter" --help >/dev/null
+perl -c "$mm"
 "$mm" --version | grep -F '1.5.7'
 /usr/bin/python3 -I -B - "$d/wimlib_1.14.4.orig.tar.gz" "$work/vendor" <<'PY'
 import hashlib, pathlib, sys, tarfile
@@ -136,10 +172,18 @@ if raw.count(before)!=1: raise SystemExit("unexpected bootstrap invocation")
 with dest.open("xb") as out: out.write(raw.replace(before,after))
 PY
 [[ ! -e $root && ! -L $root && ! -e $rootimg && ! -L $rootimg ]] || die 'fresh Debian root and image required'
-sudo -n env MAYOS_QA_MMDEBSTRAP="$mm" MAYOS_QA_TRIXIE_KEYRING="$d/trixie-all.gpg" \
-  MAYOS_KERNEL=debian MAYOS_PINYIN=0 MAYOS_APT_MIRROR=https://deb.debian.org/debian \
-  MAYOS_APT_SECURITY=https://security.debian.org/debian-security \
-  bash -- "$bootcopy" "$root"
+# mmdebstrap prefers ./tarfilter if present, then looks up mmtarfilter.
+# Start in the fresh companion-only directory and use the fixed search path
+# just for the existing isolated bootstrap; do not change any host config.
+(
+  verify_mm_companion
+  cd -- "$mm_bin"
+  [[ ! -e ./tarfilter && ! -L ./tarfilter ]] || die 'unexpected local tarfilter override'
+  sudo -n /usr/bin/env PATH="$mm_path" MAYOS_QA_MMDEBSTRAP="$mm" MAYOS_QA_TRIXIE_KEYRING="$d/trixie-all.gpg" \
+    MAYOS_KERNEL=debian MAYOS_PINYIN=0 MAYOS_APT_MIRROR=https://deb.debian.org/debian \
+    MAYOS_APT_SECURITY=https://security.debian.org/debian-security \
+    /bin/bash -- "$bootcopy" "$root"
+)
 sudo -n /usr/bin/python3 -I -B "$qa/signed-inputs.py" prove-root "$d" "$root/var/lib/dpkg/status" "$root/usr/bin/fastfetch"
 sudo -n env -u MAYOS_PORTABLE_PUBLIC_KEY -- "$src/linux/installed/package-root" "$root" "$release" "$desktop" "$rootimg"
 [[ -f $rootimg && ! -L $rootimg && $(stat -c '%s' "$rootimg") == 1610612736 ]] || die 'wrong fresh ext4 source'
