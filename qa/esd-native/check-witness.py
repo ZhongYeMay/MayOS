@@ -128,15 +128,36 @@ def terminal_line(im,top,row,os_row=False):
         return compact(words(scan,lang="eng",psm="7"))
     return compact(words(im,box,"eng","7"))
 
-def terminal_frame_checks(im,ready=False):
+def empty_command_pixels(im):
+    # Native dark MayShell command line: full unpainted command area or
+    # exactly the source painter's uniquely located blinking block caret.
+    # Source surface_sample() scales 1280x720 to 1920x1080 with floor
+    # nearest sampling on the original QMP pixels, not a masked image.
+    edge=lambda v:(v*3+1)//2
+    left,top,right,bottom=map(edge,(421,533,975,555))
+    cx0,cy0,cx1,cy1=map(edge,(421,539,427,553))
+    bg=(9,9,10);accent=(236,236,239)
+    data=im.crop((left,top,right,bottom)).getdata()
+    width=right-left
+    blank=True;caret=True
+    for i,pixel in enumerate(data):
+        x=left+i%width;y=top+i//width
+        blank=blank and pixel==bg
+        caret=caret and pixel==(accent if cx0<=x<cx1 and cy0<=y<cy1 else bg)
+        if not blank and not caret:return False
+    return blank or caret
+
+def terminal_frame_predicates(im,ready=False):
     footer=compact(words(im,region(305,558,580,582),"eng","7"))==TERMINAL_FOOTER
-    # Before input no command may already be present. The full prompt row
-    # is accepted only when the normal software caret is not visible.
-    prompt=compact(words(im,region(305,533,975,555),"eng","7"))==TERMINAL_PROMPT
-    if not footer or not prompt:return False
-    if ready:
-        return any(terminal_line(im,y,1)==TERMINAL_KERNEL for y in TERMINAL_ROW_TOPS)
-    return True
+    # Full actual prompt glyphs are before the source caret at x421.
+    # Every pixel to the right is separately checked above; no hidden text.
+    prompt=compact(words(im,(458,800,632,833),"eng","7"))==TERMINAL_PROMPT
+    command_area=empty_command_pixels(im)
+    kernel=not ready or any(terminal_line(im,y,1)==TERMINAL_KERNEL for y in TERMINAL_ROW_TOPS)
+    return footer,prompt,command_area,kernel
+
+def terminal_frame_checks(im,ready=False):
+    return all(terminal_frame_predicates(im,ready))
 
 def fastfetch_values(memory,uptime):
     size=r"(?:(?:0|[1-9][0-9]*)b|(?:0|[1-9][0-9]*)\.[0-9]{2}[kmg]ib)"

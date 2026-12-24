@@ -622,15 +622,36 @@ def terminal_line(im,top,row,os_row=False):
         return compact(words(scan,lang="eng",psm="7"))
     return compact(words(im,box,"eng","7"))
 
-def terminal_frame_checks(im,ready=False):
+def empty_command_pixels(im):
+    # Native dark MayShell command line: full unpainted command area or
+    # exactly the source painter's uniquely located blinking block caret.
+    # Source surface_sample() scales 1280x720 to 1920x1080 with floor
+    # nearest sampling on the original QMP pixels, not a masked image.
+    edge=lambda v:(v*3+1)//2
+    left,top,right,bottom=map(edge,(421,533,975,555))
+    cx0,cy0,cx1,cy1=map(edge,(421,539,427,553))
+    bg=(9,9,10);accent=(236,236,239)
+    data=im.crop((left,top,right,bottom)).getdata()
+    width=right-left
+    blank=True;caret=True
+    for i,pixel in enumerate(data):
+        x=left+i%width;y=top+i//width
+        blank=blank and pixel==bg
+        caret=caret and pixel==(accent if cx0<=x<cx1 and cy0<=y<cy1 else bg)
+        if not blank and not caret:return False
+    return blank or caret
+
+def terminal_frame_predicates(im,ready=False):
     footer=compact(words(im,region(305,558,580,582),"eng","7"))==TERMINAL_FOOTER
-    # Before input no command may already be present. The full prompt row
-    # is accepted only when the normal software caret is not visible.
-    prompt=compact(words(im,region(305,533,975,555),"eng","7"))==TERMINAL_PROMPT
-    if not footer or not prompt:return False
-    if ready:
-        return any(terminal_line(im,y,1)==TERMINAL_KERNEL for y in TERMINAL_ROW_TOPS)
-    return True
+    # Full actual prompt glyphs are before the source caret at x421.
+    # Every pixel to the right is separately checked above; no hidden text.
+    prompt=compact(words(im,(458,800,632,833),"eng","7"))==TERMINAL_PROMPT
+    command_area=empty_command_pixels(im)
+    kernel=not ready or any(terminal_line(im,y,1)==TERMINAL_KERNEL for y in TERMINAL_ROW_TOPS)
+    return footer,prompt,command_area,kernel
+
+def terminal_frame_checks(im,ready=False):
+    return all(terminal_frame_predicates(im,ready))
 
 def fastfetch_values(memory,uptime):
     size=r"(?:(?:0|[1-9][0-9]*)b|(?:0|[1-9][0-9]*)\.[0-9]{2}[kmg]ib)"
@@ -665,6 +686,37 @@ def installed_fastfetch_checks(im):
         return "notfastfetch" not in text and "unavailable" not in text
     return False
 
+# Fixed non-acceptance telemetry for diagnosing the actual native F1 route.
+# The source set_focus(2) emits this exact complete line. Never promote it
+# to a readiness gate or expose the UART text, account, or process values.
+TERMINAL_FOCUS_MESSAGE="MayOS: active application menu: terminal"
+def terminal_focus_record(line):
+    if line==TERMINAL_FOCUS_MESSAGE:return True
+    m=INSTALLED_CONSOLE_RECORD.fullmatch(line.encode("utf-8"))
+    if m is None or m[4]!=TERMINAL_FOCUS_MESSAGE.encode("ascii") or int(m[3])>2147483647:
+        return False
+    return m[1] is None or m[1]==f"{int(m[1]):5d}".encode("ascii")
+
+def terminal_diag_uart(serial):
+    if serial.name!="guest.uart" or serial.parent.name!="vm-B":return None
+    try:
+        if regular(serial).st_size>=4*MIB:return None
+        with serial.open("rb") as f:data=f.read(4*MIB)
+        return data if len(data)<4*MIB else None
+    except (OSError,ValueError):
+        return None
+
+def terminal_snapshot_cursor(serial):
+    data=terminal_diag_uart(serial)
+    return None if data is None else data.rfind(b"\n")+1
+
+def terminal_focus_state(serial,cursor):
+    data=terminal_diag_uart(serial)
+    if data is None or type(cursor) is not int or not 0<=cursor<=len(data):
+        return "unavailable"
+    if cursor and data[cursor-1:cursor]!=b"\n":return "unavailable"
+    return "seen" if any(terminal_focus_record(line) for _,line in installed_lines(data,cursor)) else "missing"
+
 def desktop(q,s,frame):
     cursor=0
     for step in ("welcome","account","review","saved"):
@@ -696,8 +748,25 @@ def desktop(q,s,frame):
         raise
     outdir=s.parent
     shutil.copyfile(frame,outdir/ABOUT)
+    focus_cursor=terminal_snapshot_cursor(s)
     q.key("f1") # actual installed X11 global native Terminal opener
-    wait_frame(q,frame,lambda im: terminal_frame_checks(im,ready=True),gate="installed-native-terminal")
+    last_terminal_checks=None
+    def native_terminal_ready(im):
+        nonlocal last_terminal_checks
+        last_terminal_checks=terminal_frame_predicates(im,ready=True)
+        return all(last_terminal_checks)
+    try:
+        wait_frame(q,frame,native_terminal_ready,gate="installed-native-terminal")
+    except ValueError as exc:
+        if str(exc)=="genuine 1080p frame did not positively match the intended native control: installed-native-terminal":
+            status=terminal_focus_state(s,focus_cursor)
+            if last_terminal_checks is None:
+                fields="no-1080p-match-frame"
+            else:
+                fields=" ".join(k+"="+("match" if v else "mismatch")
+                    for k,v in zip(("footer","prompt","empty-command","kernel"),last_terminal_checks))
+            print("Native terminal diagnostic (non-acceptance): focus="+status+" "+fields,flush=True)
+        raise
     q.type("fastfetch");q.key("ret")
     wait_frame(q,frame,installed_fastfetch_checks,gate="installed-fastfetch")
     shutil.copyfile(frame,outdir/FAST)
