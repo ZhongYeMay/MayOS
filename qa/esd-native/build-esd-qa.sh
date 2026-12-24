@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# D84: exact source → signed fresh MayOS Linux64 C-ESD QA ISO. No VM/upload.
+# D86: exact source → signed fresh MayOS Linux64 C-ESD QA ISO. No VM/upload.
 set -euo pipefail
 umask 077
 export LC_ALL=C TZ=UTC
@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc ]] || die 'wrong D84 source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b ]] || die 'wrong D86 source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
@@ -180,7 +180,7 @@ work=Path(sys.argv[1])
 iso=work/"MayOS-esd-qa.iso"
 with (work/"records"/"build.json").open("x") as f:
     json.dump(dict(zip(("iso_sha256","root_sha256","sdk_sha256","release","source_lock_sha256"),sys.argv[2:])) |
-              {"schema":1,"variant":"D84-no-easter-native-qa","iso_size":iso.stat().st_size,
+              {"schema":1,"variant":"D86-no-easter-native-qa","iso_size":iso.stat().st_size,
                "payload":"esd","bios_catalog":True,"uefi_catalog":True,"hp5":False,
                "fastfetch_receipt": "debian/fastfetch-closure.json"},f,sort_keys=True)
 PY

@@ -61,6 +61,20 @@ static char **shell_env(char *home) {
     return env;
 }
 
+/* Best-effort, async-signal-safe diagnostic after a failed execve. Bound
+ * interrupted retries as well as partial writes so the child still exits. */
+static void child_exec_error(void) {
+    static const char msg[] = "MayOS: cannot execute /bin/bash\r\n";
+    size_t sent = 0;
+    unsigned interrupted = 0;
+    while (sent < sizeof(msg) - 1) {
+        ssize_t n = write(STDERR_FILENO, msg + sent, sizeof(msg) - 1 - sent);
+        if (n > 0) sent += (size_t)n;
+        else if (n < 0 && errno == EINTR && interrupted++ < 4) continue;
+        else break;
+    }
+}
+
 static void child_enter(int slave, const struct winsize *ws, long fd_limit, char **env, const char *home) {
     /* After fork, only syscall-style operations: the GUI can have GIO threads. */
     struct sigaction action = {.sa_handler = SIG_DFL};
@@ -86,8 +100,7 @@ static void child_enter(int slave, const struct winsize *ws, long fd_limit, char
         for (long fd = 3; fd < fd_limit; ++fd) close((int)fd);
     char *const argv[] = {"/bin/bash", "--noprofile", "--norc", "--noediting", "-i", NULL};
     execve(argv[0], argv, env);
-    static const char msg[] = "MayOS: cannot execute /bin/bash\r\n";
-    (void)write(STDERR_FILENO, msg, sizeof(msg) - 1);
+    child_exec_error();
     _exit(127);
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independently reject incomplete or non-native D84 evidence before staging two PNGs."""
+"""Independently reject incomplete or non-native D86 evidence before staging two PNGs."""
 import hashlib
 import json
 import os
@@ -10,8 +10,8 @@ import struct
 import subprocess as sp
 import sys
 
-SOURCE="7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc"
-VARIANT="D84-no-easter-native-qa"
+SOURCE="e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b"
+VARIANT="D86-no-easter-native-qa"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
 PNG=b"\x89PNG\r\n\x1a\n"

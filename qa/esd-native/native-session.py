@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""D84: genuine local QEMU clean-install + no-ISO native session. No fixture-image mode."""
+"""D86: genuine local QEMU clean-install + no-ISO native session. No fixture-image mode."""
 import errno
 import fcntl
 import hashlib
@@ -22,7 +22,7 @@ GIB=1<<30
 MIB=1<<20
 DISK=32*GIB
 FRAME=(1920,1080)
-SOURCE="7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc"
+SOURCE="e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
 OVMF_CODE=Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
@@ -417,7 +417,7 @@ def main(argv):
     want=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"mayos-native-qa"
     need(work==want and work.resolve(strict=True)==work and work.stat().st_uid==os.getuid(),"wrong private run root")
     report=json.loads((work/"records/build.json").read_text())
-    need(report["variant"]=="D84-no-easter-native-qa" and report["release"]=="0.5.4"
+    need(report["variant"]=="D86-no-easter-native-qa" and report["release"]=="0.5.4"
          and report["payload"]=="esd" and report["bios_catalog"] is report["uefi_catalog"] is True
          and report["hp5"] is False and report["source_lock_sha256"]==SOURCE,"wrong genuine build record")
     iso=work/"MayOS-esd-qa.iso"
