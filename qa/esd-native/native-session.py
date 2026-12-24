@@ -103,9 +103,40 @@ def inspect_fds(pid,files):
         got[name]={"access":"rw" if writable else "ro","count":len(matches)}
     return got
 
+# Fixed operation/stage labels for failure localization only. No QMP command
+# arguments, pressed keys, IDs, process identifiers, guest logs or images.
+QMP_DIAG_OPERATIONS=frozenset(("greeting","qmp_capabilities","send-key",
+    "input-send-event","query-blockstats","query-status","query-named-block-nodes",
+    "qom-list","query-rx-filter","cont","screendump","shutdown-event"))
+QMP_DIAG_STAGES=frozenset(("handshake","preflight","start","guest","shutdown","postcheck"))
+QMP_DIAG_REJECTIONS={"QMP timed out":"read-timeout",
+    "missing QMP reply":"reply-deadline","QMP ended before required receipt":"ended"}
+
+def qmp_diagnostic_context(optical):
+    return {"phase":"installer" if optical else "installed",
+            "stage":"handshake","operation":"greeting",
+            "active_gate":"none","last_gate":"none"}
+
+def report_qmp_diagnostic(ctx,proc,exc):
+    reason=QMP_DIAG_REJECTIONS.get(str(exc))
+    if reason is None:return
+    def bounded(key,allowed):
+        value=ctx.get(key)
+        return value if isinstance(value,str) and value in allowed else "unknown"
+    code=proc.poll()
+    status="running" if code is None else "exit-zero" if code==0 else "exit-nonzero"
+    fields=(("phase",bounded("phase",("installer","installed"))),
+            ("stage",bounded("stage",QMP_DIAG_STAGES)),
+            ("operation",bounded("operation",QMP_DIAG_OPERATIONS)),
+            ("active-gate",bounded("active_gate",FRAME_GATES|{"none"})),
+            ("last-positive-gate",bounded("last_gate",FRAME_GATES|{"none"})),
+            ("process",status),("reason",reason))
+    print("Native QMP diagnostic (non-acceptance): "+" ".join(k+"="+v for k,v in fields),flush=True)
+
 class Qmp:
-    def __init__(self, proc):
+    def __init__(self, proc, diag):
         self.p=proc
+        self.diag=diag
         self.buf=b""
         self.events=[]
         self.serial_num=0
@@ -124,6 +155,7 @@ class Qmp:
         line,self.buf=self.buf.split(b"\n",1)
         return json.loads(line)
     def call(self, name, arg=None):
+        self.diag["operation"]=name if name in QMP_DIAG_OPERATIONS else "unknown"
         self.serial_num+=1
         entry={"execute":name,"id":self.serial_num}
         if arg is not None:entry["arguments"]=arg
@@ -157,6 +189,7 @@ class Qmp:
         self.call("input-send-event",{"events":[{"type":"btn","data":{"down":False,"button":"left"}}]})
         time.sleep(.2)
     def wait_shutdown(self):
+        self.diag["operation"]="shutdown-event"
         limit=time.monotonic()+120
         while not any(r.get("event")=="SHUTDOWN" and r.get("data",{}).get("guest") is True and r.get("data",{}).get("reason")=="guest-shutdown" for r in self.events):
             self.events.append(self.read(max(0,limit-time.monotonic())))
@@ -202,10 +235,12 @@ def phase(dirpath, base, iso, operate):
         immutable(iso)
         args+=["-device","ide-cd,id=qa-cd,bus=ide.2,drive=qa-iso,bootindex=1"]
         fds.append(("verified-optical",iso,False))
+    context=qmp_diagnostic_context(bool(iso))
     with (dirpath/"qemu.own.stderr").open("xb") as err:
         p=sp.Popen(args,stdin=sp.PIPE,stdout=sp.PIPE,stderr=err,bufsize=0)
         try:
-            q=Qmp(p)
+            q=Qmp(p,context)
+            context["stage"]="preflight"
             graph(q.call("query-status"),q.call("query-named-block-nodes"),
                   q.call("qom-list",{"path":"/machine/peripheral"}),q.call("query-rx-filter"),bool(iso))
             b=[r for r in q.call("query-named-block-nodes") if r.get("node-name")=="data-top"][0]
@@ -213,13 +248,20 @@ def phase(dirpath, base, iso, operate):
             f=inspect_fds(p.pid,fds)
             need(regular(serial).st_size==0,"pre-CPU guest UART was not empty")
             q.zero_writes()
+            context["stage"]="start"
             q.call("cont")
+            context["stage"]="guest"
             result=operate(q,serial,capture)
+            context["stage"]="shutdown"
             q.wait_shutdown()
+            context["stage"]="postcheck"
             need((regular(code).st_dev,regular(code).st_ino)==(st.st_dev,st.st_ino) and sha(code)==oldcode,
                  "firmware code changed")
             return top,{"paused_graph":True,"pre_cpu_uart_bytes":0,"no_nic":True,"no_share":True,
                        "optical":bool(iso),"fd_access":f,"guest_shutdown":True,"exit_code":0,**result}
+        except ValueError as exc:
+            report_qmp_diagnostic(context,p,exc)
+            raise
         finally:
             if p.poll() is None:
                 p.terminate()
@@ -336,12 +378,16 @@ FRAME_GATES = frozenset(("installer-welcome-frame", "installer-owned-disk-row",
 
 def wait_frame(q,path,check,seconds=50,*,gate):
     need(gate in FRAME_GATES,"unknown fixed native frame gate")
+    q.diag["active_gate"]=gate
     end=time.monotonic()+seconds
     while time.monotonic()<end:
         try:im=shot(q,path)
         except PendingScanout:
             time.sleep(.75);continue
-        if check(im):return im
+        if check(im):
+            q.diag["last_gate"]=gate
+            q.diag["active_gate"]="none"
+            return im
         time.sleep(.75)
     raise ValueError("genuine 1080p frame did not positively match the intended native control: "+gate)
 
