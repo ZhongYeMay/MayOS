@@ -206,15 +206,53 @@ iso=$work/MayOS-esd-qa.iso
   --esd-root-sha256 "$root_sha" --installer-test-display
 [[ $(sha256sum "$rootimg" | cut -d' ' -f1) == "$root_sha" && $(sha256sum "$sdk/manifest.sha256" | cut -d' ' -f1) == "$sdk_sha" ]] || die 'input changed during ESD build'
 [[ ! -e $src/build/cat_image.h ]] || die 'installer rebuilt an excluded asset'
-xorriso -indev "$iso" -report_el_torito plain > "$work/records/boot-catalog.txt"
-xorriso -indev "$iso" -find / -type f -exec echo -- > "$work/records/media-files.txt"
-grep -Eq 'El Torito boot img.*BIOS.* y ' "$work/records/boot-catalog.txt"
-grep -Eq 'El Torito boot img.*UEFI.* y ' "$work/records/boot-catalog.txt"
-grep -Fq '/system.esd' "$work/records/media-files.txt"
-grep -Fq '/MAYOS_LINUX64_INSTALLER' "$work/records/media-files.txt"
-if grep -Eiq 'system\.squashfs|HP5|[.]iso['\''"]?$|easter-(cat|tenshi)' "$work/records/media-files.txt"; then die 'mixed or forbidden media'; fi
-xorriso -osirrox on -indev "$iso" -extract /root.sha256 "$work/records/media-root.sha256"
-[[ $(cat "$work/records/media-root.sha256") == "$root_sha" ]] || die 'readback ESD root mismatch'
+# D88: the reviewed ESD backend writes /install.esd, not /system.esd.
+# Inspect the resulting medium, without reading host xorriso startup scripts.
+xorriso -no_rc -indev "$iso" -report_el_torito plain > "$work/records/boot-catalog.txt" || die 'cannot read actual El Torito catalog'
+xorriso -no_rc -sh_style_result off -indev "$iso" -find / -type f -exec echo -- > "$work/records/media-files.txt" || die 'cannot enumerate regular files on actual ISO'
+cat "$work/records/boot-catalog.txt"
+grep -Eq '^El Torito boot img[[:space:]]*:[[:space:]]+[0-9]+[[:space:]]+BIOS[[:space:]]+y[[:space:]]+' "$work/records/boot-catalog.txt" || die 'missing bootable BIOS El Torito image'
+grep -Eq '^El Torito boot img[[:space:]]*:[[:space:]]+[0-9]+[[:space:]]+UEFI[[:space:]]+y[[:space:]]+' "$work/records/boot-catalog.txt" || die 'missing bootable UEFI El Torito image'
+printf '%s\n' 'Verified bootable BIOS and UEFI El Torito catalog entries.'
+/usr/bin/python3 -I -B - "$work/records/media-files.txt" <<'PY'
+from pathlib import Path, PurePosixPath
+import re, shlex, sys
+
+def reject(message):
+    raise SystemExit("ISO media rejected: " + message)
+
+paths=set()
+for line in Path(sys.argv[1]).read_text(encoding="utf-8",errors="strict").splitlines():
+    # xorriso echo produces quoted ISO paths. Parse only words, never evaluate text.
+    try:
+        words=shlex.split(line,comments=False,posix=True)
+    except ValueError:
+        reject("malformed regular-file listing")
+    if len(words)!=1:
+        reject("ambiguous regular-file listing")
+    path=words[0]
+    p=PurePosixPath(path)
+    if (not path.startswith("/") or p.as_posix()!=path or any(x==".." for x in p.parts)
+            or path=="/" or any(ord(c)<32 or ord(c)==127 for c in path)):
+        reject("invalid ISO regular-file path")
+    if path in paths:
+        reject("duplicate regular-file path: "+repr(path))
+    paths.add(path)
+for required in ("/install.esd","/MAYOS_LINUX64_INSTALLER","/root.sha256"):
+    if required not in paths:
+        reject("missing exact regular file "+required)
+if {p for p in paths if p.lower().endswith(".esd")}!={"/install.esd"}:
+    reject("unexpected or mixed ESD payloads")
+for path in sorted(paths):
+    if re.search(r"system\.squashfs|HP5|easter-(cat|tenshi)",path,re.I) or path.lower().endswith(".iso"):
+        reject("mixed or forbidden media file: "+repr(path))
+print("Verified exact /install.esd and installer marker, root checksum record, no forbidden regular files.")
+PY
+xorriso -no_rc -osirrox on -indev "$iso" -extract /root.sha256 "$work/records/media-root.sha256" || die 'cannot read root checksum from actual ISO'
+[[ -f $work/records/media-root.sha256 && ! -L $work/records/media-root.sha256 &&
+   $(stat -c %s -- "$work/records/media-root.sha256") == 65 &&
+   $(cat "$work/records/media-root.sha256") == "$root_sha" ]] || die 'readback ESD root mismatch'
+printf '%s\n' 'Verified actual ISO root checksum readback.'
 chmod 0400 "$iso"
 iso_sha=$(sha256sum "$iso" | cut -d' ' -f1)
 /usr/bin/python3 -I -B - "$work" "$iso_sha" "$root_sha" "$sdk_sha" "$release" "$MAYOS_QA_SOURCE_LOCK_SHA256" <<'PY'
