@@ -1,0 +1,71 @@
+# Only the reviewed source-only parent may activate this single native QA run.
+name: MayOS Linux64 C-ESD native QA (D84, no Easter artwork)
+on:
+  push:
+    branches:
+      - ci/mayos-esd-native-qa
+    paths:
+      - .github/workflows/mayos-esd-native-qa.yml
+permissions:
+  contents: read
+concurrency:
+  group: mayos-esd-native-qa-one-qemu
+  cancel-in-progress: false
+jobs:
+  native-qa:
+    if: >-
+      ${{ github.repository == 'ZhongYeMay/MayOS' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/ci/mayos-esd-native-qa' &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '81024b2c90f1aeca4295cc1fe58160c014474c8b' &&
+          github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      MAYOS_PUBLIC_QA_NO_EASTER_ART: '1'
+      MAYOS_QA_BOTH_PHASES: approved
+      MAYOS_QA_SOURCE_LOCK_SHA256: 7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc
+    steps:
+      - name: Check out exact activation commit without keeping credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify only the approved workflow was added and recheck the source lock
+        env:
+          MAYOS_QA_EXPECTED_PARENT: 81024b2c90f1aeca4295cc1fe58160c014474c8b
+        run: |
+          set -euo pipefail
+          [[ "$MAYOS_QA_EXPECTED_PARENT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git show -s --format=%P HEAD)" == "$MAYOS_QA_EXPECTED_PARENT" ]]
+          [[ "$(git diff --name-status HEAD^ HEAD)" == $'A\t.github/workflows/mayos-esd-native-qa.yml' ]]
+          [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
+          python3 -I -B qa/esd-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
+      - name: Build and validate the signed-input ephemeral ESD QA ISO
+        run: bash qa/esd-native/build-esd-qa.sh "$RUNNER_TEMP/mayos-native-qa"
+      - name: Run the gated offline 32 GiB native installer and installed session
+        run: python3 -I -B qa/esd-native/native-session.py "$RUNNER_TEMP/mayos-native-qa"
+      - name: Require both authentic 1920 by 1080 captures and a clean stop
+        run: python3 -I -B qa/esd-native/check-witness.py "$RUNNER_TEMP/mayos-native-qa"
+      - name: Upload only the two native PNGs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mayos-linux64-esd-native-qa-no-easter-art-1080p
+          path: |
+            ${{ runner.temp }}/mayos-native-qa/verified/MayOS-QA-About-1080p.png
+            ${{ runner.temp }}/mayos-native-qa/verified/MayOS-QA-Terminal-fastfetch-1080p.png
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
