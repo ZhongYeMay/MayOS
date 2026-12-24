@@ -242,6 +242,71 @@ def wait_serial(serial, positive, timeout=80, *, mid_probe=None):
         time.sleep(.4)
     raise ValueError("native stage did not become ready: "+positive)
 
+# Phase B's installed X11 process is the unprivileged MayOS account. Its
+# existing systemd service forwards stderr to the serial console; journald
+# frames an actual log message with the ExecStart basename, PID, and optional
+# canonical monotonic timestamp. Recognize only these fixed native events.
+INSTALLED_SERIAL_GATES = frozenset(("MayOS OOBE: welcome", "MayOS OOBE: account",
+                                    "MayOS OOBE: review", "MayOS OOBE: saved",
+                                    "MayOS: desktop ready",
+                                    "MayOS Linux desktop: requesting power off via logind"))
+INSTALLED_BOOT_DIAG = (("home-mounted","MayOS Linux: mounted separate ext4 user data"),
+                       ("x11-ready","MayOS Linux desktop: installed X11 backend ready"),
+                       ("profile-ready","MayOS Linux: persistent desktop storage ready"),
+                       ("oobe-welcome","MayOS OOBE: welcome"),
+                       ("desktop-ready","MayOS: desktop ready"))
+INSTALLED_CONSOLE_RECORD = re.compile(
+    rb"(?:\[( {0,4}(?:0|[1-9][0-9]{0,9}))\.([0-9]{6})\] )?"
+    rb"start-desktop\[([1-9][0-9]{0,9})\]: (.+)")
+
+def installed_record(line,positive):
+    if positive not in INSTALLED_SERIAL_GATES and positive not in tuple(x[1] for x in INSTALLED_BOOT_DIAG):
+        return False
+    if line==positive:
+        return True
+    # Both complete direct UART lines and exact known service envelopes are
+    # genuine native source events. No substring, broad prefix or ANSI stripping.
+    # The root mount-home script reports directly, not through start-desktop.
+    if positive=="MayOS Linux: mounted separate ext4 user data":
+        return False
+    m=INSTALLED_CONSOLE_RECORD.fullmatch(line.encode("utf-8"))
+    if m is None or m[4]!=positive.encode("ascii") or int(m[3])>2147483647:
+        return False
+    return m[1] is None or m[1]==f"{int(m[1]):5d}".encode("ascii")
+
+def installed_lines(data,start):
+    # Only LF-terminated complete records, optionally the UART's CRLF.
+    # Offsets keep the next ordered installed event out of earlier history.
+    cursor=start
+    for line in data[start:].split(b"\n")[:-1]:
+        cursor+=len(line)+1
+        yield cursor,line.removesuffix(b"\r").decode("utf-8",errors="replace")
+
+def wait_installed_serial(serial,positive,cursor,timeout):
+    need(serial.name=="guest.uart" and serial.parent.name=="vm-B" and
+         positive in INSTALLED_SERIAL_GATES and type(cursor) is int and cursor>=0,
+         "installed serial gate is for the reviewed phase B only")
+    end=time.monotonic()+timeout
+    data=b""
+    while time.monotonic()<end:
+        need(regular(serial).st_size<4*MIB,"unsafe or excessive UART")
+        data=serial.read_bytes()
+        need(cursor<=len(data)<4*MIB and (cursor==0 or data[cursor-1:cursor]==b"\n"),
+             "installed UART shrank, exceeded bound or lost record boundary")
+        need(b"MAYOS_INSTALL_FAILED=" not in data and b"MayOS OOBE: save failed" not in data,
+             "genuine native stage returned failure")
+        for offset,line in installed_lines(data,cursor):
+            if installed_record(line,positive):
+                return offset
+        time.sleep(.4)
+    # Fixed presence/missing flags only from the genuine isolated UART;
+    # diagnostic state can never satisfy the required event or emit raw text.
+    flags=tuple(label+"="+("seen" if any(installed_record(line,message)
+                                         for _,line in installed_lines(data,0)) else "missing")
+                for label,message in INSTALLED_BOOT_DIAG)
+    print("Installed boot diagnostic (non-acceptance): "+" ".join(flags),flush=True)
+    raise ValueError("native stage did not become ready: "+positive)
+
 class PendingScanout(ValueError):
     pass
 
@@ -526,13 +591,14 @@ def box_from_menu(im):
     return found[0] if len(found)==1 else None
 
 def desktop(q,s,frame):
+    cursor=0
     for step in ("welcome","account","review","saved"):
-        wait_serial(s,"MayOS OOBE: "+step,360)
+        cursor=wait_installed_serial(s,"MayOS OOBE: "+step,cursor,360)
         if step=="welcome":
             wait_frame(q,frame,lambda im: "推荐设置" in compact(words(im)),gate="installed-oobe-welcome")
             q.key("down") # default is step-by-step; select native offline recommendations
         q.key("ret")
-    wait_serial(s,"MayOS: desktop ready",130)
+    cursor=wait_installed_serial(s,"MayOS: desktop ready",cursor,130)
     q.click(32,18)
     menu=wait_frame(q,frame,lambda im:box_from_menu(im) is not None,gate="installed-system-menu")
     q.click(*box_from_menu(menu))
@@ -550,7 +616,7 @@ def desktop(q,s,frame):
     result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_f6":True,
             "captures":{n:{"sha256":sha(outdir/n),"width":1920,"height":1080,"origin":"QMP screendump PNG"} for n in (ABOUT,FAST)}}
     q.type("shutdown");q.key("ret")
-    wait_serial(s,"MayOS Linux desktop: requesting power off via logind",30)
+    wait_installed_serial(s,"MayOS Linux desktop: requesting power off via logind",cursor,30)
     return result
 
 def main(argv):
