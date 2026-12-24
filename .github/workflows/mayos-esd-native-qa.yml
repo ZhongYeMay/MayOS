@@ -1,5 +1,5 @@
-# Only the reviewed D87 QA-helper-only parent may activate this single native QA retry.
-name: MayOS Linux64 C-ESD native QA (D87 mmdebstrap companion retry, no Easter artwork)
+# Only the reviewed D88 QA-helper-only parent may activate this single native QA retry.
+name: MayOS Linux64 C-ESD native QA (D88 media-contract retry, no Easter artwork)
 on:
   push:
     branches:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '37dbe563fe22b29f2fafce6b3970388b7b362726' &&
+          github.event.before == '916a24a2e158a68dfe12c8ff6188c712c206c069' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -42,7 +42,7 @@ jobs:
           lfs: false
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_PARENT: 37dbe563fe22b29f2fafce6b3970388b7b362726
+          MAYOS_QA_EXPECTED_PARENT: 916a24a2e158a68dfe12c8ff6188c712c206c069
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_PARENT" =~ ^[0-9a-f]{40}$ ]]
@@ -50,7 +50,7 @@ jobs:
           [[ "$(git show -s --format=%P HEAD)" == "$MAYOS_QA_EXPECTED_PARENT" ]]
           [[ "$(git diff --name-status HEAD^ HEAD)" == $'M\t.github/workflows/mayos-esd-native-qa.yml' ]]
           printf '%s  %s\n' '0a6b6c3ade3b6ea90b95f528ee9606b9efe06098052ff2062d80b16f2d465ad9' 'qa/esd-native/signed-inputs.py' | sha256sum -c -
-          printf '%s  %s\n' 'd78580147d9cdc72e220c8420026096174d9a0d7937c3c7974736e9f722bd073' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
+          printf '%s  %s\n' '650331cbdcaca627a13a9608100d4e735998cc56cc0cd171ce8777a2a35d3496' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
           [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
           python3 -I -B qa/esd-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
       - name: Build and validate the signed-input ephemeral ESD QA ISO
