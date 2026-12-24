@@ -1,5 +1,5 @@
-# Only the reviewed D85 QA-helper-only parent may activate this single native QA retry.
-name: MayOS Linux64 C-ESD native QA (D85 signature retry, no Easter artwork)
+# Only the reviewed D86 source/QA-only parent may activate this single native QA retry.
+name: MayOS Linux64 C-ESD native QA (D86 PTY compile retry, no Easter artwork)
 on:
   push:
     branches:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'cda194fd29987593de28a894958fd4f8e09b0728' &&
+          github.event.before == '99fc100949d13e5f207b70c98f972e396fcbb8ef' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -30,7 +30,7 @@ jobs:
     env:
       MAYOS_PUBLIC_QA_NO_EASTER_ART: '1'
       MAYOS_QA_BOTH_PHASES: approved
-      MAYOS_QA_SOURCE_LOCK_SHA256: 7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc
+      MAYOS_QA_SOURCE_LOCK_SHA256: e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b
     steps:
       - name: Check out exact activation commit without keeping credentials
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -42,7 +42,7 @@ jobs:
           lfs: false
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_PARENT: cda194fd29987593de28a894958fd4f8e09b0728
+          MAYOS_QA_EXPECTED_PARENT: 99fc100949d13e5f207b70c98f972e396fcbb8ef
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_PARENT" =~ ^[0-9a-f]{40}$ ]]
