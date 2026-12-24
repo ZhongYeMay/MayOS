@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b ]] || die 'wrong D86 source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 7b7dc56628398131e3f64382992ff2c28b418e7d518f6669d2e677217f54583e ]] || die 'wrong QA source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
