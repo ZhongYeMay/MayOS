@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Device Manager
+Name[zh_CN]=设备管理器
+Comment=Inspect hardware and native Linux driver bindings
+Comment[zh_CN]=查看硬件和 Linux 内核驱动的绑定状态
+Exec=/usr/lib/mayos/apps/mayos_devices.py
+TryExec=/usr/lib/mayos/apps/mayos_devices.py
+Icon=org.mayos.Devices
+Terminal=false
+Categories=System;HardwareSettings;
+StartupWMClass=MayOSDevices

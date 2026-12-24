@@ -1,0 +1,134 @@
+#!/bin/bash
+# Install the MayOS overlay into a freshly bootstrapped Debian root.
+set -euo pipefail
+if [[ $EUID != 0 || ($# != 4 && $# != 5) ]]; then
+    echo 'Usage: package-root ROOT RELEASE MAYOS_DESKTOP ROOT_IMAGE [BUILT_IN_KERNEL]' >&2
+    exit 2
+fi
+root=$(realpath "$1")
+release=$2
+desktop=$(realpath "$3")
+wallpaper=$(dirname "$desktop")/mayos-bing-wallpaper
+image=$(realpath -m "$4")
+source_dir=$(dirname "$(realpath "$0")")
+[[ $root != / && -f $root/etc/debian_version && ! -e $image ]]
+[[ $release =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+|-pre[0-9]+)?$ ]]
+if [[ $# == 5 ]]; then
+    grub-file --is-x86-linux "$5"
+fi
+install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
+install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
+# Files is the only file browser on the installed desktop; never package a silent fallback.
+app_dir=$(dirname "$desktop")
+install -D -m 0755 "$app_dir/mayos-files" "$root/usr/bin/mayos-files"
+install -D -m 0644 "$source_dir/org.mayos.Files.desktop" "$root/usr/share/applications/org.mayos.Files.desktop"
+if [[ -x "$app_dir/mayos-photos" ]]; then
+    install -D -m 0755 "$app_dir/mayos-photos" "$root/usr/bin/mayos-photos"
+    install -D -m 0644 "$source_dir/org.mayos.Photos.desktop" \
+        "$root/usr/share/applications/org.mayos.Photos.desktop"
+    install -D -m 0644 "$source_dir/../../assets/generated-app-icons/photos.png" \
+        "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.Photos.png"
+fi
+if [[ -x "$app_dir/mayos-archive" ]]; then
+    install -D -m 0755 "$app_dir/mayos-archive" "$root/usr/bin/mayos-archive"
+    install -D -m 0644 "$source_dir/org.mayos.Archive.desktop" \
+        "$root/usr/share/applications/org.mayos.Archive.desktop"
+    install -D -m 0644 "$source_dir/../../assets/generated-app-icons/archive.png" \
+        "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.Archive.png"
+fi
+for app in mayos_pdf mayos_clock mayos_paint mayos_player mayos_portable mayos_devices; do
+    install -D -m 0755 "$source_dir/../apps/$app.py" "$root/usr/lib/mayos/apps/$app.py"
+done
+install -D -m 0644 "$source_dir/../../assets/linux-icons.png" "$root/usr/lib/mayos/apps/linux-icons.png"
+install -D -m 0644 "$source_dir/../apps/mayos_ui.py" "$root/usr/lib/mayos/apps/mayos_ui.py"
+install -D -m 0644 "$source_dir/../apps/mayos_theme_import.py" "$root/usr/lib/mayos/apps/mayos_theme_import.py"
+install -D -m 0644 "$source_dir/../../assets/themes/mayos-factory-4k.png" "$root/usr/share/mayos/wallpapers/mayos-factory-4k.png"
+install -D -m 0644 "$source_dir/../apps/mayos_media.py" "$root/usr/lib/mayos/apps/mayos_media.py"
+install -D -m 0644 "$source_dir/../apps/portable_store.py" "$root/usr/lib/mayos/apps/portable_store.py"
+install -D -m 0644 "$source_dir/../apps/deb_preview.py" "$root/usr/lib/mayos/apps/deb_preview.py"
+install -D -m 0644 "$source_dir/../apps/deb_portable.py" "$root/usr/lib/mayos/apps/deb_portable.py"
+install -D -m 0644 "$source_dir/../apps/mayos_widgets.py" "$root/usr/lib/mayos/apps/mayos_widgets.py"
+install -D -m 0644 "$app_dir/device-probe.so" "$root/usr/lib/mayos/apps/device-probe.so"
+install -D -m 0644 "$source_dir/org.mayos.Devices.desktop" "$root/usr/share/applications/org.mayos.Devices.desktop"
+install -D -m 0644 "$source_dir/../../assets/installer/display.png" "$root/usr/share/icons/hicolor/128x128/apps/org.mayos.Devices.png"
+install -D -m 0644 "$source_dir/org.mayos.Portable.xml" "$root/usr/share/mime/packages/org.mayos.Portable.xml"
+chroot "$root" update-mime-database /usr/share/mime
+install -D -m 0644 "$source_dir/org.mayos.Portable.desktop" "$root/usr/share/applications/org.mayos.Portable.desktop"
+install -D -m 0644 "$source_dir/../../assets/installer/disk.png" \
+    "$root/usr/share/icons/hicolor/128x128/apps/org.mayos.Portable.png"
+# No test keys or trust-on-first-use. An unconfigured system fails closed.
+if [[ -n "${MAYOS_PORTABLE_PUBLIC_KEY:-}" ]]; then
+    [[ -f $MAYOS_PORTABLE_PUBLIC_KEY && $(stat -c %s "$MAYOS_PORTABLE_PUBLIC_KEY") == 44 ]]
+    install -D -m 0644 "$MAYOS_PORTABLE_PUBLIC_KEY" "$root/usr/lib/mayos/apps/portable-ed25519.der"
+fi
+for app in PDF Clock Paint Player; do
+    install -D -m 0644 "$source_dir/org.mayos.$app.desktop" "$root/usr/share/applications/org.mayos.$app.desktop"
+    install -D -m 0644 "$source_dir/../../assets/generated-app-icons/${app,,}.png" \
+        "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.$app.png"
+done
+install -D -m 0644 "$source_dir/mayos-mimeapps.list" "$root/etc/xdg/mayos-mimeapps.list"
+if [[ -x "$app_dir/mayos-screenshot" ]]; then
+    install -D -m 0755 "$app_dir/mayos-screenshot" "$root/usr/bin/mayos-screenshot"
+fi
+install -D -m 0755 "$source_dir/disk.py" "$root/usr/sbin/mayos-linux-update"
+install -D -m 0755 "$source_dir/memory-generator" \
+    "$root/usr/lib/systemd/system-generators/mayos-memory-generator"
+install -D -m 0755 "$source_dir/install-player" "$root/usr/sbin/mayos-install-player"
+install -D -m 0755 "$source_dir/install-firefox" "$root/usr/sbin/mayos-install-firefox"
+install -D -m 0755 "$source_dir/install-pinyin" "$root/usr/sbin/mayos-install-pinyin"
+install -D -m 0644 "$source_dir/low-memory-xorg.conf" "$root/usr/lib/mayos/low-memory-xorg.conf"
+for file in start-desktop desktop-session input-profile mount-home; do
+    install -D -m 0755 "$source_dir/$file" "$root/usr/lib/mayos/$file"
+done
+for service in desktop home; do
+    install -D -m 0644 "$source_dir/$service.service" "$root/etc/systemd/system/mayos-$service.service"
+done
+install -D -m 0644 "$source_dir/console-dependencies.conf" "$root/usr/lib/mayos/console-dependencies.conf"
+test -x "$root/usr/bin/busybox"
+install -d "$root/usr/lib/mayos/console-bin"
+for applet in ip ifconfig udhcpc; do
+    ln -sfn /usr/bin/busybox "$root/usr/lib/mayos/console-bin/$applet"
+done
+for script in network-start dhcp-hook; do
+    install -D -m 0755 "$source_dir/../$script" "$root/usr/lib/mayos/$script"
+done
+for unit in console.target console-home.service console-network.service console@.service; do
+    install -D -m 0644 "$source_dir/$unit" "$root/usr/lib/systemd/system/mayos-$unit"
+done
+install -D -m 0644 "$source_dir/network.conf" "$root/etc/systemd/network/20-mayos-wired.network"
+chroot "$root" useradd --uid 1000 --user-group --groups sudo --no-create-home --shell /bin/bash mayos
+chroot "$root" passwd -l root
+printf '%s\n' "$release" >"$root/etc/mayos-linux-release"
+cat >"$root/etc/os-release" <<RELEASE
+NAME=MayOS
+PRETTY_NAME="MayOS Linux64 $release"
+VERSION_ID="$release"
+ID=mayos
+ID_LIKE=debian
+RELEASE
+printf 'mayos\n' >"$root/etc/hostname"
+printf '127.0.0.1 localhost\n127.0.1.1 mayos\n::1 localhost\n' >"$root/etc/hosts"
+printf 'deb https://deb.debian.org/debian trixie main\ndeb https://security.debian.org/debian-security trixie-security main\n' >"$root/etc/apt/sources.list"
+rm -f "$root/etc/apt/sources.list.d/debian.sources"
+ln -sfn /run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
+systemctl --root="$root" enable mayos-desktop.service systemd-networkd.service systemd-resolved.service
+if [[ $# == 5 ]]; then
+    install -D -m 0644 "$5" "$root/boot/mayos-linux"
+    # Keep a valid empty archive for existing GRUB menus and A/B validators.
+    cpio --quiet -o -H newc </dev/null | gzip -n >"$root/boot/mayos-initrd"
+    printf 'builtin\n' >"$root/boot/mayos-kernel-mode"
+else
+    # Alias the kernel and initramfs already generated by Debian packages.
+    kernel=$(find "$root/boot" -maxdepth 1 -name 'vmlinuz-*' -print | sort -V | tail -n1)
+    suffix=${kernel##*/vmlinuz-}
+    test -s "$kernel" && test -s "$root/boot/initrd.img-$suffix"
+    ln -f "$kernel" "$root/boot/mayos-linux"
+    ln -f "$root/boot/initrd.img-$suffix" "$root/boot/mayos-initrd"
+fi
+truncate -s 0 "$root/etc/machine-id"
+rm -f "$root/var/lib/dbus/machine-id"
+chroot "$root" apt-get clean
+rm -f "$root"/var/lib/apt/lists/*_Packages "$root"/var/lib/apt/lists/*_InRelease
+truncate -s 1536M "$image"
+mke2fs -q -F -t ext4 -d "$root" -L MayOSLinux "$image"
+e2fsck -fn "$image"

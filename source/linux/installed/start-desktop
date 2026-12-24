@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+install -d -o root -g mayos -m 0750 /run/mayos-x11
+install -d -o mayos -g mayos -m 0700 /run/mayos-wallpaper
+cookie=/run/mayos-x11/Xauthority
+umask 027
+rm -f "$cookie"
+touch "$cookie"
+xauth -f "$cookie" add :0 MIT-MAGIC-COOKIE-1 "$(mcookie)"
+chgrp mayos "$cookie"
+chmod 0640 "$cookie"
+set --
+while read -r label value unit; do
+    if [ "$label" = MemTotal: ]; then
+        if [ "$value" -le 147456 ] && [ -c /dev/fb0 ]; then
+            set -- -config /usr/lib/mayos/low-memory-xorg.conf
+        fi
+        break
+    fi
+done </proc/meminfo
+# A late KMS driver can take over the boot framebuffer while Xorg is
+# still starting. On the modular edition only, drain the boot-time udev
+# queue first. Bound the wait even when unrelated hardware never settles.
+if [ -e /etc/mayos/edition ]; then
+    udevadm settle --timeout=45 ||
+        echo 'MayOS: device discovery still running; continuing display startup' >&2
+fi
+/usr/lib/xorg/Xorg :0 vt1 -keeptty -nolisten tcp -auth "$cookie" "$@" &
+xorg=$!
+trap 'kill "$xorg" 2>/dev/null || true' EXIT
+for attempt in $(seq 1 30); do
+    [ ! -S /tmp/.X11-unix/X0 ] || break
+    kill -0 "$xorg"
+    sleep 1
+done
+[ -S /tmp/.X11-unix/X0 ]
+# mayos-home.service has mounted the managed data partition and provisioned
+# the account. Only the graphical fresh-install path opts in. Never pass the
+# hash, its path or a privileged file descriptor to the desktop.
+first_run=
+state=/home/.mayos-system
+request=$state/oobe-requested
+if [ -d "$state" ] && [ ! -L "$state" ] &&
+   [ "$(stat -c '%u:%g:%a' "$state")" = 0:0:700 ] &&
+   [ -f "$request" ] && [ ! -L "$request" ] &&
+   [ "$(stat -c '%u:%g:%a:%h:%s' "$request")" = 0:0:600:1:14 ] &&
+   printf 'MayOS-OOBE-v1\n' | cmp -s - "$request"; then
+    first_run=MayOS-OOBE-v1
+fi
+# The hardware image registers tty1 with logind through PAM. Use that
+# user's session bus for PipeWire and desktop activation, not a nested one.
+if [ -e /etc/mayos/edition ]; then
+    runuser -u mayos -- env DISPLAY=:0 XAUTHORITY="$cookie" \
+        MAYOS_FIRST_RUN="$first_run" MAYOS_PROFILE_DIR=/home/mayos/.mayos-desktop \
+        /usr/lib/mayos/desktop-session
+    exit $?
+fi
+runuser -u mayos -- env DISPLAY=:0 XAUTHORITY="$cookie" \
+    MAYOS_FIRST_RUN="$first_run" MAYOS_PROFILE_DIR=/home/mayos/.mayos-desktop \
+    dbus-run-session -- /usr/lib/mayos/desktop-session

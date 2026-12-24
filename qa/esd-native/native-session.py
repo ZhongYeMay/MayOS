@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""D84: genuine local QEMU clean-install + no-ISO native session. No fixture-image mode."""
+import errno
+import fcntl
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import select
+import shutil
+import stat
+import struct
+import subprocess as sp
+import sys
+import time
+import zlib
+
+GIB=1<<30
+MIB=1<<20
+DISK=32*GIB
+FRAME=(1920,1080)
+SOURCE="7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc"
+ABOUT="MayOS-QA-About-1080p.png"
+FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
+OVMF_CODE=Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
+OVMF_VARS=Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
+
+def need(ok, why):
+    if not ok: raise ValueError(why)
+
+def sha(path):
+    with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+
+def json_out(path, info):
+    with path.open("x") as f: json.dump(info,f,sort_keys=True)
+
+def scratch(path,mode=0o700):
+    path.mkdir(mode=mode)
+    return path
+
+def regular(path, size=None):
+    st=path.lstat()
+    need(stat.S_ISREG(st.st_mode) and (size is None or st.st_size==size),"unexpected regular test file")
+    return st
+
+def immutable(path,size=None):
+    st=regular(path,size)
+    need(not st.st_mode & 0o222,"protected test backing is not read-only")
+    return st
+
+def blank(path):
+    with path.open("xb") as f: f.truncate(DISK)
+    path.chmod(0o400)
+    st=immutable(path,DISK)
+    need(st.st_uid==os.getuid() and st.st_blocks==0,"new scratch backing is not wholly sparse")
+    with path.open("rb") as f:
+        try: os.lseek(f.fileno(),0,os.SEEK_DATA)
+        except OSError as e: need(e.errno==errno.ENXIO,"cannot prove all-zero disk")
+        else: raise ValueError("new disk already has a data extent")
+    return st
+
+def block(driver,node,**kwargs):
+    return ["-blockdev",json.dumps(dict(driver=driver,**{"node-name":node},**kwargs),separators=(",",":"))]
+
+def graph(paused, nodes, pdev, nic, optical):
+    need(paused.get("running") is False and paused.get("status") in {"paused","prelaunch"},"QEMU CPU is not paused")
+    expected={"fw-code-file":True,"fw-code":True,"fw-vars-file":False,"fw-vars":False,
+              "data-base-file":True,"data-base":True,"data-top-file":False,"data-top":False}
+    if optical: expected.update({"qa-iso-file":True,"qa-iso":True})
+    actual={n["node-name"]:n for n in nodes}
+    need(len(actual)==len(nodes) and actual.keys()==expected.keys(),"unexpected QEMU data graph")
+    for name,v in expected.items():
+        need(actual[name].get("ro") is v,"QEMU node has wrong write state: "+name)
+    wanted_drivers={k:"file" if k.endswith("-file") else "qcow2" if k=="data-top" else "raw" for k in expected}
+    need(all(actual[k].get("drv")==v for k,v in wanted_drivers.items()),"wrong QEMU backend format")
+    need(actual["data-top"]["image"]["virtual-size"]==DISK and actual["data-base"]["image"]["virtual-size"]==DISK,
+         "not the owned 32 GiB qcow2 over raw")
+    parents=actual["data-top"]["image"].get("backing-image",{})
+    need(parents.get("format")=="raw" and parents.get("virtual-size")==DISK and not parents.get("backing-image"),
+         "QEMU qcow2 backing chain not exact")
+    wanted={"qa-vga","qa-disk","qa-usb","qa-tablet"}|({"qa-cd"} if optical else set())
+    need({n["name"] for n in pdev if n.get("type","").startswith("child<")} == wanted,"unexpected guest peripheral")
+    need(nic==[],"guest NIC exists")
+    return True
+
+def inspect_fds(pid,files):
+    got={}
+    for name,path,writable in files:
+        st=regular(path)
+        matches=[]
+        for fd in Path(f"/proc/{pid}/fd").iterdir():
+            try:
+                target=fd.stat()
+                if (target.st_dev,target.st_ino)!=(st.st_dev,st.st_ino):continue
+                info=Path(f"/proc/{pid}/fdinfo/{fd.name}").read_text()
+            except FileNotFoundError: continue
+            flags=int(re.search(r"^flags:\s+([0-7]+)$",info,re.M)[1],8)
+            matches.append(flags & os.O_ACCMODE)
+        need(bool(matches) and set(matches)==({os.O_RDWR} if writable else {os.O_RDONLY}),"incorrect or missing host FD: "+name)
+        got[name]={"access":"rw" if writable else "ro","count":len(matches)}
+    return got
+
+class Qmp:
+    def __init__(self, proc):
+        self.p=proc
+        self.buf=b""
+        self.events=[]
+        self.serial_num=0
+        need("QMP" in self.read(12),"missing independent QMP handshake")
+        self.call("qmp_capabilities")
+    def read(self, seconds):
+        limit=time.monotonic()+seconds
+        fd=self.p.stdout.fileno()
+        while b"\n" not in self.buf:
+            need(time.monotonic()<limit,"QMP timed out")
+            if not select.select([fd],[],[],max(0,limit-time.monotonic()))[0]: continue
+            more=os.read(fd,65536)
+            need(bool(more),"QMP ended before required receipt")
+            self.buf+=more
+            need(len(self.buf)<8*MIB,"excess QMP output")
+        line,self.buf=self.buf.split(b"\n",1)
+        return json.loads(line)
+    def call(self, name, arg=None):
+        self.serial_num+=1
+        entry={"execute":name,"id":self.serial_num}
+        if arg is not None:entry["arguments"]=arg
+        self.p.stdin.write(json.dumps(entry,separators=(",",":")).encode()+b"\n")
+        self.p.stdin.flush()
+        limit=time.monotonic()+25
+        while time.monotonic()<limit:
+            r=self.read(max(0,limit-time.monotonic()))
+            if "event" in r:
+                self.events.append(r)
+                continue
+            need(r.get("id")==self.serial_num and "return" in r,"QMP returned error for "+name)
+            return r["return"]
+        raise ValueError("missing QMP reply")
+    def key(self,*keys):
+        self.call("send-key",{"keys":[{"type":"qcode","data":k} for k in keys],"hold-time":85})
+        time.sleep(.16)
+    def type(self,value):
+        for char in value:
+            need(char.isascii() and (char.isalnum() or char==" "),"unsupported verified native entry")
+            if char==" ":self.key("spc")
+            elif char.isupper():self.key("shift",char.lower())
+            else:self.key(char)
+    def click(self,x,y):
+        need(0<x<FRAME[0] and 0<y<FRAME[1],"out-of-frame input refused")
+        self.call("input-send-event", {"events":[
+            {"type":"abs","data":{"axis":"x","value":round(x*32767/(FRAME[0]-1))}},
+            {"type":"abs","data":{"axis":"y","value":round(y*32767/(FRAME[1]-1))}}]})
+        self.call("input-send-event",{"events":[{"type":"btn","data":{"down":True,"button":"left"}}]})
+        time.sleep(.09)
+        self.call("input-send-event",{"events":[{"type":"btn","data":{"down":False,"button":"left"}}]})
+        time.sleep(.2)
+    def wait_shutdown(self):
+        limit=time.monotonic()+120
+        while not any(r.get("event")=="SHUTDOWN" and r.get("data",{}).get("guest") is True and r.get("data",{}).get("reason")=="guest-shutdown" for r in self.events):
+            self.events.append(self.read(max(0,limit-time.monotonic())))
+        need(self.p.wait(timeout=20)==0,"guest QEMU exit was not clean")
+    def zero_writes(self):
+        rows=self.call("query-blockstats",{"query-nodes":True})
+        r=[r["stats"] for r in rows if r.get("node-name")=="data-top"]
+        need(len(r)==1 and r[0]["wr_bytes"]==r[0]["wr_operations"]==0,"guest wrote before explicit install")
+
+def phase(dirpath, base, iso, operate):
+    immutable(base,DISK)
+    code=OVMF_CODE
+    original_vars=OVMF_VARS
+    need(code.is_file() and original_vars.is_file() and not os.access(code,os.W_OK),"missing protected OVMF")
+    code=code.resolve(strict=True); original_vars=original_vars.resolve(strict=True)
+    st=regular(code); oldcode=sha(code)
+    vars=dirpath/"vars.fd"
+    shutil.copyfile(original_vars,vars)
+    vars.chmod(0o600)
+    need(sha(vars)==sha(original_vars),"wrong pristine firmware variables")
+    top=dirpath/"top.qcow2"
+    sp.run(["qemu-img","create","-f","qcow2","-F","raw","-b",str(base),str(top),str(DISK)],check=True,stdout=sp.DEVNULL)
+    check=json.loads(sp.check_output(["qemu-img","info","--output=json","--backing-chain",str(top)]))
+    need([(i["format"],i["virtual-size"]) for i in check]==[("qcow2",DISK),("raw",DISK)]
+         and Path(check[1]["filename"]).resolve(strict=True)==base and check[0]["actual-size"]<MIB*2,
+         "wrong fresh disposable qcow2")
+    serial=dirpath/"guest.uart"
+    capture=dirpath/"frame.png"
+    args=["qemu-system-x86_64","-no-user-config","-nodefaults","-no-reboot","-S",
+          "-machine","q35,accel=tcg,pflash0=fw-code,pflash1=fw-vars",
+          "-m","3072","-smp","2","-nic","none","-display","none","-qmp","stdio","-monitor","none",
+          "-serial","file:"+str(serial),"-device","VGA,id=qa-vga,edid=on,xres=1920,yres=1080",
+          "-device","qemu-xhci,id=qa-usb","-device","usb-tablet,bus=qa-usb.0,id=qa-tablet"]
+    fds=[("firmware-code",code,False),("firmware-vars",vars,True),("sealed-base",base,False),("disposable-top",top,True)]
+    for h,p,ro in [("fw-code",code,True),("fw-vars",vars,False),("data-base",base,True),("data-top",top,False)]+(
+        [("qa-iso",iso,True)] if iso is not None else []):
+        args+=block("file",h+"-file",filename=str(p),**{"read-only":ro})
+        opts={"file":h+"-file","read-only":ro}
+        if h=="data-top":opts["backing"]="data-base"
+        args+=block("qcow2" if h=="data-top" else "raw",h,**opts)
+    args+=["-device","virtio-blk-pci,id=qa-disk,drive=data-top,bootindex="+("2" if iso else "1")]
+    if iso is not None:
+        immutable(iso)
+        args+=["-device","ide-cd,id=qa-cd,bus=ide.2,drive=qa-iso,bootindex=1"]
+        fds.append(("verified-optical",iso,False))
+    with (dirpath/"qemu.own.stderr").open("xb") as err:
+        p=sp.Popen(args,stdin=sp.PIPE,stdout=sp.PIPE,stderr=err,bufsize=0)
+        try:
+            q=Qmp(p)
+            graph(q.call("query-status"),q.call("query-named-block-nodes"),
+                  q.call("qom-list",{"path":"/machine/peripheral"}),q.call("query-rx-filter"),bool(iso))
+            b=[r for r in q.call("query-named-block-nodes") if r.get("node-name")=="data-top"][0]
+            need(Path(b["image"]["backing-image"]["filename"]).resolve(strict=True)==base,"QMP selected a different backing")
+            f=inspect_fds(p.pid,fds)
+            need(regular(serial).st_size==0,"pre-CPU guest UART was not empty")
+            q.zero_writes()
+            q.call("cont")
+            result=operate(q,serial,capture)
+            q.wait_shutdown()
+            need((regular(code).st_dev,regular(code).st_ino)==(st.st_dev,st.st_ino) and sha(code)==oldcode,
+                 "firmware code changed")
+            return top,{"paused_graph":True,"pre_cpu_uart_bytes":0,"no_nic":True,"no_share":True,
+                       "optical":bool(iso),"fd_access":f,"guest_shutdown":True,"exit_code":0,**result}
+        finally:
+            if p.poll() is None:
+                p.terminate()
+                try:p.wait(timeout=10)
+                except sp.TimeoutExpired:p.kill();p.wait()
+            p.stdin.close();p.stdout.close()
+
+def wait_serial(serial, positive, timeout=80):
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        need(regular(serial).st_size<4*MIB,"unsafe or excessive UART")
+        data=serial.read_text(errors="replace").splitlines()
+        need(not any("MAYOS_INSTALL_FAILED=" in s or "MayOS OOBE: save failed" in s for s in data),
+             "genuine native stage returned failure")
+        if positive in data:return
+        time.sleep(.4)
+    raise ValueError("native stage did not become ready: "+positive)
+
+class PendingScanout(ValueError):
+    pass
+
+def shot(q,path):
+    from PIL import Image
+    if path.exists(): regular(path);path.unlink()
+    q.call("screendump",{"filename":str(path),"format":"png"})
+    with Image.open(path) as im:
+        need(im.format=="PNG","QMP did not emit native PNG")
+        if im.size!=FRAME: raise PendingScanout("native scanout not yet 1920x1080")
+        im.load()
+        return im.convert("RGB")
+
+def words(im, box=None, lang="chi_sim+eng", psm="6", tsv=False):
+    data=io.BytesIO()
+    (im.crop(box) if box else im).save(data,format="PNG")
+    return sp.run(["tesseract","stdin","stdout","-l",lang,"--psm",psm]+(["tsv"] if tsv else []),
+                  input=data.getvalue(),stdout=sp.PIPE,stderr=sp.DEVNULL,check=True,timeout=25).stdout.decode("utf-8")
+
+def compact(s):
+    return re.sub(r"\s+","",s).lower()
+
+def wait_frame(q,path,check,seconds=50):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        try:im=shot(q,path)
+        except PendingScanout:
+            time.sleep(.75);continue
+        if check(im):return im
+        time.sleep(.75)
+    raise ValueError("genuine 1080p frame did not positively match the intended native control")
+
+def region(x0,y0,x1,y1): return tuple(round(v*1.5) for v in (x0,y0,x1,y1))
+def at(q,x,y): q.click(round(x*1.5),round(y*1.5))
+def primary(q): at(q,1008,525)
+def page(s,n,seconds=80): wait_serial(s,"MAYOS_INSTALL_PAGE="+n,seconds)
+
+def red_enabled(im):
+    # Exact C painter color on button interior, away from text and border.
+    return sum(px==(199,78,74) for px in im.crop(region(1001,515,1018,535)).getdata())>=60
+
+def installer(q,s,frame):
+    page(s,"welcome",360); wait_frame(q,frame,lambda im:True)
+    # Controller focus starts on the native first (fresh graphical) choice.
+    q.key("ret"); page(s,"preferences")
+    primary(q);page(s,"media");wait_serial(s,"MAYOS_INSTALL_READY=media",360)
+    primary(q);page(s,"disks")
+    def is_owned_row(im):
+        t=compact(words(im,region(620,272,945,309),"eng","7"))
+        return "32.0" in t and "vda" in t and not re.search(r"(vdb|sda|nvme)",t)
+    wait_frame(q,frame,is_owned_row)
+    at(q,489,290); primary(q);page(s,"check")
+    wait_serial(s,"MAYOS_INSTALL_READY=check",780)
+    primary(q);page(s,"partition"); primary(q);page(s,"account")
+    # Never screendump, log or export any account-input frames or credential.
+    secret="".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(20))
+    try:
+        at(q,636,340);q.type(secret)
+        at(q,636,408);q.type(secret)
+        primary(q);page(s,"summary")
+    finally:del secret
+    primary(q);page(s,"permission")
+    before=shot(q,frame)
+    target=compact(words(before,region(510,255,1022,351),"eng"))
+    need("vda" in target and "1024" in target and not red_enabled(before),"target/unchecked confirmation not proven")
+    check_box=region(455,373,466,384)
+    before_box=before.crop(check_box).tobytes()
+    at(q,460,377);at(q,568,442);q.type("INSTALL vda")
+    def permission(im):
+        field=compact(words(im,region(459,430,650,459),"eng","7"))
+        return field in ("installvda","installvda|") and red_enabled(im) and im.crop(check_box).tobytes()!=before_box
+    wait_frame(q,frame,permission)
+    q.zero_writes()
+    primary(q);page(s,"writing",50)
+    wait_serial(s,"MAYOS_INSTALL_READY=done",1200)
+    page(s,"done")
+    primary(q)
+    return {"media_verified":True,"blank_disk_checked":True,"explicit_native_confirmation":True,"zero_prior_write":True}
+
+def gpt(path,root_sha):
+    def read_at(f,off,n):
+        f.seek(off); b=f.read(n);need(len(b)==n,"short disk readback");return b
+    with path.open("rb") as f:
+        mbr=read_at(f,0,512)
+        need(mbr[510:]==b"\x55\xaa" and mbr[450]==0xee,"not a protective GPT MBR")
+        maps=[]
+        end=DISK//512-1
+        for current,other in [(1,end),(end,1)]:
+            hdr=read_at(f,current*512,512)
+            need(hdr[:8]==b"EFI PART","GPT header missing")
+            size,crc=struct.unpack_from("<II",hdr,12)
+            here,backup=struct.unpack_from("<QQ",hdr,24)
+            need(92<=size<=512 and (here,backup)==(current,other)
+                 and zlib.crc32(hdr[:16]+bytes(4)+hdr[20:size])==crc,"invalid GPT header checksum/identity")
+            entries,num,width,expected=struct.unpack_from("<QIII",hdr,72)
+            need(1<=num<=256 and width==128 and 2<=entries<end,"unexpected GPT table layout")
+            table=read_at(f,entries*512,num*width)
+            need(zlib.crc32(table)==expected,"invalid GPT table checksum")
+            maps.append(table)
+        need(maps[0]==maps[1],"inconsistent GPT tables")
+        parts=[]
+        for i in range(0,len(maps[0]),128):
+            row=maps[0][i:i+128]
+            if row[:16]==bytes(16):continue
+            first,last=struct.unpack_from("<QQ",row,32)
+            parts.append((row[56:128].decode("utf-16-le").rstrip("\x00"),first*512,(last-first+1)*512))
+        expected=[("MAYOS-EFI",MIB,64*MIB),("MAYOS-A",65*MIB,1536*MIB),
+                  ("MAYOS-B",1601*MIB,1536*MIB),("MAYOS-HOME",3137*MIB,1024*MIB)]
+        need(parts==expected,"unexpected stock C GPT partitions, refusing to boot")
+        for idx in (1,2):
+            _,off,left=parts[idx]
+            f.seek(off);h=hashlib.sha256()
+            while left:
+                block=f.read(min(left,4*MIB));need(bool(block),"short slot readback");left-=len(block)
+                if idx==2:need(block==bytes(len(block)),"inactive slot B is not zero")
+                else:h.update(block)
+            if idx==1:need(h.hexdigest()==root_sha,"installed A differs from approved ESD root")
+        need(read_at(f,parts[3][1]+1080,2)==b"\x53\xef","invalid new home ext4")
+    return {"stock_gpt_verified":True,"slot_a_sha256":root_sha,"inactive_b_zero":True,"home_ext4":True}
+
+def box_from_menu(im):
+    # C groups text by TSV line. Only the actual dropdown region is inspected.
+    lines={}
+    for row in words(im,(0,30,520,285),tsv=True).splitlines()[1:]:
+        cols=row.split("\t")
+        if len(cols)!=12 or cols[0]!="5" or not cols[11].strip():continue
+        l=lines.setdefault(tuple(cols[1:5]),[])
+        l.append((cols[11],*(int(c) for c in cols[6:10])))
+    found=[]
+    for rows in lines.values():
+        t=compact(" ".join(x[0] for x in rows))
+        if "关于" not in t and "about" not in t:continue
+        x,y,_,h=rows[0][1:]
+        found.append((x+5,y+30+h//2))
+    return found[0] if len(found)==1 else None
+
+def desktop(q,s,frame):
+    for step in ("welcome","account","review","saved"):
+        wait_serial(s,"MayOS OOBE: "+step,360)
+        if step=="welcome":
+            wait_frame(q,frame,lambda im: "推荐设置" in compact(words(im)))
+            q.key("down") # default is step-by-step; select native offline recommendations
+        q.key("ret")
+    wait_serial(s,"MayOS: desktop ready",130)
+    q.click(32,18)
+    menu=wait_frame(q,frame,lambda im:box_from_menu(im) is not None)
+    q.click(*box_from_menu(menu))
+    about=wait_frame(q,frame,lambda im: all(x in compact(words(im,lang="eng",psm="11")) for x in ("version0.5.4","linuxx86","kernel")))
+    outdir=s.parent
+    shutil.copyfile(frame,outdir/ABOUT)
+    q.key("f6")
+    wait_frame(q,frame,lambda im: "mayshell" in compact(words(im,lang="eng",psm="11")))
+    q.type("fastfetch");q.key("ret")
+    def real_fastfetch(im):
+        t=compact(words(im,lang="eng",psm="11"))
+        return all(w in t for w in ("fastfetchoutput","kernel","memory","uptime")) and "notfastfetch" not in t and "unavailable" not in t
+    wait_frame(q,frame,real_fastfetch)
+    shutil.copyfile(frame,outdir/FAST)
+    result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_f6":True,
+            "captures":{n:{"sha256":sha(outdir/n),"width":1920,"height":1080,"origin":"QMP screendump PNG"} for n in (ABOUT,FAST)}}
+    q.type("shutdown");q.key("ret")
+    wait_serial(s,"MayOS Linux desktop: requesting power off via logind",30)
+    return result
+
+def main(argv):
+    if argv==["--check-contract"]:
+        print("QEMU pre-CPU paused graph and FD gates; only stock C 32 GiB graphical install; native About / F6 Fastfetch")
+        return
+    need(len(argv)==1 and os.environ.get("GITHUB_ACTIONS")=="true"
+         and os.environ.get("GITHUB_REPOSITORY")=="ZhongYeMay/MayOS"
+         and os.environ.get("GITHUB_REF")=="refs/heads/ci/mayos-esd-native-qa"
+         and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1"
+         and os.environ.get("MAYOS_QA_BOTH_PHASES")=="approved",
+         "exclusive reviewed native CI only; root must authorize both VM phases")
+    work=Path(argv[0])
+    want=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"mayos-native-qa"
+    need(work==want and work.resolve(strict=True)==work and work.stat().st_uid==os.getuid(),"wrong private run root")
+    report=json.loads((work/"records/build.json").read_text())
+    need(report["variant"]=="D84-no-easter-native-qa" and report["release"]=="0.5.4"
+         and report["payload"]=="esd" and report["bios_catalog"] is report["uefi_catalog"] is True
+         and report["hp5"] is False and report["source_lock_sha256"]==SOURCE,"wrong genuine build record")
+    iso=work/"MayOS-esd-qa.iso"
+    immutable(iso,report["iso_size"])
+    iso_ck=sha(iso)
+    need(iso_ck==report["iso_sha256"],"ISO SHA changed")
+    a=scratch(work/"vm-A")
+    raw=a/"blank.raw"
+    test=blank(raw)
+    with (work/"native-slot.lock").open("xb") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        top,first=phase(a,raw,iso,installer)
+        need(immutable(raw,DISK).st_ino==test.st_ino and raw.stat().st_blocks==0 and sha(iso)==iso_ck,
+             "phase A changed a protected input")
+        protected=a/"installed-sealed.raw"
+        sp.run(["qemu-img","convert","-f","qcow2","-O","raw","-S","4096",str(top),str(protected)],check=True)
+        protected.chmod(0o400)
+        st=immutable(protected,DISK)
+        before=sha(protected)
+        disk=gpt(protected,report["root_sha256"])
+        b=scratch(work/"vm-B")
+        _,second=phase(b,protected,None,desktop)
+        need(immutable(protected,DISK).st_ino==st.st_ino and sha(protected)==before and sha(iso)==iso_ck,
+             "phase B changed a protected input")
+        json_out(work/"records/native.json",{"schema":1,"variant":report["variant"],"virtual_disk_bytes":DISK,
+                 "iso_sha256":iso_ck,"source_lock_sha256":SOURCE,"sealed_input_unchanged":True,
+                 "install_disk":disk,"phase_a":first,"phase_b":second})
+
+if __name__=="__main__":
+    try:main(sys.argv[1:])
+    except (ValueError,OSError,KeyError,TypeError,sp.SubprocessError) as exc:
+        print("Native session rejected: "+str(exc),file=sys.stderr)
+        sys.exit(2)

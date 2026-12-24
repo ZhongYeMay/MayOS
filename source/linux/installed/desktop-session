@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+export XDG_CURRENT_DESKTOP=MayOS
+# Start a per-login bus client only. No host profile files, global locale,
+# key hooks, credential dialogs or external input services are involved.
+manager= daemon=
+finish() {
+    if [ -n "$daemon" ]; then kill "$daemon" 2>/dev/null || :; fi
+    if [ -n "$manager" ]; then kill "$manager" 2>/dev/null || :; fi
+}
+trap finish EXIT
+case ${LC_ALL:-${LC_CTYPE:-${LANG:-C}}} in
+    C|POSIX) unset LC_ALL; export LC_CTYPE=C.UTF-8 ;;
+esac
+# Never overwrite another IM provider chosen by the user.
+if [ -x /usr/bin/fcitx5 ] && [ -x /usr/bin/fcitx5-remote ] &&
+   [ -r /usr/share/fcitx5/inputmethod/pinyin.conf ] &&
+   [ -z "${XMODIFIERS:-}${GTK_IM_MODULE:-}${QT_IM_MODULE:-}" ] &&
+   [ "${MAYOS_INPUT_METHOD:-auto}" != off ] &&
+   [ "$(id -u)" != 0 ] &&
+   /usr/lib/mayos/input-profile; then
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+    fi
+    if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        /usr/bin/fcitx5 -D -u classicui --disable cloudpinyin --verbose 'default=2' &
+        daemon=$!
+        for attempt in $(seq 1 24); do
+            # A regular remote query can activate a *second*, display-less
+            # DBus daemon while ours is still starting. Require a live owner.
+            if timeout 0.4 /usr/bin/fcitx5-remote --check -q 2>/dev/null | grep -q .; then
+                export MAYOS_XIM_SESSION=1 XMODIFIERS=@im=fcitx
+                if [ -r /usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/immodules/im-fcitx5.so ]; then
+                    export GTK_IM_MODULE=fcitx
+                fi
+                # Do not break Qt fallback when no platform plugin is installed.
+                for plugin in /usr/lib/x86_64-linux-gnu/qt*/plugins/platforminputcontexts/*fcitx*.so; do
+                    if [ -r "$plugin" ]; then export QT_IM_MODULE=fcitx; break; fi
+                done
+                break
+            fi
+            if ! kill -0 "$daemon" 2>/dev/null; then daemon=; break; fi
+            sleep 0.1
+        done
+    fi
+fi
+openbox --sm-disable &
+manager=$!
+/usr/bin/mayos-desktop

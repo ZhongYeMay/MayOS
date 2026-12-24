@@ -1,0 +1,75 @@
+#!/bin/bash
+# Only run inside the offline build VM, never on a live or installed host.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C HOME=/root
+[[ $EUID = 0 && -f /etc/mayos-linux-release && -r /mnt/packages ]]
+grep -qw mayos.imagebuild=hardware-v1 /proc/cmdline
+grep -Fx builtin /boot/mayos-kernel-mode
+[[ ! -e /usr/sbin/policy-rc.d && ! -e /etc/mayos/edition ]]
+printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d
+chmod 755 /usr/sbin/policy-rc.d
+install -d /etc/initramfs-tools/conf.d
+# Keep disk drivers in the initramfs. Full network, audio and GPU drivers
+# and their large firmware trees are loaded by udev after the root is up.
+printf 'MODULES=list\nCOMPRESS=zstd\nCOMPRESSLEVEL=3\nBUSYBOX=y\n' >/etc/initramfs-tools/conf.d/99-mayos
+cp /mnt/boot-modules /etc/initramfs-tools/modules
+df -k /
+mkdir /tmp/no-sources
+touch /tmp/empty.list
+apt-get -o Dir::Etc::sourcelist=/tmp/empty.list -o Dir::Etc::sourceparts=/tmp/no-sources --no-install-recommends -y \
+    -o DPkg::Options::=--force-confold -o Dpkg::Use-Pty=0 \
+    -o Acquire::Languages=none install /mnt/*.deb
+[[ -z $(dpkg --audit) ]]
+rm /usr/sbin/policy-rc.d
+set -- /boot/vmlinuz-*-amd64
+[[ $# = 1 && -s $1 ]]
+abi=${1#/boot/vmlinuz-}
+[[ -s /boot/initrd.img-$abi && -s /usr/lib/modules/$abi/modules.dep ]]
+ln -f "$1" /boot/mayos-linux
+ln -f "/boot/initrd.img-$abi" /boot/mayos-initrd
+printf 'debian\n' >/boot/mayos-kernel-mode
+install -d /etc/mayos /usr/share/mayos /etc/NetworkManager/conf.d
+printf 'hardware-v1\n' >/etc/mayos/edition
+printf '[main]\ndns=systemd-resolved\n' >/etc/NetworkManager/conf.d/20-mayos.conf
+systemctl --root=/ disable systemd-networkd.service systemd-networkd.socket \
+    systemd-networkd-wait-online.service
+systemctl --root=/ enable NetworkManager.service systemd-resolved.service
+systemctl --root=/ mask systemd-networkd.service systemd-networkd.socket
+systemctl --root=/ disable NetworkManager-wait-online.service
+# The installed root is writable ext4, not a Live overlay. NetworkManager
+# owns all persistent keyfiles. Do not preseed credentials, log connection
+# requests or grant generic nmcli/shell permissions to the desktop.
+profiles=/etc/NetworkManager/system-connections
+[[ ! -L $profiles ]]
+install -d -o root -g root -m 0700 "$profiles"
+[[ -z $(find "$profiles" -mindepth 1 -print -quit) ]]
+install -o root -g root -m 0755 /mnt/wifi.py /usr/sbin/mayos-wifi
+install -o root -g root -m 0440 /mnt/wifi.sudoers /etc/sudoers.d/mayos-wifi
+visudo -c
+/usr/bin/python3 -I -B -c 'from gi.repository import Gio, GLib; assert Gio.DBusConnection and GLib.Variant'
+test -x /usr/sbin/NetworkManager
+test -x /usr/sbin/wpa_supplicant
+printf '4\n' >/etc/mayos/hardware-preview
+# Register only the graphical tty1 session for logind's seat and device ACLs.
+# Keep ordinary runuser commands (including mount-home) non-interactive.
+cat >>/etc/pam.d/runuser <<'PAM'
+# Begin MayOS hardware desktop
+session [success=ok default=1] pam_succeed_if.so quiet user = mayos tty =~ *tty1
+session required pam_systemd.so type=x11 class=user desktop=MayOS
+PAM
+install -m 0755 /mnt/mayos-desktop /usr/bin/mayos-desktop
+install -m 0755 /mnt/disk.py /usr/sbin/mayos-linux-update
+install -m 0755 /mnt/start-desktop /mnt/mount-home /usr/lib/mayos/
+printf 'deb https://deb.debian.org/debian trixie main non-free-firmware\ndeb https://security.debian.org/debian-security trixie-security main non-free-firmware\n' >/etc/apt/sources.list
+for pkg in $(cat /mnt/packages); do
+    [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg") = installed ]]
+    case "$pkg" in
+        firmware-*) test -s "/usr/share/doc/$pkg/copyright" ;;
+    esac
+done
+dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/mayos/hardware-packages.tsv
+truncate -s 0 /etc/machine-id
+rm -f /var/lib/dbus/machine-id
+df -k /
+ls -lh /boot/mayos-*

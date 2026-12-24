@@ -1,0 +1,65 @@
+#!/usr/bin/python3 -I
+"""Seed first-login Fcitx 5 choices without rewriting the user's own files."""
+import os
+import pathlib
+import tempfile
+
+PROFILE = """[Groups/0]
+Name=MayOS
+Default Layout=us
+DefaultIM=pinyin
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+
+[GroupOrder]
+0=MayOS
+"""
+CONFIG = """[Hotkey/TriggerKeys]
+0=Control+space
+
+[Behavior]
+ActiveByDefault=False
+ShareInputState=No
+ShowInputMethodInformationWhenFocusIn=False
+"""
+
+def seed(target, data):
+    # Link new, complete regular files; do not open or follow existing names.
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as temp:
+        temp.write(data.encode('utf-8'))
+    try:
+        os.link(temp.name, target)
+    except FileExistsError:
+        pass
+    finally:
+        os.unlink(temp.name)
+
+def setup(directory):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if directory.is_symlink() or directory.stat().st_uid != os.getuid():
+        raise PermissionError('Unsafe input profile directory')
+    if not os.path.lexists(directory / "profile"):
+        # This lean root has no emoji font. Suppress symbol substitutions in
+        # the initial profile only; otherwise a missing-glyph box can become
+        # the second "nihao" candidate. Never edit an existing preference.
+        conf = directory / "conf"
+        conf.mkdir(mode=0o700, exist_ok=True)
+        if conf.is_symlink() or conf.stat().st_uid != os.getuid():
+            raise PermissionError("Unsafe input preferences directory")
+        seed(conf / "pinyin.conf", "SymbolsEnabled=False\nCloudPinyinEnabled=False\n")
+        seed(directory / "config", CONFIG)
+        seed(directory / "profile", PROFILE)
+
+if __name__ == '__main__':
+    if os.getuid() == 0:
+        raise SystemExit(1)
+    base = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+    if not base.is_absolute():
+        raise SystemExit(1)
+    setup(base / 'fcitx5')

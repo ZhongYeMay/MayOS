@@ -1,0 +1,27 @@
+#!/bin/sh
+# Explicit administrator action for the installed Linux64 image only.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if [ "$(id -u)" != 0 ] || [ ! -s /etc/mayos-linux-release ] ||
+   ! grep -Eq '(^| )mayos\.slot=[AB]( |$)' /proc/cmdline ||
+   ! mountpoint -q /home || [ ! -x /usr/lib/mayos/input-profile ]; then
+    echo 'Requires an installed MayOS Linux64 IME build, its data partition, and an administrator.' >&2
+    exit 1
+fi
+work=$(mktemp -d /home/.mayos-input.XXXXXXXX)
+cleanup() { rm -rf -- "$work"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 0755 "$work"
+mkdir -m 0755 "$work/lists" "$work/archives"
+set -- -o "Dir::State::lists=$work/lists" -o "Dir::Cache::archives=$work/archives" \
+    -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o Acquire::Languages=none \
+    -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false
+apt-get "$@" -o APT::Update::Error-Mode=any update
+# Let APT show its signed repository plan and ask for confirmation; never
+# remove packages or modify the active graphical session behind the user.
+apt-get "$@" --no-remove --no-install-recommends install fcitx5 fcitx5-pinyin fcitx5-frontend-gtk3
+test -x /usr/bin/fcitx5
+test -r /usr/share/fcitx5/inputmethod/pinyin.conf
+echo 'Sign out and back in to use Ctrl+Space for Chinese Pinyin.'

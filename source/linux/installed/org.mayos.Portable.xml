@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mayos-portable">
+    <comment>MayOS Linux portable application</comment>
+    <comment xml:lang="zh_CN">MayOS Linux 便携应用</comment>
+    <glob pattern="*.mayapp"/>
+    <magic priority="60"><match type="string" value="MayOS.Portable/x86_64/v1" offset="0"/></magic>
+  </mime-type>
+</mime-info>

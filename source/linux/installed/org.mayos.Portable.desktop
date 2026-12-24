@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Package Installer
+Name[zh_CN]=软件包安装器
+Comment=Install and open signed portable applications on a data volume
+Comment[zh_CN]=安装已签名的 Linux 便携应用，预览 Debian 软件包信息
+Exec=/usr/lib/mayos/apps/mayos_portable.py --open %f
+MimeType=application/x-mayos-portable;application/vnd.debian.binary-package;application/x-deb;
+TryExec=/usr/lib/mayos/apps/mayos_portable.py
+Icon=org.mayos.Portable
+Terminal=false
+Categories=System;
+StartupWMClass=MayOSPortableApps
+

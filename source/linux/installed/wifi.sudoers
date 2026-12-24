@@ -1,0 +1,5 @@
+# Only fixed verbs reach the isolated Hardware Preview helper. Its stdin
+# carries the SSID token and, on first connection only, a private passphrase.
+Cmnd_Alias MAYOS_WIFI = /usr/sbin/mayos-wifi status, /usr/sbin/mayos-wifi scan, /usr/sbin/mayos-wifi enable, /usr/sbin/mayos-wifi connect, /usr/sbin/mayos-wifi disconnect, /usr/sbin/mayos-wifi forget, /usr/sbin/mayos-wifi auto-on, /usr/sbin/mayos-wifi auto-off
+Defaults!MAYOS_WIFI !use_pty
+mayos ALL=(root) NOPASSWD:NOSETENV:NOLOG_INPUT:NOLOG_OUTPUT: MAYOS_WIFI

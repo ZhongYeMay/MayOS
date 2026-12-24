@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MayOS Paint
+Name[zh_CN]=画图
+Comment=Draw and annotate local images
+Exec=/usr/lib/mayos/apps/mayos_paint.py %f
+TryExec=/usr/lib/mayos/apps/mayos_paint.py
+Icon=org.mayos.Paint
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/jpeg;image/webp;
+StartupWMClass=MayOSPaint

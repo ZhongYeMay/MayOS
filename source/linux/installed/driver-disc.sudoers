@@ -1,0 +1,8 @@
+# The desktop can read the status and verify a disc, but not change the OS
+# without a fresh administrator password. No caller-selected paths or options.
+Cmnd_Alias MAYOS_DISC_READ = /usr/sbin/mayos-driver-disc status, /usr/sbin/mayos-driver-disc verify
+Cmnd_Alias MAYOS_DISC_INSTALL = /usr/sbin/mayos-driver-disc install
+Defaults!MAYOS_DISC_READ !use_pty
+Defaults!MAYOS_DISC_INSTALL !use_pty, passwd_tries=1, timestamp_timeout=0
+mayos ALL=(root) NOPASSWD:NOSETENV:NOLOG_INPUT:NOLOG_OUTPUT: MAYOS_DISC_READ
+mayos ALL=(root) PASSWD:NOSETENV:NOLOG_INPUT:NOLOG_OUTPUT: MAYOS_DISC_INSTALL

@@ -1,0 +1,76 @@
+#!/bin/sh
+set -eu
+uuid=
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in mayos.data=*) uuid=${arg#*=} ;; esac
+done
+printf '%s\n' "$uuid" | grep -Eq '^[a-fA-F0-9-]{36}$'
+device=/dev/disk/by-partuuid/$uuid
+for attempt in $(seq 1 30); do
+    [ ! -b "$device" ] || break
+    if [ "${1:-}" = --early ]; then
+        # The minimal console target can mount the data disk before coldplug.
+        found=$(blkid -t "PARTUUID=$uuid" -o device) || found=
+        if [ -b "$found" ]; then
+            device=$found
+            break
+        fi
+    fi
+    sleep 1
+done
+[ -b "$device" ]
+mount -t ext4 -o nodev,nosuid "$device" /home
+if [ ! -e /home/mayos ] && [ ! -L /home/mayos ]; then
+    install -d -o 1000 -g 1000 -m 0700 /home/mayos
+fi
+[ ! -L /home/mayos ] && [ "$(stat -c '%u' /home/mayos)" = 1000 ]
+runuser -u mayos -- sh -eu -c '
+    umask 077
+    mkdir -p "$HOME/.mayos-desktop"
+    for place in Desktop Documents Downloads Pictures; do
+        if [ ! -e "$HOME/$place" ] && [ ! -L "$HOME/$place" ]; then
+            mkdir -- "$HOME/$place" || :
+        fi
+    done
+    # Older installers could leave a zero-length marker after a power cut.
+    # Only repair that exact, private, singly linked regular file. Never
+    # truncate an existing inode or follow a link into another directory.
+    directory=$HOME/.mayos-desktop
+    profile=$directory/.mayos-profile-enabled
+    marker_needed() {
+        [ ! -L "$profile" ] || return 1
+        [ ! -e "$profile" ] || {
+            [ -f "$profile" ] &&
+            [ "$(stat -c "%u:%g:%a:%h:%s" "$profile")" = 1000:1000:600:1:0 ]
+        }
+    }
+    if [ ! -L "$directory" ] &&
+       [ "$(stat -c "%u:%g:%a" "$directory")" = 1000:1000:700 ] &&
+       marker_needed; then
+        temporary=$(mktemp "$directory/.profile-ready.XXXXXXXX")
+        printf "MayOS-Profile-v1\n" >"$temporary"
+        sync "$temporary"
+        if marker_needed; then
+            mv -T -- "$temporary" "$profile"
+            sync "$directory" "$HOME"
+        else
+            unlink "$temporary"
+        fi
+    fi
+'
+state=/home/.mayos-system
+hash=$state/admin.hash
+if [ ! -L "$state" ] && [ "$(stat -c '%u:%a' "$state")" = 0:700 ] &&
+   [ -f "$hash" ] && [ ! -L "$hash" ] && [ "$(stat -c '%u:%a' "$hash")" = 0:600 ]; then
+    password=$(getent shadow mayos | cut -d: -f2)
+    case "$password" in
+        '!'*|'*')
+            stored=$(cat "$hash")
+            printf '%s\n' "$stored" | grep -Eq '^\$6\$[A-Za-z0-9./$]+$'
+            printf 'mayos:%s\n' "$stored" | chpasswd -e
+            ;;
+    esac
+fi
+if [ -c /dev/ttyS0 ]; then
+    echo 'MayOS Linux: mounted separate ext4 user data' >/dev/ttyS0
+fi

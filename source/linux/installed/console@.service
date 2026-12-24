@@ -1,0 +1,18 @@
+[Unit]
+Description=MayOS console on %I
+DefaultDependencies=no
+ConditionPathExists=/dev/%I
+Requires=mayos-console-home.service
+After=mayos-console-home.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=-/sbin/agetty --noreset --noclear - linux
+Restart=always
+RestartSec=1
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/%I
+TTYReset=yes
+TTYVHangup=yes

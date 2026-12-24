@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# D84: exact source → signed fresh MayOS Linux64 C-ESD QA ISO. No VM/upload.
+set -euo pipefail
+umask 077
+export LC_ALL=C TZ=UTC
+die() { printf '%s\n' "MayOS QA build rejected: $*" >&2; exit 2; }
+if [[ ${1-} == --check-contract && $# == 1 ]]; then
+  printf '%s\n' 'canonical Linux64 installed desktop and apps' \
+    'fresh signed Debian trixie; pinned SDK, mmdebstrap, kernel and Fastfetch' \
+    'locked new 1536 MiB ext4 → actual ESD/LZMS, authentic test display and BIOS/UEFI catalogs' \
+    'no VM, HP5, distribution, or artifact upload in the build helper'
+  exit 0
+fi
+[[ $# == 1 && ${GITHUB_ACTIONS-} == true && ${GITHUB_REPOSITORY-} == ZhongYeMay/MayOS &&
+   ${GITHUB_REF-} == refs/heads/ci/mayos-esd-native-qa && ${GITHUB_EVENT_NAME-} == push &&
+   ${GITHUB_RUN_ATTEMPT-} == 1 && ${RUNNER_ENVIRONMENT-} == github-hosted &&
+   ${RUNNER_OS-} == Linux && ${RUNNER_ARCH-} == X64 &&
+   ${MAYOS_PUBLIC_QA_NO_EASTER_ART-} == 1 ]] || die 'reviewed CI entry point only'
+[[ $(id -u) != 0 && $(uname -m) == x86_64 ]] || die 'ordinary x86-64 runner required'
+[[ -n ${RUNNER_TEMP-} && -n ${GITHUB_WORKSPACE-} ]] || die 'missing runner owned paths'
+temp=$(realpath -e -- "$RUNNER_TEMP")
+work=$1
+repo=$(realpath -e -- "$GITHUB_WORKSPACE")
+src=$repo/source
+qa=$repo/qa/esd-native
+[[ $work == "$temp/mayos-native-qa" && ! -e $work && ! -L $work &&
+   $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
+grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
+[[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 7187472f45ef8c4220eebf75047618d8959d679a5f4667573ab902271f98c9dc ]] || die 'wrong D84 source lock'
+/usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
+
+# Standard signed Noble tooling in this job's disposable VM only.
+mkdir -m 0700 -- "$work"
+mkdir -m 0700 -- "$work/records"
+cat > "$work/ubuntu.list" <<'EOF'
+deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble main universe
+deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble-updates main universe
+deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu noble-security main universe
+EOF
+apt_args=(-o "Dir::Etc::sourcelist=$work/ubuntu.list" -o Dir::Etc::sourceparts=- -o APT::Get::AllowUnauthenticated=false)
+host_tools=(build-essential pkg-config rustc python3-pil fonts-noto-cjk fonts-dejavu-core ca-certificates
+  curl gnupg gpgv xz-utils cpio zstd kmod e2fsprogs grub-common grub-pc-bin grub-efi-amd64-bin
+  dosfstools mtools xorriso libx11-dev libxext-dev libxrandr-dev libxft-dev libcurl4-openssl-dev
+  libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev libxml2-dev libssl-dev
+  qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
+  perl libdpkg-perl distro-info-data)
+sudo -n apt-get "${apt_args[@]}" update
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}"
+for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract; do
+  command -v "$p" >/dev/null || die "missing signed host input $p"
+done
+dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' "${host_tools[@]}" > "$work/records/ubuntu-tools.tsv"
+pkg-config --exists x11 xext xrandr xft libcurl libjpeg json-c libpng libwebp libarchive
+
+d=$work/debian
+/usr/bin/python3 -I -B "$qa/signed-inputs.py" prepare "$d"
+
+# Rebuild D74 from its authenticated package/source locks; newly built ELF/archives
+# are independently locked, not falsely identified as the previous GCC 14 bytes.
+sdk=$work/sdk
+mkdir -p -- "$sdk"/{licenses,sysroot/include,sysroot/lib/x86_64-linux-gnu,wimlib/.libs} "$work/vendor" "$work/sdk-input"
+for p in libfuse3-dev libmd-dev libwim-dev mmdebstrap; do
+  mkdir -- "$work/sdk-input/$p"
+  dpkg-deb -x "$d/$p.deb" "$work/sdk-input/$p"
+done
+mm=$work/sdk-input/mmdebstrap/usr/bin/mmdebstrap
+test -x "$mm"; perl -c "$mm"
+"$mm" --version | grep -F '1.5.7'
+/usr/bin/python3 -I -B - "$d/wimlib_1.14.4.orig.tar.gz" "$work/vendor" <<'PY'
+import hashlib, pathlib, sys, tarfile
+src,dest=map(pathlib.Path,sys.argv[1:])
+if hashlib.sha256(src.read_bytes()).hexdigest()!="3633db2b6c8b255eb86d3bf3df3059796bd1f08e50b8c9728c7eb66662e51300":
+    raise SystemExit("signed source input changed")
+with tarfile.open(src, "r:gz") as t:
+    members=t.getmembers()
+    if not members or any(m.name.split("/")[0]!="wimlib-1.14.4" for m in members):
+        raise SystemExit("unexpected authenticated source tree")
+    t.extractall(dest,members=members,filter="data")
+PY
+wim=$work/vendor/wimlib-1.14.4
+(
+  cd -- "$wim"
+  env -u CFLAGS -u CXXFLAGS -u LDFLAGS ./configure --disable-shared --enable-static --without-ntfs-3g --without-fuse
+  make -j2
+)
+install -m 0755 -- "$wim/wimlib-imagex" "$sdk/wimlib-imagex"
+install -m 0644 -- "$wim/.libs/libwim.a" "$sdk/wimlib/.libs/libwim.a"
+cp -R -- "$wim/include" "$sdk/wimlib/include"
+fuse=$work/sdk-input/libfuse3-dev/usr
+md=$work/sdk-input/libmd-dev/usr
+cp -R -- "$fuse/include/fuse3" "$sdk/sysroot/include/fuse3"
+for n in md2 md4 md5 ripemd rmd160 sha sha1 sha2 sha256 sha512; do
+  install -m 0644 "$md/include/$n.h" "$sdk/sysroot/include/$n.h"
+done
+install -m 0644 "$fuse/lib/x86_64-linux-gnu/libfuse3.a" "$sdk/sysroot/lib/x86_64-linux-gnu/libfuse3.a"
+install -m 0644 "$md/lib/x86_64-linux-gnu/libmd.a" "$sdk/sysroot/lib/x86_64-linux-gnu/libmd.a"
+for p in libfuse3-dev libmd-dev libwim-dev; do
+  install -m 0644 "$work/sdk-input/$p/usr/share/doc/$p/copyright" "$sdk/licenses/$p.txt"
+done
+for p in GPL-3 LGPL-3 LGPL-2.1; do
+  install -m 0644 "/usr/share/common-licenses/$p" "$sdk/licenses/$p"
+done
+(
+  cd -- "$sdk"
+  test "$(find . -type l -print | wc -l)" = 0
+  printf '%s  %s\n' \
+    fdc0d8a2ae2b245d068ddcf84aa71c3513c28d64592166b508927da22467ff66 sysroot/lib/x86_64-linux-gnu/libfuse3.a \
+    9e0c246d530c60b537f760b932dbcfa3d96f6f3108c8f7e4b275e85e62dac07f sysroot/lib/x86_64-linux-gnu/libmd.a | sha256sum -c -
+  find . -type f ! -name manifest.sha256 -printf '%P\0' | sort -z | xargs -0 sha256sum -- > manifest.sha256
+  sha256sum -c manifest.sha256 >/dev/null
+  ./wimlib-imagex --version | grep -F 'wimlib-imagex 1.14.4'
+)
+sdk_sha=$(sha256sum "$sdk/manifest.sha256" | cut -d' ' -f1)
+
+make -C "$src" -j2 PYTHON=/usr/bin/python3 MAYOS_PUBLIC_QA_NO_EASTER_ART=1 \
+  linux-installed-desktop linux-installed-apps
+desktop=$src/build/linux/mayos-desktop-installed
+[[ -x $desktop && ! -e $src/build/cat_image.h ]] || die 'incorrect no-Easter build'
+release=$(cat "$src/VERSION")
+[[ $release == 0.5.4 ]] || die 'unreviewed source version'
+root=$work/debian-root
+rootimg=$work/native-root.img
+bootcopy=$work/bootstrap-qa.sh
+/usr/bin/python3 -I -B - "$src/linux/installed/bootstrap-root" "$bootcopy" <<'PY'
+from pathlib import Path
+import hashlib,sys
+source,dest=map(Path,sys.argv[1:])
+raw=source.read_bytes()
+if hashlib.sha256(raw).hexdigest()!="c686eafe3cff7a810e57556a70da48271a9a95c4a328001a55ecedc3f13fcbb8":
+    raise SystemExit("canonical bootstrap contract changed")
+before=b'exec mmdebstrap --mode=root --variant=minbase --architectures=amd64'
+after=(b'packages+=,fastfetch=2.40.4+dfsg-1,linux-image-6.12.122+deb13-amd64=6.12.122-1\n'
+       b'exec "$MAYOS_QA_MMDEBSTRAP" --keyring="$MAYOS_QA_TRIXIE_KEYRING" --mode=root --variant=minbase --architectures=amd64')
+if raw.count(before)!=1: raise SystemExit("unexpected bootstrap invocation")
+with dest.open("xb") as out: out.write(raw.replace(before,after))
+PY
+[[ ! -e $root && ! -L $root && ! -e $rootimg && ! -L $rootimg ]] || die 'fresh Debian root and image required'
+sudo -n env MAYOS_QA_MMDEBSTRAP="$mm" MAYOS_QA_TRIXIE_KEYRING="$d/trixie-all.gpg" \
+  MAYOS_KERNEL=debian MAYOS_PINYIN=0 MAYOS_APT_MIRROR=https://deb.debian.org/debian \
+  MAYOS_APT_SECURITY=https://security.debian.org/debian-security \
+  bash -- "$bootcopy" "$root"
+sudo -n /usr/bin/python3 -I -B "$qa/signed-inputs.py" prove-root "$d" "$root/var/lib/dpkg/status" "$root/usr/bin/fastfetch"
+sudo -n env -u MAYOS_PORTABLE_PUBLIC_KEY -- "$src/linux/installed/package-root" "$root" "$release" "$desktop" "$rootimg"
+[[ -f $rootimg && ! -L $rootimg && $(stat -c '%s' "$rootimg") == 1610612736 ]] || die 'wrong fresh ext4 source'
+sudo -n chown -- "$(id -u):$(id -g)" "$rootimg"
+chmod 0400 "$rootimg"
+root_sha=$(sha256sum "$rootimg" | cut -d' ' -f1)
+for mod in mayos_devices.py mayos_portable.py portable_store.py deb_portable.py; do
+  want=$(sha256sum "$src/linux/apps/$mod" | cut -d' ' -f1)
+  got=$(debugfs -R "cat /usr/lib/mayos/apps/$mod" "$rootimg" | sha256sum | cut -d' ' -f1)
+  [[ $got == "$want" ]] || die "staged source drift: $mod"
+done
+factory=$(debugfs -R 'cat /usr/share/mayos/wallpapers/mayos-factory-4k.png' "$rootimg" | sha256sum | cut -d' ' -f1)
+[[ $factory == 149f9189cedb3ab8464f9121e5d9db65b2f21885b73f4d9e947ddd5e77ea119d ]] || die 'factory wallpaper drift'
+busy=$work/busybox.static
+sudo -n install -m 0755 "$root/usr/bin/busybox" "$busy"
+iso=$work/MayOS-esd-qa.iso
+/usr/bin/python3 -B "$src/scripts/linux_installed_iso.py" \
+  --root-image "$rootimg" --busybox "$busy" --output "$iso" \
+  --payload-format esd --esd-sdk "$sdk" --esd-sdk-sha256 "$sdk_sha" \
+  --esd-root-sha256 "$root_sha" --installer-test-display
+[[ $(sha256sum "$rootimg" | cut -d' ' -f1) == "$root_sha" && $(sha256sum "$sdk/manifest.sha256" | cut -d' ' -f1) == "$sdk_sha" ]] || die 'input changed during ESD build'
+[[ ! -e $src/build/cat_image.h ]] || die 'installer rebuilt an excluded asset'
+xorriso -indev "$iso" -report_el_torito plain > "$work/records/boot-catalog.txt"
+xorriso -indev "$iso" -find / -type f -exec echo -- > "$work/records/media-files.txt"
+grep -Eq 'El Torito boot img.*BIOS.* y ' "$work/records/boot-catalog.txt"
+grep -Eq 'El Torito boot img.*UEFI.* y ' "$work/records/boot-catalog.txt"
+grep -Fq '/system.esd' "$work/records/media-files.txt"
+grep -Fq '/MAYOS_LINUX64_INSTALLER' "$work/records/media-files.txt"
+if grep -Eiq 'system\.squashfs|HP5|[.]iso['\''"]?$|easter-(cat|tenshi)' "$work/records/media-files.txt"; then die 'mixed or forbidden media'; fi
+xorriso -osirrox on -indev "$iso" -extract /root.sha256 "$work/records/media-root.sha256"
+[[ $(cat "$work/records/media-root.sha256") == "$root_sha" ]] || die 'readback ESD root mismatch'
+chmod 0400 "$iso"
+iso_sha=$(sha256sum "$iso" | cut -d' ' -f1)
+/usr/bin/python3 -I -B - "$work" "$iso_sha" "$root_sha" "$sdk_sha" "$release" "$MAYOS_QA_SOURCE_LOCK_SHA256" <<'PY'
+from pathlib import Path
+import json,sys
+work=Path(sys.argv[1])
+iso=work/"MayOS-esd-qa.iso"
+with (work/"records"/"build.json").open("x") as f:
+    json.dump(dict(zip(("iso_sha256","root_sha256","sdk_sha256","release","source_lock_sha256"),sys.argv[2:])) |
+              {"schema":1,"variant":"D84-no-easter-native-qa","iso_size":iso.stat().st_size,
+               "payload":"esd","bios_catalog":True,"uefi_catalog":True,"hp5":False,
+               "fastfetch_receipt": "debian/fastfetch-closure.json"},f,sort_keys=True)
+PY
+printf 'Ephemeral ESD QA ISO inspected, not published: %s\n' "$iso_sha"
