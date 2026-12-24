@@ -604,6 +604,67 @@ def installed_about_checks(im):
     return tuple(compact(words(im,region(*box),"eng","7"))==expected
                  for box,expected in INSTALLED_ABOUT_FIELDS)
 
+# Exact NATIVE renderer fields at the default terminal window. The native
+# frame coordinates derive from title chrome 36px / scale 100 or 150,
+# APP_ORIGIN43, tab43, text baseline12, compact row APP_PX(21)=19.
+TERMINAL_ROW_TOPS=(215,227)
+TERMINAL_PROMPT="mayos@mayos:~$"
+TERMINAL_FOOTER="mayshell/linux/x86_64"
+TERMINAL_KERNEL="linux6.12.122+deb13-amd64"
+TERMINAL_OS="os:mayoslinux640.5.4x86_64"
+def terminal_line(im,top,row,os_row=False):
+    y=top+row*19
+    box=region(305,y-1,975,y+18)
+    if os_row:
+        from PIL import Image,ImageOps
+        scan=ImageOps.invert(im.crop(box).convert("L"))
+        scan=scan.resize((scan.width*3,scan.height*3),Image.Resampling.NEAREST)
+        return compact(words(scan,lang="eng",psm="7"))
+    return compact(words(im,box,"eng","7"))
+
+def terminal_frame_checks(im,ready=False):
+    footer=compact(words(im,region(305,558,580,582),"eng","7"))==TERMINAL_FOOTER
+    # Before input no command may already be present. The full prompt row
+    # is accepted only when the normal software caret is not visible.
+    prompt=compact(words(im,region(305,533,975,555),"eng","7"))==TERMINAL_PROMPT
+    if not footer or not prompt:return False
+    if ready:
+        return any(terminal_line(im,y,1)==TERMINAL_KERNEL for y in TERMINAL_ROW_TOPS)
+    return True
+
+def fastfetch_values(memory,uptime):
+    size=r"(?:(?:0|[1-9][0-9]*)b|(?:0|[1-9][0-9]*)\.[0-9]{2}[kmg]ib)"
+    m=re.fullmatch(r"memory:("+size+r")/("+size+r")\((0|[1-9][0-9]?|100)%\)",memory)
+    if not m:return False
+    def bytes_approx(val):
+        n,u=re.fullmatch(r"([0-9]+(?:\.[0-9]{2})?)(b|[kmg]ib)",val).groups()
+        return float(n)*{"b":1,"kib":1024,"mib":1024**2,"gib":1024**3}[u]
+    used,total=bytes_approx(m[1]),bytes_approx(m[2])
+    # Exact disposable QEMU guest is -m 3072 MiB; MemTotal is below
+    # that with the kernel reservation, not zero or a tiny OCR false match.
+    if not 0<=used<=total or not 2*(1024**3)<=total<=3*(1024**3):return False
+    # Source 2.40.4 ffParseDuration: seconds under one minute, then
+    # rounded minutes and optional hours. The fresh guest cannot age days.
+    if re.fullmatch(r"uptime:(?:[0-9]|[1-5][0-9])seconds",uptime):
+        return True
+    return re.fullmatch(r"uptime:(?:1hour(?:,(?:1min|(?:[2-9]|[1-5][0-9]|60)mins))?|1min|(?:[2-9]|[1-5][0-9]|60)mins)",uptime) is not None
+
+def installed_fastfetch_checks(im):
+    if not terminal_frame_checks(im):return False
+    for top in TERMINAL_ROW_TOPS:
+        if terminal_line(im,top,4)!=(TERMINAL_PROMPT+"fastfetch"):continue
+        if terminal_line(im,top,5)!="fastfetchoutput:":continue
+        if terminal_line(im,top,6,True)!=TERMINAL_OS:continue
+        if terminal_line(im,top,7)!="kernel:"+TERMINAL_KERNEL:continue
+        cpu=terminal_line(im,top,8)
+        if not cpu.startswith("cpu:") or len(cpu)<=4 or any(v in cpu for v in ("error","unavailable","notfastfetch","unknown")):continue
+        if not fastfetch_values(terminal_line(im,top,9),terminal_line(im,top,10)):continue
+        # Retain the original explicit fallback rejection over the entire
+        # original frame, in addition to exact source-row positive evidence.
+        text=compact(words(im,lang="eng",psm="11"))
+        return "notfastfetch" not in text and "unavailable" not in text
+    return False
+
 def desktop(q,s,frame):
     cursor=0
     for step in ("welcome","account","review","saved"):
@@ -635,15 +696,12 @@ def desktop(q,s,frame):
         raise
     outdir=s.parent
     shutil.copyfile(frame,outdir/ABOUT)
-    q.key("f6")
-    wait_frame(q,frame,lambda im: "mayshell" in compact(words(im,lang="eng",psm="11")),gate="installed-native-terminal")
+    q.key("f1") # actual installed X11 global native Terminal opener
+    wait_frame(q,frame,lambda im: terminal_frame_checks(im,ready=True),gate="installed-native-terminal")
     q.type("fastfetch");q.key("ret")
-    def real_fastfetch(im):
-        t=compact(words(im,lang="eng",psm="11"))
-        return all(w in t for w in ("fastfetchoutput","kernel","memory","uptime")) and "notfastfetch" not in t and "unavailable" not in t
-    wait_frame(q,frame,real_fastfetch,gate="installed-fastfetch")
+    wait_frame(q,frame,installed_fastfetch_checks,gate="installed-fastfetch")
     shutil.copyfile(frame,outdir/FAST)
-    result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_f6":True,
+    result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_mayshell_f1":True,
             "captures":{n:{"sha256":sha(outdir/n),"width":1920,"height":1080,"origin":"QMP screendump PNG"} for n in (ABOUT,FAST)}}
     q.type("shutdown");q.key("ret")
     wait_installed_serial(s,"MayOS Linux desktop: requesting power off via logind",cursor,30)
@@ -651,7 +709,7 @@ def desktop(q,s,frame):
 
 def main(argv):
     if argv==["--check-contract"]:
-        print("QEMU pre-CPU paused graph and FD gates; only stock C 32 GiB graphical install; native About / F6 Fastfetch")
+        print("QEMU pre-CPU paused graph and FD gates; only stock C 32 GiB graphical install; native About / F1 MayShell official Fastfetch")
         return
     need(len(argv)==1 and os.environ.get("GITHUB_ACTIONS")=="true"
          and os.environ.get("GITHUB_REPOSITORY")=="ZhongYeMay/MayOS"

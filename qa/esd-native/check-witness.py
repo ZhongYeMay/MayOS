@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independently reject incomplete or non-native D86 evidence before staging two PNGs."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -61,8 +62,8 @@ def verified_schema(b,n,package):
     phase(a,True);phase(p,False)
     require(all(a.get(key) is True for key in ("media_verified","blank_disk_checked",
             "explicit_native_confirmation","zero_prior_write")),"missing real installer consent or disk check")
-    require(all(p.get(key) is True for key in ("native_oobe","installed_no_iso","about","fastfetch_native_f6")),
-            "not the native post-install UI and F6")
+    require(all(p.get(key) is True for key in ("native_oobe","installed_no_iso","about","fastfetch_native_mayshell_f1")),
+            "not the native post-install UI and F1 MayShell")
     install=n["install_disk"]
     require(install=={"stock_gpt_verified":True,"slot_a_sha256":b["root_sha256"],
                       "inactive_b_zero":True,"home_ext4":True},"installed A/B or home proof missing")
@@ -84,6 +85,93 @@ def verified_schema(b,n,package):
     require(captures[ABOUT]["sha256"]!=captures[FAST]["sha256"],"the same frame cannot satisfy both requests")
     return captures
 
+def words(im, box=None, lang="chi_sim+eng", psm="6", tsv=False):
+    data=io.BytesIO()
+    (im.crop(box) if box else im).save(data,format="PNG")
+    return sp.run(["tesseract","stdin","stdout","-l",lang,"--psm",psm]+(["tsv"] if tsv else []),
+                  input=data.getvalue(),stdout=sp.PIPE,stderr=sp.DEVNULL,check=True,timeout=25).stdout.decode("utf-8")
+
+def compact(s):
+    return re.sub(r"\s+","",s).lower()
+
+def region(x0,y0,x1,y1): return tuple(round(v*1.5) for v in (x0,y0,x1,y1))
+
+# Native X11 Settings uses pref_about(), not the legacy Version/Kernel card.
+# Source-derived fixed logical ROIs for the default Settings window cover its
+# installed title metrics at 100–150%; each value must be in its own real row.
+INSTALLED_ABOUT_FIELDS = (
+    ((850,226,1021,272),"0.5.4"),
+    ((680,378,1021,415),"linux6.12.122+deb13-amd64"),
+    ((820,413,1021,452),"x86_64"),
+    ((850,451,1021,491),"x11"),
+)
+
+def installed_about_checks(im):
+    return tuple(compact(words(im,region(*box),"eng","7"))==expected
+                 for box,expected in INSTALLED_ABOUT_FIELDS)
+
+# Exact NATIVE renderer fields at the default terminal window. The native
+# frame coordinates derive from title chrome 36px / scale 100 or 150,
+# APP_ORIGIN43, tab43, text baseline12, compact row APP_PX(21)=19.
+TERMINAL_ROW_TOPS=(215,227)
+TERMINAL_PROMPT="mayos@mayos:~$"
+TERMINAL_FOOTER="mayshell/linux/x86_64"
+TERMINAL_KERNEL="linux6.12.122+deb13-amd64"
+TERMINAL_OS="os:mayoslinux640.5.4x86_64"
+def terminal_line(im,top,row,os_row=False):
+    y=top+row*19
+    box=region(305,y-1,975,y+18)
+    if os_row:
+        from PIL import Image,ImageOps
+        scan=ImageOps.invert(im.crop(box).convert("L"))
+        scan=scan.resize((scan.width*3,scan.height*3),Image.Resampling.NEAREST)
+        return compact(words(scan,lang="eng",psm="7"))
+    return compact(words(im,box,"eng","7"))
+
+def terminal_frame_checks(im,ready=False):
+    footer=compact(words(im,region(305,558,580,582),"eng","7"))==TERMINAL_FOOTER
+    # Before input no command may already be present. The full prompt row
+    # is accepted only when the normal software caret is not visible.
+    prompt=compact(words(im,region(305,533,975,555),"eng","7"))==TERMINAL_PROMPT
+    if not footer or not prompt:return False
+    if ready:
+        return any(terminal_line(im,y,1)==TERMINAL_KERNEL for y in TERMINAL_ROW_TOPS)
+    return True
+
+def fastfetch_values(memory,uptime):
+    size=r"(?:(?:0|[1-9][0-9]*)b|(?:0|[1-9][0-9]*)\.[0-9]{2}[kmg]ib)"
+    m=re.fullmatch(r"memory:("+size+r")/("+size+r")\((0|[1-9][0-9]?|100)%\)",memory)
+    if not m:return False
+    def bytes_approx(val):
+        n,u=re.fullmatch(r"([0-9]+(?:\.[0-9]{2})?)(b|[kmg]ib)",val).groups()
+        return float(n)*{"b":1,"kib":1024,"mib":1024**2,"gib":1024**3}[u]
+    used,total=bytes_approx(m[1]),bytes_approx(m[2])
+    # Exact disposable QEMU guest is -m 3072 MiB; MemTotal is below
+    # that with the kernel reservation, not zero or a tiny OCR false match.
+    if not 0<=used<=total or not 2*(1024**3)<=total<=3*(1024**3):return False
+    # Source 2.40.4 ffParseDuration: seconds under one minute, then
+    # rounded minutes and optional hours. The fresh guest cannot age days.
+    if re.fullmatch(r"uptime:(?:[0-9]|[1-5][0-9])seconds",uptime):
+        return True
+    return re.fullmatch(r"uptime:(?:1hour(?:,(?:1min|(?:[2-9]|[1-5][0-9]|60)mins))?|1min|(?:[2-9]|[1-5][0-9]|60)mins)",uptime) is not None
+
+def installed_fastfetch_checks(im):
+    if not terminal_frame_checks(im):return False
+    for top in TERMINAL_ROW_TOPS:
+        if terminal_line(im,top,4)!=(TERMINAL_PROMPT+"fastfetch"):continue
+        if terminal_line(im,top,5)!="fastfetchoutput:":continue
+        if terminal_line(im,top,6,True)!=TERMINAL_OS:continue
+        if terminal_line(im,top,7)!="kernel:"+TERMINAL_KERNEL:continue
+        cpu=terminal_line(im,top,8)
+        if not cpu.startswith("cpu:") or len(cpu)<=4 or any(v in cpu for v in ("error","unavailable","notfastfetch","unknown")):continue
+        if not fastfetch_values(terminal_line(im,top,9),terminal_line(im,top,10)):continue
+        # Retain the original explicit fallback rejection over the entire
+        # original frame, in addition to exact source-row positive evidence.
+        text=compact(words(im,lang="eng",psm="11"))
+        return "notfastfetch" not in text and "unavailable" not in text
+    return False
+
+
 def png_check(path, item):
     from PIL import Image
     safe(path,16_000_000)
@@ -94,15 +182,15 @@ def png_check(path, item):
     with Image.open(path) as im:
         require(im.format=="PNG" and im.size==(1920,1080),"invalid decoded PNG")
         im.verify()
-    text=sp.check_output(["tesseract",str(path),"stdout","-l","eng","--psm","11"],
-                         stderr=sp.DEVNULL,timeout=25,text=True)
-    text=re.sub(r"\s+","",text).lower()
-    if path.name==ABOUT:
-        require(all(q in text for q in ("version0.5.4","kernel","linuxx86")),"About controls/identity not visible")
-    elif path.name==FAST:
-        require(all(q in text for q in ("fastfetchoutput","kernel","memory","uptime"))
-                and "notfastfetch" not in text and "unavailable" not in text,"real Fastfetch output not visible")
-    else: raise ValueError("unreviewed output filename")
+    # Reopen the exact original verified PNG for independent OCR checks;
+    # cropped/transformed pixels exist only in memory, never in output files.
+    with Image.open(path) as im:
+        frame=im.convert("RGB")
+        if path.name==ABOUT:
+            require(all(installed_about_checks(frame)),"About controls/identity not visible")
+        elif path.name==FAST:
+            require(installed_fastfetch_checks(frame),"real native MayShell Fastfetch output not visible")
+        else: raise ValueError("unreviewed output filename")
 
 def promote(work):
     b=j(work/"records/build.json"); native=j(work/"records/native.json")
