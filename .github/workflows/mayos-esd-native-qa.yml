@@ -1,5 +1,5 @@
-# Only the reviewed D94 permission-input repair parent may activate this native QA run.
-name: MayOS Linux64 C-ESD native QA (D94 native permission keyboard sequencing, no Easter artwork)
+# Only the reviewed D95 installed-console repair parent may activate this native QA run.
+name: MayOS Linux64 C-ESD native QA (D95 installed desktop console transport, no Easter artwork)
 on:
   push:
     branches:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '5e3dee91dc77cfbb7493671aad2ee67684822ed7' &&
+          github.event.before == '6f25057a827a8f92db27f4ef0d0234a35999548b' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -42,7 +42,7 @@ jobs:
           lfs: false
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_PARENT: 5e3dee91dc77cfbb7493671aad2ee67684822ed7
+          MAYOS_QA_EXPECTED_PARENT: 6f25057a827a8f92db27f4ef0d0234a35999548b
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_PARENT" =~ ^[0-9a-f]{40}$ ]]
@@ -51,7 +51,7 @@ jobs:
           [[ "$(git diff --name-status HEAD^ HEAD)" == $'M\t.github/workflows/mayos-esd-native-qa.yml' ]]
           printf '%s  %s\n' '0a6b6c3ade3b6ea90b95f528ee9606b9efe06098052ff2062d80b16f2d465ad9' 'qa/esd-native/signed-inputs.py' | sha256sum -c -
           printf '%s  %s\n' '1c0a45cb5abd3600feb10b19f0f0941f429675cd5845cdbf4e2306829f28557f' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
-          printf '%s  %s\n' '19b45fbfa1f3dc656c9de16cab085f98b098ee024bf0e16490a40a0252e39356' 'qa/esd-native/native-session.py' | sha256sum -c -
+          printf '%s  %s\n' '11568f1b2f5b86c1c41ba42a134b2b4ffe4a5469e01eb9bd526ceeff85e77769' 'qa/esd-native/native-session.py' | sha256sum -c -
           printf '%s  %s\n' '261d34a93337a86191f99c9c560ca5a90c35eab43ae7aeb4923ec4c45dc78ba8' 'qa/esd-native/verify-source.py' | sha256sum -c -
           printf '%s  %s\n' 'd8078b94080c0f1da2039459027f0910553d20f72d53dc2edb4e91e4cc02eb81' 'qa/esd-native/check-witness.py' | sha256sum -c -
           [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
