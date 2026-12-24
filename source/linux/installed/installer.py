@@ -46,11 +46,28 @@ SERIAL = None
 
 def mark(key, value):
     """Optional test telemetry. Never include field contents, paths or serials."""
-    if SERIAL is not None:
+    if SERIAL is None:
+        return
+    # GRUB or the preceding console may have left a partial terminal line.
+    # Frame the real event without ever replaying bytes already accepted.
+    remaining = memoryview(f"\nMAYOS_INSTALL_{key}={value}\n".encode("ascii"))
+    for attempt in range(16):
         try:
-            os.write(SERIAL, f"MAYOS_INSTALL_{key}={value}\n".encode("ascii"))
+            sent = os.write(SERIAL, remaining)
+        except InterruptedError:
+            continue
+        except BlockingIOError:
+            # SERIAL is nonblocking; bound both retries and total added sleep.
+            if attempt < 15:
+                time.sleep(.01)
+            continue
         except OSError:
-            pass
+            return
+        if not 0 < sent <= len(remaining):
+            return
+        remaining = remaining[sent:]
+        if not remaining:
+            return
 
 
 def label(drive):

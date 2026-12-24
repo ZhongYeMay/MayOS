@@ -10,7 +10,7 @@ import struct
 import subprocess as sp
 import sys
 
-SOURCE="e66fa310eada6ab52df6ada799b1474e392702f2204cc26a586e683fe1196f3b"
+SOURCE="7b7dc56628398131e3f64382992ff2c28b418e7d518f6669d2e677217f54583e"
 VARIANT="D86-no-easter-native-qa"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
