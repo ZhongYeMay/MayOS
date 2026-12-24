@@ -414,9 +414,11 @@ def installer(q,s,frame):
     # Never screendump, log or export any account-input frames or credential.
     secret="".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(20))
     try:
-        at(q,636,340);q.type(secret)
-        at(q,636,408);q.type(secret)
-        primary(q);page(s,"summary")
+        # The painted account page starts with password focus. Keep both entries
+        # on the same keyboard event queue; the real controller's Enter handlers
+        # switch focus, then run its ordinary validation-gated advance.
+        q.type(secret);q.key("ret")
+        q.type(secret);q.key("ret");page(s,"summary")
     finally:del secret
     primary(q);page(s,"permission")
     before=shot(q,frame)
