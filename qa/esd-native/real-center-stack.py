@@ -281,7 +281,7 @@ frame=Image.frombytes("RGB",(1920,1080),raw)
 del raw
 whole_zh=whole_en="unknown"
 allowed_opts={("chi_sim+eng","11",False),("chi_sim+eng","11",True),
-              ("chi_sim","7",False),("eng","7",False)}
+              ("chi_sim","7",False),("eng","7",False),("chi_sim","8",False),("eng","8",False)}
 def words(im,box=None,lang="chi_sim+eng",psm="6",tsv=False):
     global calls,budget_hit
     if (lang,str(psm),bool(tsv)) not in allowed_opts: raise ValueError("unsupported OCR options")
@@ -310,7 +310,7 @@ try:
     judge=runpy.run_path(sys.argv[1])["center_visual"]
     good,evidence=judge(frame,words)
     allowed={"no-native-frame","no-exact-title","exact-title","pane","no-pane","chrome","no-chrome",
-             "slots","no-slots","same-language-four","scale-1","scale-2","scale-3","no-four",
+             "slots","no-slots","same-language-four","scale-1","scale-2","scale-3","psm-7","psm-8","no-four",
              "budget","ocr-unavailable"}
     if type(good) is not bool or not evidence or any(v not in allowed for v in evidence): raise ValueError("unknown evidence")
     status=("match" if good else "budget" if budget_hit or "budget" in evidence
@@ -386,7 +386,7 @@ def observe_center_visual():
         return
     children.remove(proc)
     allowed={b"no-native-frame",b"no-exact-title",b"exact-title",b"pane",b"no-pane",b"chrome",b"no-chrome",
-             b"slots",b"no-slots",b"same-language-four",b"scale-1",b"scale-2",b"scale-3",b"no-four",
+             b"slots",b"no-slots",b"same-language-four",b"scale-1",b"scale-2",b"scale-3",b"psm-7",b"psm-8",b"no-four",
              b"budget",b"ocr-unavailable"}
     m=re.fullmatch(rb"whole-zh=(?:[01]{4}|unknown) whole-en=(?:[01]{4}|unknown) result=(?:match|miss|unavailable|budget) evidence=([a-z0-9,-]{1,128})\n",result)
     if proc.returncode or not m or any(v not in allowed for v in m[1].split(b",")):

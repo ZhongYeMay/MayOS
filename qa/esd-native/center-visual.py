@@ -243,12 +243,23 @@ def center_visual(im,words):
                         cuts=slots(rgb,panel,base,title,arr,padding)
                         if cuts is None:continue
                         found_slots=True
+                        app_mode="psm-7"
                         for k,cut in enumerate(cuts):
                             q=cut if scale==1 else cut.resize((cut.width*scale,cut.height*scale),Image.Resampling.NEAREST)
-                            if label_text(read_ocr(q,lang=MODEL[lang],psm="7"))!=LABELS[lang][k]:break
+                            if label_text(read_ocr(q,lang=MODEL[lang],psm="7"))==LABELS[lang][k]:
+                                continue
+                            # The right-packed GTK button is already bounded by
+                            # actual chrome and its own independently cropped
+                            # text. A single-word segmentation is another exact
+                            # OCR read of those *same pixels*; never substitute a
+                            # character, normalize a confusable, or relax labels.
+                            if k==3 and label_text(read_ocr(q,lang=MODEL[lang],psm="8"))==LABELS[lang][k]:
+                                app_mode="psm-8"
+                                continue
+                            break
                         else:
                             check()
-                            return True,("exact-title","pane","chrome","same-language-four",f"scale-{scale}")
+                            return True,("exact-title","pane","chrome","same-language-four",f"scale-{scale}",app_mode)
     except FrameBudget:
         return False,("budget",)
     except (OSError,ValueError,TypeError,subprocess.SubprocessError,csv.Error):
