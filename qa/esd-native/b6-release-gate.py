@@ -240,7 +240,11 @@ def about_update_target(im,words,compact,region):
     # still determine the positive label, not a generated/template image.
     label=compact(words(im,region(x+10,y+3,x+w-10,y+h-3),lang="chi_sim+eng",psm="7"))
     if label not in {"系统更新","updates"}:return None,"label"
-    return (round((x+w//2)*1.5),round((y+h//2)*1.5)),"match"
+    # The native shell draws its pointer into the framebuffer. A centre click
+    # here can leave its tip/tail on top of the following F1 terminal input.
+    # Use the already verified button's right interior, beyond that input row;
+    # do not hide/mask the pointer or weaken any terminal pixel checks.
+    return (round((x+w-24)*1.5),round((y+h//2)*1.5)),"match"
 
 def from_about(q,frame,api):
     wait_frame,words,compact,region=api
