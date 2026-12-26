@@ -271,8 +271,39 @@ def selected_entry(im,entry):
         # Selection is a filled band, not a few glyphs or caret.
         total=(z-x)*(max(ys)-min(ys)+1)
         count=sum(dist(p[xx,yy],c)<=7 for xx in range(x,z) for yy in range(min(ys),max(ys)+1))
-        if count>=.58*total:return (x,min(ys),z,max(ys)+1)
+        if count<.58*total:continue
+        # The exact home path has no leading/trailing whitespace. OCR can
+        # omit those spaces, so require visible ink at both physical ends of
+        # the selected band (allowing ordinary glyph side bearings).
+        sy,ey=min(ys),max(ys)+1
+        occupied=[xx for xx in range(x,z)
+                  if any(dist(p[xx,yy],c)>=24 for yy in range(sy,ey))]
+        if not occupied or occupied[0]-x>3 or z-1-occupied[-1]>3:continue
+        # After the original Gtk file icon but before the highlight, reject
+        # contiguous unselected ink too. The existing independent suffix
+        # and whole-field checks still apply after this physical proof.
+        if any(dist(p[xx,yy],p[b-10,yy])>=24 and
+               ((xx+1<x and dist(p[xx+1,yy],p[b-10,yy])>=24) or
+                (yy+1<ey and dist(p[xx,yy+1],p[b-10,yy+1])>=24))
+               for xx in range(a+20,x) for yy in range(sy,ey)):continue
+        return (x,sy,z,ey)
     return None
+
+
+def selected_band_read(im,box,ocr):
+    # Read the SAME complete selected pixels, without a strip of unselected
+    # entry background which Tesseract can mistake for a slash or a letter.
+    # Pad only outside the physical highlight, using its dominant real color.
+    # No text is drawn, edited, substituted, suggested or whitelisted.
+    cut=im.crop(box)
+    n=cut.width*cut.height
+    if n<1:return ""
+    count,background=max(cut.getcolors(n),key=lambda item:item[0])
+    if count<.55*n:return ""
+    padded=Image.new("RGB",(cut.width+14,cut.height+8),background)
+    padded.paste(cut,(7,4))
+    pix=padded.resize((padded.width*3,padded.height*3),Image.Resampling.NEAREST)
+    return ocr(pix,lang="eng",psm="7").rstrip("\r\n")
 
 
 def suffix_clear(im,entry,selection):
@@ -346,7 +377,7 @@ def thunar_visual(im,words,prior=None,expected_home=None):
                 if not any(abs(q[0]-l)<=9 and abs(q[1]-r)<=9 and abs(q[2]-t)<=12 for q in plausible):
                     plausible.append((l,r,t,b,hint))
         if len(plausible)>1:return False,("ambiguous-window",),None
-        results=[]; seen_menus=[]
+        results=[]; seen_menus=[]; bound_failures=set()
         for l,r,t,b,hint in candidates:
             check()
             if any(abs(q[0]-l)<=9 and abs(q[1]-r)<=9 and abs(q[2]-t)<=12 for q in seen_menus):continue
@@ -381,20 +412,24 @@ def thunar_visual(im,words,prior=None,expected_home=None):
                                      "mayos-files-focus"),binding));break
                 selection=selected_entry(im,entry)
                 if not selection:
-                    phase="no-location-selection";continue
+                    phase="no-location-selection";bound_failures.add(phase);continue
                 if not suffix_clear(im,entry,selection):
-                    phase="unselected-address-suffix";continue
-                phase="wrong-or-unreadable-home"
+                    phase="unselected-address-suffix";bound_failures.add(phase);continue
+                phase="wrong-or-unreadable-home";bound_failures.add(phase)
                 a,y,z,d=entry
                 sx,sy,sr,sb=selection
                 selected_box=(max(a+21,sx-3),max(y+2,sy-2),min(z-4,sr+4),min(d-2,sb+3))
-                selected_path=crop_ocr(im,selected_box,3,"eng",ocr).strip()
+                selected_path=crop_ocr(im,selected_box,3,"eng",ocr).rstrip("\r\n")
+                # A plausible but different absolute path is a rejection.
+                # Retry only a non-path; no expected string goes into the OCR.
+                if not selected_path.startswith("/"):
+                    selected_path=selected_band_read(im,selection,ocr)
                 if selected_path not in (expected_home,expected_home+"/"):continue
                 # Also OCR the WHOLE real input content excluding only the
                 # original file icon. A partial highlight can never prove home.
                 full_boxes=((a+23,y+3,z-7,d-3),(a+25,y+4,z-8,d-4))
                 for box,scale in ((full_boxes[0],3),(full_boxes[1],2),(full_boxes[1],3)):
-                    full_path=crop_ocr(im,box,scale,"eng",ocr).strip()
+                    full_path=crop_ocr(im,box,scale,"eng",ocr).rstrip("\r\n")
                     if full_path==selected_path:
                         results.append((("same-thunar-window","address-entry","exact-home",lang,
                                          "address-selected","mayos-files-focus"),binding));break
@@ -402,6 +437,11 @@ def thunar_visual(im,words,prior=None,expected_home=None):
         if len(results)==1 and len(seen_menus)==1:
             check()  # Last geometry must also satisfy the hard native-frame deadline.
             return True,*results[0]
+        # A smaller fragment of this Gtk entry can have a different origin.
+        # Its later rejection must not hide why the correctly bound entry
+        # failed. This changes only failure diagnostics, not any pass path.
+        for reason in ("wrong-or-unreadable-home","unselected-address-suffix","no-location-selection"):
+            if reason in bound_failures:return False,(reason,),None
         return False,(phase,),None
     except Budget:
         return False,("visual-budget",),None
