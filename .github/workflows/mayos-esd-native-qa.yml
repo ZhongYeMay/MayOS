@@ -1,4 +1,4 @@
-# B6: one leased push from the tenth B6 attempt carries the exact reviewed source tree and its workflow-only child.
+# B6: one leased push from the eleventh B6 attempt carries the exact reviewed source tree and its workflow-only child.
 name: "MayOS B6 Linux64 ESD: native release-candidate acceptance"
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'dc7f091ba2097eac8c947b389917edce138806c2' &&
+          github.event.before == 'd2dc07cd8174c6b0e49022484e25a818c25056a7' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 9
+          fetch-depth: 11
           persist-credentials: false
           submodules: false
           lfs: false
@@ -47,8 +47,8 @@ jobs:
             /.github/workflows/mayos-esd-native-qa.yml
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_BEFORE: dc7f091ba2097eac8c947b389917edce138806c2
-          MAYOS_QA_EXPECTED_STAGE_TREE: 1c5afe9080c3147327031877559b311d8ae56218
+          MAYOS_QA_EXPECTED_BEFORE: d2dc07cd8174c6b0e49022484e25a818c25056a7
+          MAYOS_QA_EXPECTED_STAGE_TREE: 1b6572c22ed53f330b8a47c4283ad7d6fda87d02
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_BEFORE" =~ ^[0-9a-f]{40}$ && "$MAYOS_QA_EXPECTED_STAGE_TREE" =~ ^[0-9a-f]{40}$ ]]
@@ -66,7 +66,7 @@ jobs:
           printf '%s  %s\n' 'c10680f09a89ee63d67d7ea5caf4613e4659d77987e04af990a0745898272b79' 'qa/esd-native/check-witness.py' | sha256sum -c -
           printf '%s  %s\n' '2c390018b6642dc3410e29418cfbfacac9fbfad23c54e2a7cf16b82b2da829c6' 'qa/esd-native/b6-release-gate.py' | sha256sum -c -
           printf '%s  %s\n' 'a73876da246e0bf911d117458722648321937a8669315eb04c2911a946ef753e' 'qa/esd-native/thunar-launch.py' | sha256sum -c -
-          printf '%s  %s\n' '7556851711ee2cd62e0d928ae5d82e99035738123781446fec6ddc302a10ae93' 'qa/esd-native/thunar-visual.py' | sha256sum -c -
+          printf '%s  %s\n' 'ac76c501fd0b255106710ed55e31d0379838a78cb926c56db9154e7ba3b162cb' 'qa/esd-native/thunar-visual.py' | sha256sum -c -
           printf '%s  %s\n' '30fe5c2f9fa2833b213dee76c924342fd28f2050d1a3fbca6394292b3e6acaaa' 'qa/esd-native/real-notification-session.py' | sha256sum -c -
           printf '%s  %s\n' '58a50d977501bdea7c78993c10ca332ebdf1de57fa8e52a51bcdbe0d84427fe1' 'qa/esd-native/center-visual.py' | sha256sum -c -
           printf '%s  %s\n' '840f7089421662b4892ede5b41074fe24acb91b7e743732f1eae25296c160333' 'qa/esd-native/real-center-stack.py' | sha256sum -c -
