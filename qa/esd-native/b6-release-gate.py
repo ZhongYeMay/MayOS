@@ -210,34 +210,121 @@ def notice_focus_hint(im,words,compact):
     if "shell" in menu and ("terminal" in menu or "终端" in menu):return "terminal-label"
     return "other-or-unreadable"
 
-def notice_service_error(frame):
-    # Non-acceptance telemetry: only a bounded exact, fixed product error in the
-    # disposable installed VM's serial record. No text, PID or exception escapes.
-    if frame.name!="frame.png" or frame.parent.name!="vm-B":return "unavailable"
+# A diagnostic cursor only: no notification bodies, paths, process IDs, or
+# arbitrary guest log text may leave this helper. The visual gate below is
+# independent, and a missing serial record is never evidence for acceptance.
+NOTICE_UART_MAX = 4*1024*1024
+NOTICE_JOURNAL_RECORD = re.compile(
+    rb"(?:\[( {0,4}(?:0|[1-9][0-9]{0,9}))\.([0-9]{6})\] )?"
+    rb"start-desktop\[([1-9][0-9]{0,9})\]: (.+)")
+NOTICE_SESSION = re.compile(
+    rb"MayOS: notification session: (ready|privileged|no-display|no-bus|not-installed|child-exited|other-owner|timed-out|bus-unavailable|unavailable)")
+NOTICE_LEGACY_ERROR = re.compile(
+    rb"MayOS: notification service unavailable \((?:Error|RuntimeError|OSError|ValueError|ImportError|ModuleNotFoundError|FileNotFoundError|PermissionError)\)")
+NOTICE_EVENTS = {
+    b"show-client": (b"sent", b"ok", b"timed-out", b"no-owner", b"no-reply",
+                     b"disconnected", b"denied", b"bus-error", b"invalid-session", b"other-error"),
+    b"show-server": (b"entered", b"returned", b"gtk-error", b"runtime-error", b"type-error", b"other-error"),
+    b"show-window": (b"mapped", b"focused", b"unobscured", b"partial", b"obscured"),
+    b"daemon": (b"started", b"bus-error", b"runtime-error", b"os-error", b"import-error", b"other-error"),
+}
+NOTICE_EVENT = re.compile(
+    rb"MayOS: notification (show-client|show-server|show-window|daemon): ([a-z-]+)")
+
+def notice_body(raw):
+    line=raw.removesuffix(b"\r")
+    if line.startswith(b"MayOS: notification "):
+        return line
+    envelope=NOTICE_JOURNAL_RECORD.fullmatch(line)
+    if envelope is None or int(envelope[3])>2147483647:
+        return b""
+    if envelope[1] is not None and envelope[1]!=f"{int(envelope[1]):5d}".encode("ascii"):
+        return b""
+    return envelope[4]
+
+def notice_uart(frame):
+    # Read one bounded prefix of exactly the observed regular file, without
+    # following a final symlink or blocking on a FIFO. A growing serial log is
+    # normal; shrinking, disappearance, or replacement invalidates this sample.
+    if not isinstance(frame,Path) or frame.name!="frame.png" or frame.parent.name!="vm-B":
+        return None
     try:
-        fd=os.open(frame.with_name("guest.uart"),os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
-        with os.fdopen(fd,"rb") as stream:
-            info=os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_size>=4*1024*1024:return "unavailable"
-            data=stream.read(4*1024*1024)
-        if len(data)>=4*1024*1024:return "unavailable"
-    except OSError:return "unavailable"
-    record=re.compile(rb"(?:(?:\[ {0,4}[0-9]{1,10}\.[0-9]{6}\] )?start-desktop\[[1-9][0-9]{0,9}\]: )?"
-                      rb"MayOS: notification service unavailable \((?:Error|RuntimeError|OSError|ValueError|ImportError|ModuleNotFoundError|FileNotFoundError|PermissionError)\)")
-    fixed=re.compile(rb"(?:(?:\[ {0,4}[0-9]{1,10}\.[0-9]{6}\] )?start-desktop\[[1-9][0-9]{0,9}\]: )?"
-                     rb"MayOS: notification session: (ready|privileged|no-display|no-bus|not-installed|child-exited|other-owner|timed-out|bus-unavailable|unavailable)")
-    observed="not-seen";last="not-seen"
-    for raw in data.split(b"\n")[:-1]:
-        line=raw.removesuffix(b"\r")
-        if record.fullmatch(line):observed="seen"
-        state=fixed.fullmatch(line)
-        if state:last=state[1].decode("ascii")  # fixed enum only, never guest text
-    return observed+" session="+last
+        directory=os.open(frame.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC|os.O_NOFOLLOW)
+        try:
+            fd=os.open("guest.uart",os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW,dir_fd=directory)
+            with os.fdopen(fd,"rb") as stream:
+                info=os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or not 0<=info.st_size<NOTICE_UART_MAX:
+                    return None
+                data=stream.read(info.st_size)
+                after=os.fstat(stream.fileno())
+                named=os.stat("guest.uart",dir_fd=directory,follow_symlinks=False)
+                identity=(info.st_dev,info.st_ino)
+                if (len(data)!=info.st_size or not info.st_size<=after.st_size<NOTICE_UART_MAX
+                        or not stat.S_ISREG(named.st_mode) or not after.st_size<=named.st_size<NOTICE_UART_MAX
+                        or (after.st_dev,after.st_ino)!=identity
+                        or (named.st_dev,named.st_ino)!=identity):
+                    return None
+                return identity,data
+        finally:
+            os.close(directory)
+    except (OSError,ValueError):
+        return None
+
+def notice_cursor(frame):
+    record=notice_uart(frame)
+    if record is None:
+        return None
+    identity,data=record
+    complete=data.rfind(b"\n")+1
+    session="not-seen"
+    for raw in data[:complete].split(b"\n")[:-1]:
+        state=NOTICE_SESSION.fullmatch(notice_body(raw))
+        if state:
+            session=state[1].decode("ascii")
+    # The prefix digest is never printed. It detects a same-inode truncation
+    # and regrowth or an in-place change to bytes predating the bell click.
+    return identity,len(data),complete,hashlib.sha256(data).digest(),session
+
+def notice_service_error(frame,cursor=None):
+    unavailable="unavailable session=unavailable"+''.join(
+        " "+role.decode("ascii")+"=unavailable" for role in NOTICE_EVENTS)
+    record=notice_uart(frame)
+    if cursor is None or record is None:
+        return unavailable
+    identity,data=record
+    old_identity,size,complete,prefix,session=cursor
+    if (identity!=old_identity or not 0<=complete<=size<=len(data)
+            or hashlib.sha256(data[:size]).digest()!=prefix):
+        return unavailable
+    # A record already partial when we clicked belongs to the earlier
+    # interval. Skip its completion instead of treating it as fresh evidence.
+    start=size
+    if complete!=size:
+        end=data.find(b"\n",size)
+        start=end+1 if end!=-1 else len(data)
+    observed="not-seen"
+    seen={role:[] for role in NOTICE_EVENTS}
+    for raw in data[start:].split(b"\n")[:-1]:
+        body=notice_body(raw)
+        if NOTICE_LEGACY_ERROR.fullmatch(body):
+            observed="seen"
+        event=NOTICE_EVENT.fullmatch(body)
+        if event:
+            role,value=event.groups()
+            if value in NOTICE_EVENTS[role] and value not in seen[role]:
+                seen[role].append(value)
+    # All fields are finite fixed enumerations; deduplication bounds the output
+    # even when the same event is emitted repeatedly. Session is historical.
+    return observed+" session="+session+''.join(
+        " "+role.decode("ascii")+"="+(",".join(v.decode("ascii") for v in values) or "not-seen")
+        for role,values in seen.items())
 
 def gui_features(q,frame,helpers):
     wait_frame,at,words,compact=helpers
     # Click the real bell. gui.c can first show undelivered local notices; the
     # only legitimate onward action is its explicitly labelled Open center.
+    serial_cursor=notice_cursor(frame)  # pre-click historical session / complete UART boundary
     at(q,1041,16)
     route="not-clicked";panel="other";flags=None;last_image=None
     def recognize(im,allow_intermediate):
@@ -265,7 +352,7 @@ def gui_features(q,frame,helpers):
             print("Notification center final diagnostic (non-acceptance; title,dnd,sound,app): zh="+zh+
                   " en="+en+" native-panel="+panel+" open-control="+route+
                   " active-menu="+notice_focus_hint(last_image,words,compact)+
-                  " service-error="+notice_service_error(frame),flush=True)
+                  " service-error="+notice_service_error(frame,serial_cursor),flush=True)
         raise
     q.key("esc")
     print("Installed B6: genuine notification center and per-app control identified on screen.",flush=True)

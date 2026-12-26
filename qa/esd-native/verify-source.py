@@ -8,7 +8,7 @@ import stat
 import sys
 
 COUNT = 578
-SIZE = 5_119_242
+SIZE = 5_127_836
 LOCK = "qa/esd-native/source-lock.tsv"
 ROW_RE = re.compile(r"(0644|0755)\t([0-9a-f]{64})\t([0-9]+)\t(source/[^\t\r\n]+)\n")
 OMIT = {

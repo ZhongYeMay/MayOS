@@ -268,6 +268,22 @@ class Hub:
         self.history.clear()
         self.refresh()
 
+# Only these diagnostic tokens can leave this process. Never log user text,
+# sender identity, PID, address, title, credential, exception text or coordinates.
+_NOTICE_STATES = {
+    'show-client': frozenset(('sent','ok','timed-out','no-owner','no-reply','disconnected','denied','bus-error','invalid-session','other-error')),
+    'show-server': frozenset(('entered','returned','gtk-error','runtime-error','type-error','other-error')),
+    'show-window': frozenset(('mapped','focused','unobscured','partial','obscured')),
+    'daemon': frozenset(('started','bus-error','runtime-error','os-error','import-error','other-error')),
+}
+def center_record(role,state):
+    if state not in _NOTICE_STATES.get(role,()):
+        return
+    try:
+        print(f'MayOS: notification {role}: {state}',file=sys.stderr,flush=True)
+    except OSError:
+        pass  # logging is never a prerequisite for showing a user's window
+
 class Server:
     def __init__(self, hub, show_center=lambda: None):
         self.hub, self.show_center, self.conn = hub, show_center, None
@@ -319,7 +335,16 @@ class Server:
             out = V('()', ())
         elif iface == CENTER and method in ('Ping', 'Show') and t == '()':
             if method == 'Show':
-                self.show_center()
+                center_record('show-server','entered')
+                try:
+                    self.show_center()
+                except Exception as exc:
+                    kind=('gtk-error' if isinstance(exc,GLib.Error) else
+                          'runtime-error' if isinstance(exc,RuntimeError) else
+                          'type-error' if isinstance(exc,(TypeError,AttributeError)) else 'other-error')
+                    center_record('show-server',kind)
+                    return err('Failed','MayOS could not present the notification center')
+                center_record('show-server','returned')
             out = V('()', ())
         else:
             return err('UnknownMethod', 'Unknown notification method/signature')
@@ -688,46 +713,82 @@ class DesktopView:
                 self.listing.pack_start(frame,False,False,0)
             self.listing.show_all()
         return False
+    def center_event(self,window,event,name):
+        if window is not self.center:
+            return False
+        if name=='map-event':
+            state='mapped'
+        elif name=='focus-in-event':
+            state='focused'
+        else:
+            visibility=self.Gdk.VisibilityState
+            state={visibility.UNOBSCURED:'unobscured',visibility.PARTIAL:'partial',
+                   visibility.FULLY_OBSCURED:'obscured'}.get(event.state)
+        if state and state not in self.center_events:
+            self.center_events.add(state)
+            center_record('show-window',state)
+        return False
     def make_center(self):
         Gtk=self.Gtk
-        w=self.center=Gtk.Window(title=tr('通知中心','Notification center'))
-        w.set_wmclass('mayos-notifications','MayOSNotificationCenter')
-        w.set_default_size(426,500)
-        w.connect('delete-event',lambda window,*_: (window.hide() or True))
-        w.connect('key-press-event',lambda window,event: (window.hide() or True)
-                  if event.keyval==self.Gdk.KEY_Escape else False)
-        layout=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
-        layout.set_border_width(12)
-        w.add(layout)
-        layout.pack_start(self.label(tr('通知中心','Notification center'),1,True),False,False,0)
-        self.count=self.label('',1)
-        layout.pack_start(self.count,False,False,0)
-        bar=Gtk.Box(spacing=8)
-        for title,k,val in [(tr('勿扰模式','Do not disturb'),'dnd',self.hub.dnd),(tr('提示音','Sound'),'sound',self.hub.sound_enabled)]:
-            btn=Gtk.CheckButton.new_with_label(title)
-            btn.set_active(val)
-            btn.connect('toggled',lambda obj,k=k:self.toggle(k,obj.get_active()))
-            bar.pack_start(btn,False,False,0)
-        bar.pack_end(self.btn(tr('按应用设置…','App settings…'), self.app_preferences),False,False,0)
-        layout.pack_start(bar,False,False,0)
-        self.feedback=self.label(tr('应用规则不可读取；当前使用全局设置。','App rules could not be read; global settings are in use.') if self.hub.rules_unreadable else '',2)
-        layout.pack_start(self.feedback,False,False,0)
-        scroll=Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
-        self.listing=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
-        scroll.add(self.listing)
-        layout.pack_start(scroll,True,True,0)
-        footer=Gtk.Box(spacing=6)
-        footer.add(self.btn(tr('全部标为已读','Mark all read'),self.hub.read_all))
-        footer.pack_end(self.btn(tr('清空通知','Clear all'),self.hub.clear),False,False,0)
-        layout.pack_end(footer,False,False,0)
+        w=Gtk.Window(title=tr('通知中心','Notification center'))
+        # Publish one complete window and all its controls, or nothing. A
+        # first-open exception must not turn a later request into a blank shell.
+        try:
+            w.set_wmclass('mayos-notifications','MayOSNotificationCenter')
+            w.set_default_size(426,500)
+            w.add_events(self.Gdk.EventMask.VISIBILITY_NOTIFY_MASK)
+            for name in ('map-event','focus-in-event','visibility-notify-event'):
+                w.connect(name,self.center_event,name)
+            w.connect('delete-event',lambda window,*_: (window.hide() or True))
+            w.connect('key-press-event',lambda window,event: (window.hide() or True)
+                      if event.keyval==self.Gdk.KEY_Escape else False)
+            layout=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
+            layout.set_border_width(12)
+            w.add(layout)
+            layout.pack_start(self.label(tr('通知中心','Notification center'),1,True),False,False,0)
+            count=self.label('',1)
+            layout.pack_start(count,False,False,0)
+            bar=Gtk.Box(spacing=8)
+            for title,k,val in [(tr('勿扰模式','Do not disturb'),'dnd',self.hub.dnd),(tr('提示音','Sound'),'sound',self.hub.sound_enabled)]:
+                btn=Gtk.CheckButton.new_with_label(title)
+                btn.set_active(val)
+                btn.connect('toggled',lambda obj,k=k:self.toggle(k,obj.get_active()))
+                bar.pack_start(btn,False,False,0)
+            bar.pack_end(self.btn(tr('按应用设置…','App settings…'), self.app_preferences),False,False,0)
+            layout.pack_start(bar,False,False,0)
+            feedback=self.label(tr('应用规则不可读取；当前使用全局设置。','App rules could not be read; global settings are in use.') if self.hub.rules_unreadable else '',2)
+            layout.pack_start(feedback,False,False,0)
+            scroll=Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+            listing=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+            scroll.add(listing)
+            layout.pack_start(scroll,True,True,0)
+            footer=Gtk.Box(spacing=6)
+            footer.add(self.btn(tr('全部标为已读','Mark all read'),self.hub.read_all))
+            footer.pack_end(self.btn(tr('清空通知','Clear all'),self.hub.clear),False,False,0)
+            layout.pack_end(footer,False,False,0)
+        except Exception:
+            try: w.destroy()
+            except Exception: pass
+            raise
+        self.center,self.count,self.feedback,self.listing=w,count,feedback,listing
     def show_center(self):
+        self.center_events=set()  # each bounded visibility state at most once per Show
         if self.center is None:
             self.make_center()
-        self.center.show_all()
-        self.center.present()
-        self.rows_version=None
-        self.schedule()
+        w=self.center
+        try:
+            w.show_all()
+            w.present()
+            if not (w.get_visible() and w.get_mapped()):
+                raise RuntimeError('Notification window did not map')
+            self.rows_version=None
+            self.schedule()
+        except Exception:
+            self.center=self.count=self.feedback=self.listing=None
+            try: w.destroy()
+            except Exception: pass
+            raise
 
 # Readiness is an identity check, not just "someone answers on this name".
 # Return fixed exit states for the session launcher. No other provider is
@@ -778,6 +839,102 @@ def wait_ready(conn, pid, *, seconds=18):
         time.sleep(min(.15,max(0,end-time.monotonic())))
     return READY_TIMEOUT
 
+# The old synchronous 1500ms Ping limit is unsuitable for the *first* Show:
+# building fonts/widgets can outlast it, and an expired call can still be
+# delivered, spuriously reopening the native fallback on top of the display.
+# One explicit Show, one total deadline including bus connection and identity.
+SHOW_BUDGET_MS=15000
+def show_error_kind(exc):
+    if not isinstance(exc,GLib.Error):
+        return 'other-error'
+    remote=Gio.DBusError.get_remote_error(exc)
+    labels={'NoReply':'no-reply','TimedOut':'timed-out','Timeout':'timed-out',
+            'NameHasNoOwner':'no-owner','ServiceUnknown':'no-owner',
+            'Disconnected':'disconnected','AccessDenied':'denied','AuthFailed':'denied'}
+    names={('org.freedesktop.DBus.Error.'+k):v for k,v in labels.items()}
+    if remote in names:
+        return names[remote]
+    io=Gio.IOErrorEnum
+    for code,kind in ((io.TIMED_OUT,'timed-out'),(io.CLOSED,'disconnected'),
+                      (io.CONNECTION_CLOSED,'disconnected'),(io.NOT_CONNECTED,'disconnected'),
+                      (io.PERMISSION_DENIED,'denied')):
+        if exc.matches(Gio.io_error_quark(),code):return kind
+    db=Gio.DBusError
+    for code,kind in ((db.NO_REPLY,'no-reply'),(db.TIMEOUT,'timed-out'),(db.TIMED_OUT,'timed-out'),
+                      (db.NAME_HAS_NO_OWNER,'no-owner'),(db.SERVICE_UNKNOWN,'no-owner'),
+                      (db.DISCONNECTED,'disconnected'),(db.ACCESS_DENIED,'denied'),(db.AUTH_FAILED,'denied')):
+        if exc.matches(Gio.dbus_error_quark(),code):return kind
+    return 'bus-error'
+
+def request_center():
+    expected=os.environ.get('MAYOS_NOTIFICATIONS_PID')
+    if expected is not None and (not re.fullmatch(r'[1-9][0-9]{0,9}',expected) or
+                                 not 1<int(expected)<=2147483647):
+        center_record('show-client','invalid-session');return 1
+    driver='org.freedesktop.DBus';dpath='/org/freedesktop/DBus'
+    loop=GLib.MainLoop();cancel=Gio.Cancellable();conn=None;target=None
+    result=None;timer=0;end=time.monotonic()+SHOW_BUDGET_MS/1000
+    def finish(state):
+        nonlocal result,timer
+        if result is not None:return
+        result=0 if state=='ok' else 1
+        if timer:
+            GLib.source_remove(timer);timer=0
+        if result:cancel.cancel()
+        center_record('show-client',state)
+        if loop.is_running():loop.quit()
+    def expired():
+        nonlocal timer
+        timer=0;finish('timed-out');return GLib.SOURCE_REMOVE
+    def rpc(dest,path,iface,method,param,typ,then):
+        if result is not None:return
+        left=int((end-time.monotonic())*1000)
+        if left<=0:return finish('timed-out')
+        def answer(c,res,*unused):
+            if result is not None:return
+            try:then(c.call_finish(res).unpack())
+            except Exception as exc:finish(show_error_kind(exc))
+        # Never activate another provider. Show is pinned to the checked unique
+        # connection; a name transfer cannot redirect an already-approved action.
+        conn.call(dest,path,iface,method,param,GLib.VariantType.new(typ),
+                  Gio.DBusCallFlags.NO_AUTO_START,min(left,SHOW_BUDGET_MS),cancel,answer,None)
+        if method=='Show':center_record('show-client','sent')
+    def show():
+        rpc(target,PATH,CENTER,'Show',None,'()',lambda value:finish('ok' if value==() else 'bus-error'))
+    def peer_user(value):
+        if value!=(os.getuid(),):return finish('denied')
+        if expected is not None:
+            rpc(driver,dpath,driver,'GetConnectionUnixProcessID',GLib.Variant('(s)',(target,)),
+                '(u)',lambda v:show() if v==(int(expected),) else finish('denied'))
+        else:
+            # A standalone launcher need not inherit the desktop's daemon PID.
+            # Query harmless standard metadata; never send Show to a different product.
+            rpc(target,PATH,BUS,'GetServerInformation',None,'(ssss)',
+                lambda v:show() if v[:2]==('MayOS Notifications','MayOS') else finish('denied'))
+    def peer_name(value):
+        nonlocal target
+        target=value[0]
+        if not Gio.dbus_is_unique_name(target):return finish('no-owner')
+        rpc(driver,dpath,driver,'GetConnectionUnixUser',GLib.Variant('(s)',(target,)),'(u)',peer_user)
+    def connected(_obj,res,*unused):
+        nonlocal conn
+        if result is not None:return
+        try:
+            conn=Gio.bus_get_finish(res)
+            conn.set_exit_on_close(False)
+            if conn.is_closed():return finish('disconnected')
+            rpc(driver,dpath,driver,'GetNameOwner',GLib.Variant('(s)',(BUS,)),'(s)',peer_name)
+        except Exception as exc:finish(show_error_kind(exc))
+    timer=GLib.timeout_add(SHOW_BUDGET_MS,expired)
+    try:
+        Gio.bus_get(Gio.BusType.SESSION,cancel,connected,None)
+        if result is None:loop.run()
+    except Exception as exc:
+        finish(show_error_kind(exc))
+    finally:
+        if timer:GLib.source_remove(timer)
+    return 1 if result is None else result
+
 def main(args):
     waiting=len(args)==2 and args[0]=='--wait-ready'
     if waiting:
@@ -786,13 +943,16 @@ def main(args):
     elif args not in ([], ['--center'], ['--ping']):
         return 2
     if not os.getuid() or os.getuid()!=os.geteuid() or not os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+        if args==['--center']:center_record('show-client','invalid-session')
         return READY_BUS if waiting else 1  # never open the system bus or autolaunch another one
+    if args==['--center']:
+        return request_center()
     try:
         conn=Gio.bus_get_sync(Gio.BusType.SESSION,None)
         if waiting:
             return wait_ready(conn,int(args[1]))
         if args:
-            conn.call_sync(BUS,PATH,CENTER,'Show' if args==['--center'] else 'Ping',None,
+            conn.call_sync(BUS,PATH,CENTER,'Ping',None,
                            GLib.VariantType.new('()'),Gio.DBusCallFlags.NO_AUTO_START,1500,None)
             return 0
         prefs=Preferences()
@@ -809,6 +969,7 @@ def main(args):
         view=DesktopView(h,prefs)
         server=Server(h,view.show_center)
         server.register(conn)
+        center_record('daemon','started')
         def tick():
             sound.reap()
             anchor=view.apply_geometry()
@@ -833,6 +994,10 @@ def main(args):
     except (GLib.Error, RuntimeError, OSError, ValueError, ImportError) as exc:
         if waiting:
             return READY_BUS
+        if not args:
+            kind=('bus-error' if isinstance(exc,GLib.Error) else 'runtime-error' if isinstance(exc,RuntimeError)
+                  else 'os-error' if isinstance(exc,OSError) else 'import-error' if isinstance(exc,ImportError) else 'other-error')
+            center_record('daemon',kind)
         # No notification body or user application content is ever logged.
         print('MayOS: notification service unavailable ('+type(exc).__name__+')',file=sys.stderr)
         return 1

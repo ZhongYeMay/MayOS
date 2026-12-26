@@ -9,6 +9,7 @@ import contextlib
 import os
 import pwd
 import re
+import select
 import signal
 import stat
 import subprocess as sp
@@ -21,6 +22,8 @@ from gi.repository import Gio, GLib
 PY = "/usr/bin/python3"
 BUS, CENTER = "org.freedesktop.Notifications", "org.mayos.NotificationCenter"
 DB, DB_PATH, OBJ = "org.freedesktop.DBus", "/org/freedesktop/DBus", "/org/freedesktop/Notifications"
+SHOW_SENT = b"MayOS: notification show-client: sent"
+SHOW_SERVER = b"MayOS: notification show-server: "
 children = set()
 stage = "isolation"
 
@@ -64,9 +67,9 @@ def private_session():
     return runtime, address
 
 
-def launch(args, *, env=None, capture=False):
+def launch(args, *, env=None, capture=False, marker=False):
     proc = sp.Popen(args, stdin=sp.DEVNULL, stdout=sp.PIPE if capture else sp.DEVNULL,
-                    stderr=sp.DEVNULL, env=env, start_new_session=True)
+                    stderr=sp.PIPE if marker else sp.DEVNULL, env=env, start_new_session=True)
     children.add(proc)
     return proc
 
@@ -81,6 +84,46 @@ def finish(proc, limit, expected=0):
 
 def run(args, *, limit=4, expected=0, env=None, capture=False):
     return finish(launch(args, env=env, capture=capture), limit, expected)
+
+
+def show_sent(proc):
+    """Wait for only the fixed post-dispatch client marker, never print raw stderr."""
+    end, prefix = time.monotonic() + 4, b""
+    while SHOW_SENT + b"\n" not in prefix.splitlines(keepends=True):
+        left = end - time.monotonic()
+        need(left > 0 and select.select([proc.stderr], [], [], left)[0], "Show dispatch marker timed out")
+        chunk = os.read(proc.stderr.fileno(), 1024)
+        need(chunk, "Show helper exited before dispatch")
+        prefix += chunk
+        need(len(prefix) <= 4096, "Show marker exceeded bounded log")
+    return prefix
+
+
+def finish_show(proc, prefix):
+    _, suffix = proc.communicate(timeout=6)
+    children.remove(proc)
+    markers = prefix + suffix
+    need(len(markers) <= 4096 and markers.splitlines().count(SHOW_SENT) == 1,
+         "Show was not dispatched exactly once")
+    need(proc.returncode == 0, "Show helper did not succeed after resume")
+
+
+def server_progress(proc, prefix=b""):
+    """Consume only the bounded local daemon pipe. No raw text leaves the test."""
+    while select.select([proc.stderr], [], [], 0)[0]:
+        chunk = os.read(proc.stderr.fileno(), 1024)
+        if not chunk:
+            break
+        prefix += chunk
+        need(len(prefix) <= 8192, "daemon diagnostics exceeded bounded log")
+    return prefix
+
+
+def verify_server_shows(log, count):
+    need(len(log) <= 8192, "daemon diagnostics exceeded bounded log")
+    observed = [line for line in log.splitlines() if line.startswith(SHOW_SERVER)]
+    need(observed == [SHOW_SERVER + b"entered", SHOW_SERVER + b"returned"]*count,
+         "real Show handler count or lifecycle mismatch")
 
 
 def cleanup():
@@ -148,10 +191,10 @@ def main(source, finalizers):
              and driver("GetConnectionUnixUser", unique, "(u)")[0] == os.getuid(), "wrong bus owner")
         return unique
 
-    def later(seconds, *, env=None):
+    def later(seconds, *, env=None, marker=False):
         # No mock service: exec the same real GTK daemon without changing the launched PID.
         code = "import os,sys,time;time.sleep(float(sys.argv[1]));os.execv(sys.argv[2],sys.argv[2:])"
-        return launch([PY, "-I", "-c", code, str(seconds), *product], env=env)
+        return launch([PY, "-I", "-c", code, str(seconds), *product], env=env, marker=marker)
 
     def waiter(pid):
         return launch([*product, "--wait-ready", str(pid)])
@@ -192,7 +235,7 @@ def main(source, finalizers):
 
     stage = "seven-second cold start"
     start = time.monotonic()
-    daemon = later(7)
+    daemon = later(7, marker=True)
     ready = waiter(daemon.pid)
     for _ in range(8):
         need(daemon.poll() is None, "cold child exited")
@@ -239,25 +282,89 @@ def main(source, finalizers):
     run(product, limit=6, expected=1)  # Authentic second server must exit, not queue/steal.
     need(identity(daemon.pid) == unique, "original owner changed")
 
-    stage = "real notification and mapped GTK center"
+    stage = "wrong native expected PID must not dispatch Show"
+    wrong = launch([*product, "--center"], marker=True,
+                   env=dict(os.environ, MAYOS_NOTIFICATIONS_PID=str(os.getpid())))
+    _, rejected = wrong.communicate(timeout=4)
+    children.remove(wrong)
+    need(wrong.returncode == 1 and len(rejected) <= 4096 and SHOW_SENT not in rejected.splitlines(),
+         "Show accepted a wrong native expected PID")
+    need(not center_viewable(daemon.pid) and identity(daemon.pid) == unique,
+         "wrong PID caused a center or owner change")
+
+    server_log = server_progress(daemon)
+    verify_server_shows(server_log, 0)
+
+    stage = "first real Show exceeds the old 1.5-second deadline"
+    need(not center_viewable(daemon.pid) and identity(daemon.pid) == unique, "center already visible or owner changed")
+    # No notification has been posted yet. Exercise the cold path that creates
+    # and presents the real empty GTK window, with one actual helper request.
+    try:
+        daemon.send_signal(signal.SIGSTOP)
+        end = time.monotonic() + 2
+        while True:
+            pid, status = os.waitpid(daemon.pid, os.WUNTRACED | os.WNOHANG)
+            if pid:
+                need(os.WIFSTOPPED(status), "owned child did not stop")
+                break
+            need(time.monotonic() < end, "owned child pause not observed")
+            time.sleep(0.02)
+        need(identity(daemon.pid) == unique, "paused owner changed")
+        center = launch([*product, "--center"], marker=True,
+                        env=dict(os.environ, MAYOS_NOTIFICATIONS_PID=str(daemon.pid)))
+        prefix = show_sent(center)  # Product logs only after Gio.call has been queued.
+        dispatched = time.monotonic()
+        # Genuine second connection/call on the same private bus. This must
+        # time out at the legacy deadline while the exact owner cannot answer.
+        probe_at = time.monotonic()
+        try:
+            call(unique, OBJ, CENTER, "Ping", None, "()")
+        except GLib.Error as exc:
+            need(exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.TIMED_OUT)
+                 or exc.matches(Gio.dbus_error_quark(), Gio.DBusError.NO_REPLY), "paused Ping failed for the wrong reason")
+        else:
+            raise Failure("paused owner unexpectedly answered Ping")
+        need(time.monotonic()-probe_at >= 1.4, "paused Ping timed out too early")
+        time.sleep(max(0, dispatched+2.2-time.monotonic()))
+        need(center.poll() is None and not center_viewable(daemon.pid),
+             "Show exited or window appeared while owner was paused")
+        need(center.poll() is None and identity(daemon.pid) == unique, "Show exited early or owner changed")
+    finally:
+        if daemon.poll() is None:
+            daemon.send_signal(signal.SIGCONT)
+    finish_show(center, prefix)
+    end = time.monotonic() + 5
+    while not center_viewable(daemon.pid):
+        need(time.monotonic() < end, "center not mapped after Show")
+        time.sleep(0.08)
+    need(identity(daemon.pid) == unique, "window and bus owner changed")
+    server_log = server_progress(daemon, server_log)
+    verify_server_shows(server_log, 1)
+    print("first-show=one-dispatch+one-real-handler paused-ping=1.5s hold-after-dispatch=2.2s resumed=success center=wm-class+pid+IsViewable", flush=True)
+
+    stage = "real notification after successful empty center"
     name, vendor, version, spec = call(unique, OBJ, BUS, "GetServerInformation", None, "(ssss)")
     need((name, vendor) == ("MayOS Notifications", "MayOS") and version and spec, "wrong server information")
     note_id = run(["/usr/bin/notify-send", "--print-id", "--app-name=MayOS QA",
                    "--hint=boolean:suppress-sound:true", "--expire-time=10000",
                    "MayOS QA", "Private notification preflight"], capture=True).strip()
     need(re.fullmatch(rb"[1-9][0-9]{0,9}", note_id) and int(note_id) <= 0xffffffff, "invalid notification ID")
-    need(not center_viewable(daemon.pid), "center was visible before request")
-    run([*product, "--center"])
-    end = time.monotonic() + 5
-    while not center_viewable(daemon.pid):
-        need(time.monotonic() < end, "center not mapped")
-        time.sleep(0.08)
-    need(identity(daemon.pid) == unique, "window and bus owner changed")
-    print("notify-send=accepted standard-info=ok center=wm-class+pid+IsViewable", flush=True)
+    # Preserve standalone .desktop invocation without the native expected PID.
+    standalone_env = os.environ.copy()
+    standalone_env.pop("MAYOS_NOTIFICATIONS_PID", None)
+    standalone = launch([*product, "--center"], marker=True, env=standalone_env)
+    finish_show(standalone, show_sent(standalone))
+    need(center_viewable(daemon.pid) and identity(daemon.pid) == unique, "window and bus owner changed after normal notification")
+    server_log = server_progress(daemon, server_log)
+    verify_server_shows(server_log, 2)
+    print("wrong-native-pid=refused standalone-center=ok notify-send=accepted standard-info=ok center=wm-class+pid+IsViewable", flush=True)
 
     stage = "exit, release and bounded no-owner timeout"
     daemon.terminate()
-    finish(daemon, 5)  # Product's GLib SIGTERM path, not a forced kill.
+    _, final_log = daemon.communicate(timeout=5)
+    children.remove(daemon)
+    need(daemon.returncode == 0, "daemon did not exit via its GLib SIGTERM path")
+    verify_server_shows(server_log + final_log, 2)
     finish(waiter(daemon.pid), 4, 4)
     run([*product, "--ping"], expected=1)
     run([*product, "--center"], expected=1)
