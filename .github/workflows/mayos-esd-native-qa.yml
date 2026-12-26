@@ -1,4 +1,4 @@
-# B6: one leased push from the eighth B6 attempt carries the exact reviewed source tree and its workflow-only child.
+# B6: one leased push from the ninth B6 attempt carries the exact reviewed source tree and its workflow-only child.
 name: "MayOS B6 Linux64 ESD: native release-candidate acceptance"
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'aa1467a8aa148d409cfe96d8570195cab3ec3bf8' &&
+          github.event.before == 'e34f6cd29430a7da4c838677af1692bc503f9852' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 5
+          fetch-depth: 7
           persist-credentials: false
           submodules: false
           lfs: false
@@ -47,8 +47,8 @@ jobs:
             /.github/workflows/mayos-esd-native-qa.yml
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_BEFORE: aa1467a8aa148d409cfe96d8570195cab3ec3bf8
-          MAYOS_QA_EXPECTED_STAGE_TREE: e0dce4a79840b9ada44e50af8feddd04c6b22e51
+          MAYOS_QA_EXPECTED_BEFORE: e34f6cd29430a7da4c838677af1692bc503f9852
+          MAYOS_QA_EXPECTED_STAGE_TREE: 1077a142fda57934bf10a2e3b840de184c50f06a
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_BEFORE" =~ ^[0-9a-f]{40}$ && "$MAYOS_QA_EXPECTED_STAGE_TREE" =~ ^[0-9a-f]{40}$ ]]
@@ -61,10 +61,12 @@ jobs:
           [[ "$(git diff --name-status HEAD^ HEAD)" == $'M\t.github/workflows/mayos-esd-native-qa.yml' ]]
           printf '%s  %s\n' 'cd54ff2e8c09133d0bd21638b4730b53d4ee09dcf49349377dfeb9cdb0f928bb' 'qa/esd-native/signed-inputs.py' | sha256sum -c -
           printf '%s  %s\n' '2ce912e57752793cab55e7247a1426b15d6be53a00b82cd3e46519b2af33d363' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
-          printf '%s  %s\n' '6128dfee3d3aab64e53de5371220139752a4987ef12d086eae77326bf6547c91' 'qa/esd-native/native-session.py' | sha256sum -c -
+          printf '%s  %s\n' '8e954a3cd9da5553d2da8cb2286671bd6ede1453eeb734badfd0b84ac361cddf' 'qa/esd-native/native-session.py' | sha256sum -c -
           printf '%s  %s\n' 'f92560144108828b69228c4c9b56fa8d83207221a95826f6e6d0740ab9df919e' 'qa/esd-native/verify-source.py' | sha256sum -c -
           printf '%s  %s\n' 'b1a14c2dead37e0b1f3d00d2b569d65bc2c51b2affc4f742d4f7a87b60d648a3' 'qa/esd-native/check-witness.py' | sha256sum -c -
-          printf '%s  %s\n' '6a98fb42be09e60b940ccab2ebeb1d67ee7931f08921f4d4f52f8e2a19fa8fed' 'qa/esd-native/b6-release-gate.py' | sha256sum -c -
+          printf '%s  %s\n' '6d91760458160af79306d53422084672b1f2a80481d725e62c6bef03109f897e' 'qa/esd-native/b6-release-gate.py' | sha256sum -c -
+          printf '%s  %s\n' 'a73876da246e0bf911d117458722648321937a8669315eb04c2911a946ef753e' 'qa/esd-native/thunar-launch.py' | sha256sum -c -
+          printf '%s  %s\n' '7556851711ee2cd62e0d928ae5d82e99035738123781446fec6ddc302a10ae93' 'qa/esd-native/thunar-visual.py' | sha256sum -c -
           printf '%s  %s\n' '30fe5c2f9fa2833b213dee76c924342fd28f2050d1a3fbca6394292b3e6acaaa' 'qa/esd-native/real-notification-session.py' | sha256sum -c -
           printf '%s  %s\n' '58a50d977501bdea7c78993c10ca332ebdf1de57fa8e52a51bcdbe0d84427fe1' 'qa/esd-native/center-visual.py' | sha256sum -c -
           printf '%s  %s\n' '840f7089421662b4892ede5b41074fe24acb91b7e743732f1eae25296c160333' 'qa/esd-native/real-center-stack.py' | sha256sum -c -
@@ -78,9 +80,19 @@ jobs:
           set -uo pipefail
           rc=0
           /usr/bin/python3 -I -B qa/esd-native/native-session.py "$RUNNER_TEMP/mayos-native-qa" || rc=$?
-          diag="$RUNNER_TEMP/mayos-native-qa/notification-diagnostic/MayOS-B6-FAILED-notification-center-1080p.png"
-          if (( rc != 0 )) && [[ -f "$diag" && ! -L "$diag" && "$(stat -c %h -- "$diag")" == 1 && "$(stat -c %a -- "$diag")" == 600 ]]; then
-            echo 'notice_diag=yes' >> "$GITHUB_OUTPUT"
+          n="$RUNNER_TEMP/mayos-native-qa/notification-diagnostic/MayOS-B6-FAILED-notification-center-1080p.png"
+          t="$RUNNER_TEMP/mayos-native-qa/thunar-diagnostic/MayOS-B6-FAILED-thunar-1080p.png"
+          regular_frame() {
+            local d="${1%/*}"
+            [[ -d "$d" && ! -L "$d" && "$(stat -c %u:%a -- "$d")" == "$UID:700" &&
+               -f "$1" && ! -L "$1" && "$(stat -c %u:%h:%a -- "$1")" == "$UID:1:600" ]]
+          }
+          if (( rc != 0 )); then
+            if [[ ! -e "${t%/*}" && ! -L "${t%/*}" ]] && regular_frame "$n"; then
+              echo 'notice_diag=yes' >> "$GITHUB_OUTPUT"
+            elif [[ ! -e "${n%/*}" && ! -L "${n%/*}" ]] && regular_frame "$t"; then
+              echo 'thunar_diag=yes' >> "$GITHUB_OUTPUT"
+            fi
           fi
           exit "$rc"
       - name: Require native B6 controls, both authentic 1080p captures, exact ISO checksum and clean guest stop
@@ -106,6 +118,18 @@ jobs:
         with:
           name: MayOS-B6-FAILED-center-diagnostic
           path: ${{ runner.temp }}/mayos-native-qa/notification-diagnostic/MayOS-B6-FAILED-notification-center-1080p.png
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
+
+      - name: Retain exactly one isolated failed post-launch Thunar-gate diagnostic (never release evidence or ISO)
+        if: ${{ failure() && steps.native.outcome == 'failure' && steps.native.outputs.thunar_diag == 'yes' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MayOS-B6-FAILED-thunar-diagnostic
+          path: ${{ runner.temp }}/mayos-native-qa/thunar-diagnostic/MayOS-B6-FAILED-thunar-1080p.png
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
