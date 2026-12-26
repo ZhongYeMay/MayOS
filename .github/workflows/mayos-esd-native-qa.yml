@@ -1,4 +1,4 @@
-# B6: one leased push from the sixth B6 attempt carries the exact reviewed source tree and its workflow-only child.
+# B6: one leased push from the seventh B6 attempt carries the exact reviewed source tree and its workflow-only child.
 name: "MayOS B6 Linux64 ESD: native release-candidate acceptance"
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'acca93593333db0efaa469c29511a41e70640c38' &&
+          github.event.before == 'bd7616bf772efb389ed3eb560977c275eb0fccd5' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -30,7 +30,7 @@ jobs:
     env:
       MAYOS_PUBLIC_QA_NO_EASTER_ART: '1'
       MAYOS_QA_BOTH_PHASES: approved
-      MAYOS_QA_SOURCE_LOCK_SHA256: 47d5e6ba9546ab043e67198bf32dff7618e7eeaa164e077baa6ae899db41b432
+      MAYOS_QA_SOURCE_LOCK_SHA256: b9b8da5fefd5a11c19505a1d050c50a44f8c95391cbb8c7ecd5e6776a104d64a
     steps:
       - name: Check out exact activation commit without keeping credentials
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -47,8 +47,8 @@ jobs:
             /.github/workflows/mayos-esd-native-qa.yml
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_BEFORE: acca93593333db0efaa469c29511a41e70640c38
-          MAYOS_QA_EXPECTED_STAGE_TREE: e6e4c6ea6ed3cfe58a4c8868e963acf063bd7d92
+          MAYOS_QA_EXPECTED_BEFORE: bd7616bf772efb389ed3eb560977c275eb0fccd5
+          MAYOS_QA_EXPECTED_STAGE_TREE: 55a44ac8f307f2714a47fa107db44517d586d37b
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_BEFORE" =~ ^[0-9a-f]{40}$ && "$MAYOS_QA_EXPECTED_STAGE_TREE" =~ ^[0-9a-f]{40}$ ]]
@@ -60,18 +60,29 @@ jobs:
           [[ "$(git rev-list --count "$MAYOS_QA_EXPECTED_BEFORE..HEAD")" = 2 ]]
           [[ "$(git diff --name-status HEAD^ HEAD)" == $'M\t.github/workflows/mayos-esd-native-qa.yml' ]]
           printf '%s  %s\n' 'cd54ff2e8c09133d0bd21638b4730b53d4ee09dcf49349377dfeb9cdb0f928bb' 'qa/esd-native/signed-inputs.py' | sha256sum -c -
-          printf '%s  %s\n' '672a8bcec05ae463113d58f310a89f3e0ebb7d6870f3c3d4145f38b109b7ccb4' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
-          printf '%s  %s\n' '8e073a9e4b0a04be62f28f4c28bca1a7ecda632e46dda0fa92b84ba26129c06a' 'qa/esd-native/native-session.py' | sha256sum -c -
-          printf '%s  %s\n' 'bd25a9d7896d0dfacff7c0d3cd7b5e1847de6e7595a7b409bf5f49d74925e63c' 'qa/esd-native/verify-source.py' | sha256sum -c -
-          printf '%s  %s\n' '5b92824e763e1266b7bd7ff19554a77142ad88ac39ad254f4bcdaaba37722b4a' 'qa/esd-native/check-witness.py' | sha256sum -c -
-          printf '%s  %s\n' '126cd97902f35e08826369fdd3d3b876a8ef19abb2e42da291e22067e5f55d22' 'qa/esd-native/b6-release-gate.py' | sha256sum -c -
+          printf '%s  %s\n' '2ce912e57752793cab55e7247a1426b15d6be53a00b82cd3e46519b2af33d363' 'qa/esd-native/build-esd-qa.sh' | sha256sum -c -
+          printf '%s  %s\n' '6128dfee3d3aab64e53de5371220139752a4987ef12d086eae77326bf6547c91' 'qa/esd-native/native-session.py' | sha256sum -c -
+          printf '%s  %s\n' 'f92560144108828b69228c4c9b56fa8d83207221a95826f6e6d0740ab9df919e' 'qa/esd-native/verify-source.py' | sha256sum -c -
+          printf '%s  %s\n' 'b1a14c2dead37e0b1f3d00d2b569d65bc2c51b2affc4f742d4f7a87b60d648a3' 'qa/esd-native/check-witness.py' | sha256sum -c -
+          printf '%s  %s\n' '6a98fb42be09e60b940ccab2ebeb1d67ee7931f08921f4d4f52f8e2a19fa8fed' 'qa/esd-native/b6-release-gate.py' | sha256sum -c -
           printf '%s  %s\n' '30fe5c2f9fa2833b213dee76c924342fd28f2050d1a3fbca6394292b3e6acaaa' 'qa/esd-native/real-notification-session.py' | sha256sum -c -
+          printf '%s  %s\n' '5135174e7d5a30d76fe600917c966925e560c4098315c057c3a6711d11b32855' 'qa/esd-native/center-visual.py' | sha256sum -c -
+          printf '%s  %s\n' '702e4fa85b8a733af6eb61ee20673225b2d6fb200695a8c18051f93895543c0d' 'qa/esd-native/real-center-stack.py' | sha256sum -c -
           [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
           /usr/bin/python3 -I -B qa/esd-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
       - name: Validate the isolated notification session, then build signed-input B6 and check firmware/recovery
         run: bash qa/esd-native/build-esd-qa.sh "$RUNNER_TEMP/mayos-native-qa"
       - name: Run the gated offline 32 GiB native installer and installed session
-        run: /usr/bin/python3 -I -B qa/esd-native/native-session.py "$RUNNER_TEMP/mayos-native-qa"
+        id: native
+        run: |
+          set -uo pipefail
+          rc=0
+          /usr/bin/python3 -I -B qa/esd-native/native-session.py "$RUNNER_TEMP/mayos-native-qa" || rc=$?
+          diag="$RUNNER_TEMP/mayos-native-qa/notification-diagnostic/MayOS-B6-FAILED-notification-center-1080p.png"
+          if (( rc != 0 )) && [[ -f "$diag" && ! -L "$diag" && "$(stat -c %h -- "$diag")" == 1 && "$(stat -c %a -- "$diag")" == 600 ]]; then
+            echo 'notice_diag=yes' >> "$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
       - name: Require native B6 controls, both authentic 1080p captures, exact ISO checksum and clean guest stop
         run: /usr/bin/python3 -I -B qa/esd-native/check-witness.py "$RUNNER_TEMP/mayos-native-qa"
       - name: Retain verified ISO candidate, checksum and two native screenshots for review
@@ -83,6 +94,18 @@ jobs:
             ${{ runner.temp }}/mayos-native-qa/verified/MayOS-B6.iso.sha256
             ${{ runner.temp }}/mayos-native-qa/verified/MayOS-QA-About-1080p.png
             ${{ runner.temp }}/mayos-native-qa/verified/MayOS-QA-Terminal-fastfetch-1080p.png
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
+
+      - name: Retain exactly one isolated failed notification-gate diagnostic (never release evidence or ISO)
+        if: ${{ failure() && steps.native.outcome == 'failure' && steps.native.outputs.notice_diag == 'yes' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MayOS-B6-FAILED-center-diagnostic
+          path: ${{ runner.temp }}/mayos-native-qa/notification-diagnostic/MayOS-B6-FAILED-notification-center-1080p.png
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
