@@ -145,6 +145,8 @@ static pid_t wallpaper_child;
 static int wallpaper_enabled;
 static u32 wallpaper_next;
 #ifdef MAYOS_INSTALLED_X11
+/* Tracks the old child until reaped, even if it exited just before SIGTERM. */
+static int wallpaper_child_canceled;
 #include "bing-cache.h"
 #include "theme-picture.h"
 static int bing_loaded, bing_allowed;
@@ -211,7 +213,10 @@ static int wallpaper_read_exact(int fd, void *destination, size_t length) {
 int platform_wallpaper_poll(u32 *pixels, char date[9], int active) {
 #ifdef MAYOS_INSTALLED_X11
     active=active && platform_bing_is_enabled();
-    if (!active && wallpaper_enabled && wallpaper_child>0) kill(wallpaper_child,SIGTERM);
+    if (!active && wallpaper_enabled && wallpaper_child>0) {
+        wallpaper_child_canceled=1;
+        (void)kill(wallpaper_child,SIGTERM);
+    }
 #endif
     int refresh = active && !wallpaper_enabled;
     wallpaper_enabled = active;
@@ -230,6 +235,13 @@ int platform_wallpaper_poll(u32 *pixels, char date[9], int active) {
         wallpaper_child = 0;
         int success = finished > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
         wallpaper_next = ticks + (success ? 3600U : 300U) * 100U;
+#ifdef MAYOS_INSTALLED_X11
+        /* A retired worker's backoff belongs to the old selection. If Bing was
+         * reselected while it drained, check the network now, exactly once.
+         * Do not start a replacement while inactive or before waitpid reaps it. */
+        if (active && wallpaper_child_canceled) wallpaper_next=ticks;
+        wallpaper_child_canceled=0;
+#endif
         refresh = refresh || (active && success);
     }
     if (active && (i32)(ticks - wallpaper_next) >= 0) {
@@ -358,6 +370,94 @@ int platform_appearance_import_open(int slot) {
     }
     return child>0;
 }
+#ifdef MAYOS_INSTALLED_X11
+/* This fixed base UI never receives a command line, a payload executable or a
+ * privileged helper. It asks the installed read-only verifier to inspect a
+ * file the ordinary user chooses. */
+static int feature_patch_directory(const char *path) {
+    struct stat info;
+    return !lstat(path,&info) && S_ISDIR(info.st_mode) && info.st_uid==0 &&
+           !(info.st_mode&0022);
+}
+static int feature_patch_executable(const char *path) {
+    struct stat info;
+    return !lstat(path,&info) && S_ISREG(info.st_mode) && info.st_uid==0 &&
+           info.st_nlink==1 && (info.st_mode&07777)==0755 && !access(path,X_OK);
+}
+int platform_feature_patch_ready(void) {
+    return getuid()!=0 && geteuid()!=0 &&
+           feature_patch_directory("/usr") && feature_patch_directory("/usr/bin") &&
+           feature_patch_directory("/usr/lib") && feature_patch_directory("/usr/lib/mayos") &&
+           feature_patch_executable("/usr/bin/mayos-feature-patch") &&
+           feature_patch_executable("/usr/lib/mayos/feature_patch_ui.py");
+}
+int platform_feature_patch_open(void) {
+    static pid_t child;
+    if (!platform_feature_patch_ready()) return 0;
+    if (child>0) {
+        pid_t ended=waitpid(child,NULL,WNOHANG);
+        if (!ended) return 1;
+        if (ended<0 && errno!=ECHILD) return 0;
+        child=0;
+    }
+    child=fork();
+    if (child==0) {
+        execl("/usr/bin/python3","python3","-I","/usr/lib/mayos/feature_patch_ui.py",(char *)NULL);
+        _exit(127);
+    }
+    return child>0;
+}
+/* The backup window uses only the fixed ordinary-user CLI and installed UI. */
+int platform_backup_ready(void) {
+    return getuid()!=0 && geteuid()==getuid() &&
+           feature_patch_directory("/usr") && feature_patch_directory("/usr/bin") &&
+           feature_patch_directory("/usr/lib") && feature_patch_directory("/usr/lib/mayos") &&
+           feature_patch_directory("/usr/lib/mayos/apps") &&
+           feature_patch_executable("/usr/bin/mayos-backup") &&
+           feature_patch_executable("/usr/lib/mayos/apps/mayos_backup.py");
+}
+int platform_backup_open(void) {
+    static pid_t child;
+    if (!platform_backup_ready()) return 0;
+    if (child>0) {
+        pid_t ended=waitpid(child,NULL,WNOHANG);
+        if (!ended) return 1;
+        if (ended<0 && errno!=ECHILD) return 0;
+        child=0;
+    }
+    child=fork();
+    if (child==0) {
+        execl("/usr/bin/python3","python3","-I","/usr/lib/mayos/apps/mayos_backup.py",(char *)NULL);
+        _exit(127);
+    }
+    return child>0;
+}
+/* Fixed unprivileged input preference editor; no terminal, shell or provider restart. */
+int platform_input_options_ready(void) {
+    return getuid()!=0 && geteuid()==getuid() &&
+           feature_patch_directory("/usr") && feature_patch_directory("/usr/bin") &&
+           feature_patch_directory("/usr/lib") && feature_patch_directory("/usr/lib/mayos") &&
+           feature_patch_directory("/usr/lib/mayos/apps") &&
+           feature_patch_executable("/usr/lib/mayos/input-profile");
+}
+int platform_input_options_open(int chinese) {
+    static pid_t child;
+    if (!platform_input_options_ready()) return 0;
+    if (child>0) {
+        pid_t ended=waitpid(child,NULL,WNOHANG);
+        if (!ended) return 1;
+        if (ended<0 && errno!=ECHILD) return 0;
+        child=0;
+    }
+    child=fork();
+    if (child==0) {
+        execl("/usr/bin/python3","python3","-I","/usr/lib/mayos/input-profile",
+              chinese?"--settings-zh":"--settings-en",(char *)NULL);
+        _exit(127);
+    }
+    return child>0;
+}
+#endif
 /* Legacy user-owned local cache: never renamed/copied or overwritten. */
 int platform_appearance_legacy_available(void) {
     int d=bing_profile_open();

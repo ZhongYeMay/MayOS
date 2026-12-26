@@ -1,10 +1,20 @@
 #!/bin/sh
 set -eu
 export XDG_CURRENT_DESKTOP=MayOS
+# An unknown/missing build choice disables Files instead of opening a legacy
+# browser. No executable path, shell command, or per-user file is read here.
+MAYOS_FILE_MANAGER=unconfigured
+if [ -r /usr/lib/mayos/file-manager.kind ]; then
+    IFS= read -r kind < /usr/lib/mayos/file-manager.kind || kind=
+    case $kind in thunar|native) MAYOS_FILE_MANAGER=$kind ;; esac
+fi
+export MAYOS_FILE_MANAGER
 # Start a per-login bus client only. No host profile files, global locale,
 # key hooks, credential dialogs or external input services are involved.
-manager= daemon=
+manager= daemon= notifications=
+unset MAYOS_NOTIFICATIONS_PID
 finish() {
+    if [ -n "$notifications" ]; then kill "$notifications" 2>/dev/null || :; wait "$notifications" 2>/dev/null || :; fi
     if [ -n "$daemon" ]; then kill "$daemon" 2>/dev/null || :; fi
     if [ -n "$manager" ]; then kill "$manager" 2>/dev/null || :; fi
 }
@@ -12,38 +22,64 @@ trap finish EXIT
 case ${LC_ALL:-${LC_CTYPE:-${LANG:-C}}} in
     C|POSIX) unset LC_ALL; export LC_CTYPE=C.UTF-8 ;;
 esac
-# Never overwrite another IM provider chosen by the user.
+
+# Adopt the real login bus independently of input-method availability.
+if [ "$(id -u)" != 0 ] && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+fi
+# Readiness is a result for this login, not a persistent user preference.
+unset MAYOS_XIM_SESSION
+# Recognize the usual Fcitx selectors without overwriting another provider.
+fcitx_ok=yes
+case ${XMODIFIERS:-} in ''|@im=fcitx) ;; *) fcitx_ok=no ;; esac
+case ${GTK_IM_MODULE:-} in ''|fcitx) ;; *) fcitx_ok=no ;; esac
+case ${QT_IM_MODULE:-} in ''|fcitx) ;; *) fcitx_ok=no ;; esac
 if [ -x /usr/bin/fcitx5 ] && [ -x /usr/bin/fcitx5-remote ] &&
    [ -r /usr/share/fcitx5/inputmethod/pinyin.conf ] &&
-   [ -z "${XMODIFIERS:-}${GTK_IM_MODULE:-}${QT_IM_MODULE:-}" ] &&
+   [ "$fcitx_ok" = yes ] &&
    [ "${MAYOS_INPUT_METHOD:-auto}" != off ] &&
    [ "$(id -u)" != 0 ] &&
    /usr/lib/mayos/input-profile; then
-    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
-        export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
-    fi
     if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-        /usr/bin/fcitx5 -D -u classicui --disable cloudpinyin --verbose 'default=2' &
-        daemon=$!
+        # --check queries the bus owner without auto-starting a second daemon.
+        # Never replace or kill an Fcitx session already started by the user.
+        if ! timeout 0.4 /usr/bin/fcitx5-remote --check -a >/dev/null 2>&1; then
+            /usr/bin/fcitx5 -D -u classicui --disable cloudpinyin --verbose 'default=2' &
+            daemon=$!
+        fi
         for attempt in $(seq 1 24); do
-            # A regular remote query can activate a *second*, display-less
-            # DBus daemon while ours is still starting. Require a live owner.
-            if timeout 0.4 /usr/bin/fcitx5-remote --check -q 2>/dev/null | grep -q .; then
+            if timeout 0.4 /usr/bin/fcitx5-remote --check -q 2>/dev/null | grep -q . &&
+               timeout 0.5 /usr/lib/mayos/input-profile --xim-ready; then
                 export MAYOS_XIM_SESSION=1 XMODIFIERS=@im=fcitx
                 if [ -r /usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/immodules/im-fcitx5.so ]; then
                     export GTK_IM_MODULE=fcitx
                 fi
-                # Do not break Qt fallback when no platform plugin is installed.
                 for plugin in /usr/lib/x86_64-linux-gnu/qt*/plugins/platforminputcontexts/*fcitx*.so; do
                     if [ -r "$plugin" ]; then export QT_IM_MODULE=fcitx; break; fi
                 done
                 break
             fi
-            if ! kill -0 "$daemon" 2>/dev/null; then daemon=; break; fi
+            if [ -n "$daemon" ] && ! kill -0 "$daemon" 2>/dev/null; then daemon=; break; fi
             sleep 0.1
         done
     fi
 fi
 openbox --sm-disable &
 manager=$!
+# Do not start a second bus or replace another user's notification service.
+if [ "$(id -u)" != 0 ] && [ -n "${DISPLAY:-}" ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] &&
+   [ -x /usr/lib/mayos/mayos-notifications ]; then
+    /usr/lib/mayos/mayos-notifications &
+    notifications=$!
+    for attempt in $(seq 1 8); do
+        if ! kill -0 "$notifications" 2>/dev/null; then wait "$notifications" 2>/dev/null || :; notifications=; break; fi
+        # --ping uses NO_AUTO_START and reports success only if our custom
+        # interface was registered on the existing user bus.
+        if timeout 0.5 /usr/lib/mayos/mayos-notifications --ping >/dev/null 2>&1; then
+            export MAYOS_NOTIFICATIONS_PID=$notifications
+            break
+        fi
+        sleep 0.1
+    done
+fi
 /usr/bin/mayos-desktop

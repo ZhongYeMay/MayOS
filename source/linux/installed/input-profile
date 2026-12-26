@@ -1,8 +1,13 @@
 #!/usr/bin/python3 -I
-"""Seed first-login Fcitx 5 choices without rewriting the user's own files."""
+"""MayOS login policy, input preferences UI and non-destructive Fcitx profile seeding."""
 import os
 import pathlib
 import tempfile
+import sys
+import stat
+import fcntl
+import secrets
+from contextlib import contextmanager
 
 PROFILE = """[Groups/0]
 Name=MayOS
@@ -56,10 +61,223 @@ def setup(directory):
         seed(directory / "config", CONFIG)
         seed(directory / "profile", PROFILE)
 
-if __name__ == '__main__':
-    if os.getuid() == 0:
-        raise SystemExit(1)
+def xim_ready():
+    """True only if Fcitx actually owns its XIM selection on this DISPLAY.
+
+    A DBus controller can be live before the X11 frontend is ready, or can
+    belong to another display. Never send it credentials, text, or test keys.
+    """
+    if not os.environ.get("DISPLAY"):
+        return False
+    import ctypes as C
+    try:
+        x = C.CDLL("libX11.so.6")
+        x.XOpenDisplay.argtypes = [C.c_char_p]
+        x.XOpenDisplay.restype = C.c_void_p
+        x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+        x.XInternAtom.restype = C.c_ulong
+        x.XGetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong]
+        x.XGetSelectionOwner.restype = C.c_ulong
+        x.XCloseDisplay.argtypes = [C.c_void_p]
+        x.XCloseDisplay.restype = C.c_int
+    except (OSError, AttributeError):
+        return False
+    display = x.XOpenDisplay(None)
+    if not display:
+        return False
+    try:
+        atom = x.XInternAtom(display, b"@server=fcitx", 1)
+        return bool(atom and x.XGetSelectionOwner(display, atom))
+    finally:
+        x.XCloseDisplay(display)
+
+
+# Independent of Fcitx's own profile, config and the display language.
+# Explicitly choosing "off" only opts out of MayOS-managed startup.
+MODES = {"auto": b"auto\n", "off": b"off\n"}
+FLAGS = os.O_CLOEXEC | os.O_NOFOLLOW
+FOLDER = FLAGS | os.O_DIRECTORY
+
+
+@contextmanager
+def policy_dir(create=False):
+    uid = os.getuid()
+    if not uid or os.geteuid() != uid:
+        raise PermissionError("ordinary user required")
     base = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
-    if not base.is_absolute():
+    if base.anchor != "/" or ".." in base.parts or base == pathlib.Path("/"):
+        raise ValueError("configuration directory must be absolute")
+    fd = os.open("/", FOLDER)
+    try:
+        for part in (*base.parts[1:], "mayos-input"):
+            try:
+                nxt = os.open(part, FOLDER, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                parent = os.fstat(fd)
+                if parent.st_uid != uid or parent.st_mode & 0o022:
+                    raise PermissionError("unsafe parent for new configuration directory")
+                try:
+                    os.mkdir(part, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                nxt = os.open(part, FOLDER, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+            st = os.fstat(fd)
+            # Permit ordinary system ancestors and root-owned sticky /tmp
+            # but do not write inside another user's mutable directory.
+            if st.st_uid not in (0, uid) or (st.st_mode & 0o022 and
+                 not (st.st_uid == 0 and st.st_mode & stat.S_ISVTX)):
+                raise PermissionError("unsafe configuration path")
+        st = os.fstat(fd)
+        if st.st_uid != uid or stat.S_IMODE(st.st_mode) != 0o700:
+            raise PermissionError("unsafe input preference directory")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def read_at(directory):
+    try:
+        fd = os.open("login-mode", FLAGS | os.O_NONBLOCK, dir_fd=directory)
+    except FileNotFoundError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or
+              st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600):
+            raise PermissionError("unsafe input preference file")
+        content = os.read(fd,6)
+    finally:
+        os.close(fd)
+    for mode, wire in MODES.items():
+        if content == wire:
+            return mode
+    raise ValueError("invalid input preference")
+
+
+def read_policy():
+    try:
+        with policy_dir() as directory:
+            return read_at(directory)
+    except FileNotFoundError:
+        return None
+
+
+def save_policy(expected, choice):
+    """Atomically save under the private directory, never over invalid data."""
+    if choice not in MODES or expected not in (None, *MODES):
+        raise ValueError("invalid choice")
+    with policy_dir(create=True) as directory:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        observed = read_at(directory)
+        if observed == choice:
+            return
+        if observed != expected:
+            raise ValueError("preference has changed")
+        name = ".new-" + secrets.token_hex(12)
+        fd = os.open(name, FLAGS | os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(fd,"wb") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write(MODES[choice])
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(name, "login-mode", src_dir_fd=directory, dst_dir_fd=directory)
+            os.fsync(directory)
+        finally:
+            try:
+                os.unlink(name,dir_fd=directory)
+            except FileNotFoundError:
+                pass
+
+
+class Choice:
+    def __init__(self):
+        self.saved = read_policy()
+
+    def apply(self, selected):
+        save_policy(self.saved, selected)
+        self.saved = selected
+
+
+def local_components():
+    required = (("/usr/bin/fcitx5", os.X_OK), ("/usr/bin/fcitx5-remote", os.X_OK),
+                ("/usr/share/fcitx5/inputmethod/pinyin.conf", os.R_OK))
+    return all(os.path.isfile(path) and os.access(path, mode) for path, mode in required)
+
+
+def options(chinese):
+    from tkinter import StringVar, ttk
+    # Use exclusively the same fixed installed decoration as other MayOS tools.
+    sys.path.insert(0, "/usr/lib/mayos/apps")
+    from mayos_ui import setup
+    def t(zh,en):
+        return zh if chinese else en
+    title = t("输入法","Input method")
+    root = setup("MayOS Input","570x420",(545,385),icon_name="Devices")
+    root.title(title)
+    if hasattr(root,"mayos_titlebar"):
+        root.mayos_titlebar.title = title
+    page = ttk.Frame(root,padding=18); page.pack(fill="both",expand=True)
+    def label(s,style="TLabel"):
+        ttk.Label(page,text=s,style=style,wraplength=495,justify="left").pack(anchor="w",pady=(0,6))
+    label(t("登录时的输入法","Input method at sign-in"),"Title.TLabel")
+    label(t("只影响 MayOS 是否启动拼音，不会改写你已有的词库、快捷键或其他输入法。","Choose whether MayOS starts Pinyin. Your dictionaries, shortcuts and other input methods are unchanged."))
+    try:
+        control = Choice()
+    except (OSError, ValueError):
+        control = None
+    value = StringVar(root,value=((control.saved or "auto") if control else ""))
+    for key,caption in (("auto",t("组件可用时，自动启动拼音","Start Pinyin when its components are available")),
+                        ("off",t("不由 MayOS 启动输入法","Do not start an input method through MayOS"))):
+        radio=ttk.Radiobutton(page,text=caption,variable=value,value=key)
+        radio.pack(anchor="w",pady=3)
+        if control is None: radio.state(["disabled"])
+    ttk.Separator(page).pack(fill="x",pady=10)
+    label(t("本机拼音组件：","Pinyin components: ") + (t("已找到","found") if local_components() else t("不完整或未安装","missing or incomplete")))
+    label(t("本显示器的 Fcitx XIM 服务：","Fcitx XIM service on this display: ") +
+          (t("已检测到","detected") if xim_ready() else t("未检测到","not detected")))
+    status=StringVar(root,value=t("保存后在下次登录生效；不会重启当前输入法。","Changes take effect next sign-in; the current input method is not restarted.") if control else t("无法安全读取偏好；不会覆盖原文件。","Preference unreadable or unsafe; the original file will not be overwritten."))
+    ttk.Label(page,textvariable=status,style="Muted.TLabel",wraplength=495).pack(anchor="w",pady=6)
+    actions=ttk.Frame(page);actions.pack(side="bottom",fill="x")
+    def apply():
+        try: control.apply(value.get())
+        except (OSError,ValueError):
+            status.set(t("未能确认保存。请重新打开此窗口检查当前值。","Save was not confirmed. Reopen this window to check the current value."))
+            return
+        status.set(t("已保存，下次登录生效。","Saved for your next sign-in."))
+    ttk.Button(actions,text=t("关闭","Close"),command=root.destroy).pack(side="right")
+    save=ttk.Button(actions,text=t("保存偏好","Save preference"),command=apply)
+    save.pack(side="right",padx=7)
+    if control is None: save.state(["disabled"])
+    root.bind("<Escape>",lambda _e:root.destroy())
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise SystemExit(1)
-    setup(base / 'fcitx5')
+    if sys.argv[1:] == ["--xim-ready"]:
+        raise SystemExit(0 if xim_ready() else 1)
+    if sys.argv[1:] in (["--settings-zh"], ["--settings-en"]):
+        options(sys.argv[1:] == ["--settings-zh"])
+        raise SystemExit(0)
+    if sys.argv[1:]:
+        raise SystemExit(2)
+    try:
+        if read_policy() == "off":
+            raise SystemExit(1)
+    except (OSError, ValueError):
+        # A damaged/unsafe preference is not permission to start a provider.
+        raise SystemExit(1)
+    # Fcitx treats its own override as the final configuration directory,
+    # not as an XDG parent. Don't seed a second, unused profile elsewhere.
+    custom = os.environ.get("FCITX_CONFIG_HOME")
+    base = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+    directory = pathlib.Path(custom) if custom else base / 'fcitx5'
+    if not directory.is_absolute():
+        raise SystemExit(1)
+    setup(directory)

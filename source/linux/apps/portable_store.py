@@ -6,6 +6,7 @@ general unpacker, arbitrary path expansion, or runtime installer dependency.
 import base64
 from contextlib import contextmanager, ExitStack
 import ctypes
+import errno
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -88,7 +89,7 @@ def validate(m, *, debian=False):
     require(set(m) - {"description", "icon"} == {"id", "name", "version", "entry", "files"}
             and all(isinstance(m[key], str) for key in ("id", "name", "version", "entry"))
             and ID.fullmatch(m["id"])
-            and (m == deb_portable.prefixed_manifest() if debian else
+            and (deb_portable.manifest_profile(m) is not None if debian else
                  re.fullmatch(r"\d{1,6}(?:\.\d{1,6}){1,3}", m["version"], re.ASCII))
             and m["name"].strip() and len(m["name"]) <= 48 and m["name"].isprintable(),
             "应用标识、名称或版本无效。")
@@ -275,46 +276,94 @@ def probe(fd, path, files=None):
     return Volume(path, fs, target, identity, number, info.f_bavail * block, (info.f_blocks - info.f_bfree + info.f_bavail) * block, required)
 
 
-def approved_deb(path):
+def create_install_folder(parent, name):
+    """Create exactly one private empty directory; never install, register or overwrite."""
+    unprivileged()
+    require(isinstance(name, str) and name and name.isprintable() and name == name.strip()
+            and not name.startswith(".") and "/" not in name and chr(92) not in name,
+            "请输入一个可见文件夹名称，不能使用路径、控制字符或首尾空格。")
+    child = os.path.join(parent.path, name)
+    with directory(parent.path) as pfd:
+        current = probe(pfd, parent.path)
+        require((current.identity, current.mount_id) == (parent.identity, parent.mount_id),
+                "上级目录或分区已更换，未创建。")
+        require(len(os.fsencode(name)) <= os.fpathconf(pfd, "PC_NAME_MAX")
+                and len(os.fsencode(child)) < 4096, "名称或路径太长。")
+        os.mkdir(name, 0o700, dir_fd=pfd)  # EEXIST never opens or reuses existing content.
+        try:
+            with ExitStack() as stack:
+                cfd = os.open(name, DIRECTORY, dir_fd=pfd)
+                stack.callback(os.close, cfd)
+                st = os.fstat(cfd)
+                require(st.st_uid == os.getuid() and not st.st_mode & 0o077,
+                        "新目录不是当前用户专用目录。")
+                pinned = probe(cfd, child)
+                require(pinned.mount_id == parent.mount_id, "新目录位于不同挂载点。")
+                visible = probe(stack.enter_context(directory(child)), child)
+                require((pinned.mount_id, pinned.identity) == (visible.mount_id, visible.identity),
+                        "目录或分区已更换。")
+                os.fsync(pfd)
+                return pinned
+        except (OSError, ValueError):
+            raise Problem("目录创建请求已完成，但无法确认结果；请重新查看目录，不要重复创建。") from None
+
+
+def approved_deb_match(path):
     parent, name = os.path.split(path)
     with directory(parent, owned=False) as d:
         fd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=d)
         try:
             st = os.fstat(fd)
             require(stat.S_ISREG(st.st_mode), "软件包必须是普通文件。")
-            if st.st_size != deb_portable.ARCHIVE_BYTES:
+            if st.st_size not in deb_portable.SIZES:
                 return None
             with open(f"/proc/self/fd/{fd}", "rb") as stream:
-                data = stream.read(deb_portable.ARCHIVE_BYTES + 1)
+                data = stream.read(st.st_size + 1)
         finally:
             os.close(fd)
-    return data if deb_portable.accepted(data) else None
+    if len(data) != st.st_size:
+        return None
+    profile = deb_portable.archive_profile(data)
+    return (profile, data) if profile is not None else None
 
 
-def deb_install_metadata(path):
+def approved_deb(path):
+    match = approved_deb_match(path)
+    return match[1] if match else None
+
+
+def deb_install_snapshot(path):
     unprivileged()
     path = os.fspath(path)
-    if not path.lower().endswith(".deb") or approved_deb(path) is None:
+    match = approved_deb_match(path) if path.lower().endswith(".deb") else None
+    if match is None:
         return None
-    return {"manifest": deb_portable.prefixed_manifest(), "fingerprint": deb_portable.ARCHIVE_SHA256,
-            "runtime_ok": deb_portable.runtime_ok()}
+    profile, raw = match
+    return ({"manifest": profile.manifest(), "fingerprint": profile.sha256,
+             "runtime_ok": deb_portable.runtime_ok()}, profile.control_identity, raw)
+
+
+def deb_install_metadata(path, *, include_snapshot=False):
+    snapshot = deb_install_snapshot(path)
+    return snapshot if include_snapshot or snapshot is None else snapshot[0]
 
 
 @contextmanager
 def package(path):
     path = os.fspath(path)
     if path.lower().endswith(".deb"):
-        raw = approved_deb(path)
-        require(raw is not None, "该 Debian 包不在受支持的便携方案内，只能预览。")
+        match = approved_deb_match(path)
+        require(match is not None, "该 Debian 包不在受支持的便携方案内，只能预览。")
         require(deb_portable.runtime_ok(), "此便携包需要 x86-64 Linux 与 glibc 2.38 或以上。")
-        m = deb_portable.prefixed_manifest()
+        profile, raw = match
+        m = profile.manifest()
         validate(m, debian=True)
         try:
             stream = deb_portable.payload(raw)
         except (OSError, ValueError, EOFError):
             raise Problem("已验证的 Debian 包无法读出指定文件。") from None
         with stream:
-            yield stream, m, deb_portable.PROVENANCE, deb_portable.ARCHIVE_SHA256
+            yield stream, m, profile.provenance, profile.sha256
         return
     require(path.lower().endswith(".mayapp"), "请选择 MayOS 便携包或受支持的 Debian 包。")
     parent, name = os.path.split(path)
@@ -388,8 +437,11 @@ class Plan:
 
 
 def record_bytes(m, signature, volume):
-    authentication = ({"debian": deb_portable.PROVENANCE} if signature == deb_portable.PROVENANCE else
-                      {"signature": base64.b64encode(signature).decode()})
+    if isinstance(signature, str):
+        require(deb_portable.registration_matches(m, signature), "Debian 便携应用与来源不一致。")
+        authentication = {"debian": signature}
+    else:
+        authentication = {"signature": base64.b64encode(signature).decode()}
     return encode({"manifest": m, **authentication, "parent": volume.path, "volume": volume.identity})
 
 
@@ -538,10 +590,14 @@ def install(plan):
                 with subdir(dest, stage) as root:
                     extract(stream, m, root)
                     with verified(root, m):
-                        pass
+                        tracked = ownership_tree(root, m) if isinstance(signature, str) else None
                 with os.fdopen(os.open(tmp, WRITE, 0o600, dir_fd=reg), "wb") as f:
                     pending = True
                     f.write(info)
+                    if tracked is not None:
+                        origin = dict(token=token, record=object_key(f.fileno()),
+                                      digest=hashlib.sha256(info).hexdigest(), tree=tracked)
+                        optional_tag(f.fileno(), RECORD_TAG, encode(origin))
                     f.flush()
                     os.fsync(f.fileno())
                 with directory(volume.path) as fresh:
@@ -586,9 +642,10 @@ class Registration:
     kind: str = "mayapp"
 
 
-def read_record(reg, app_id):
+def read_record(reg, app_id, *, saved_token=None):
     require(ID.fullmatch(app_id), "应用标识无效。")
-    with os.fdopen(os.open(app_id + ".json", READ, dir_fd=reg), "rb") as f:
+    leaf = app_id + ".json" if saved_token is None else saved_leaf(saved_token, "record")
+    with os.fdopen(os.open(leaf, READ, dir_fd=reg), "rb") as f:
         st = os.fstat(f.fileno())
         require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
                 and stat.S_IMODE(st.st_mode) == 0o600 and st.st_size <= 2 * MAX_METADATA,
@@ -606,7 +663,7 @@ def read_record(reg, app_id):
         require(isinstance(r["signature"], str), "签名格式无效。")
         verify(unsigned(r["manifest"]), base64.b64decode(r["signature"], validate=True))
     else:
-        require(r["debian"] == deb_portable.PROVENANCE and r["manifest"] == deb_portable.prefixed_manifest(),
+        require(deb_portable.registration_matches(r["manifest"], r["debian"]),
                 "Debian 便携应用登记与内置校验不一致。")
     return r
 
@@ -774,9 +831,17 @@ def launch(app_id):
 def metadata(path):
     """Public display info. Signature covers format/architecture and all fields."""
     unprivileged()
-    with package(path) as (stream, m, _, fingerprint):
+    with package(path) as (stream, m, provenance, fingerprint):
+        # Debian decoding produces a bounded BytesIO, not a filesystem handle.
+        if isinstance(provenance, str):
+            profile = deb_portable.manifest_profile(m)
+            require(profile is not None and profile.provenance == provenance,
+                    "Debian 便携应用与来源不一致。")
+            size = profile.archive_bytes
+        else:
+            size = os.fstat(stream.fileno()).st_size
         return dict(name=m["name"], id=m["id"], arch="x86-64", version=m["version"],
-                    package_bytes=os.fstat(stream.fileno()).st_size,
+                    package_bytes=size,
                     installed_bytes=sum(i["bytes"] for i in m["files"].values()),
                     count=len(m["files"]), description=m.get("description", ""),
                     icon=m.get("icon", DEFAULT_ICON), fingerprint=fingerprint,
@@ -792,6 +857,13 @@ def create_shortcut(app_id):
     """Only called after a successful install and an explicit per-install opt-in."""
     reg = load(app_id)
     raw = marker(reg.manifest)
+    tag = None
+    if reg.kind == "deb":
+        with registry() as book:
+            r = read_record(book, app_id)
+            with tracked_record(book, app_id + ".json", r, optional=True) as seal:
+                if seal is not None:
+                    tag = seal["token"]
     with directory(Path.home() / "Desktop") as desktop:
         name = app_id + ".maylink"
         available(desktop, name)
@@ -801,6 +873,8 @@ def create_shortcut(app_id):
             with os.fdopen(os.open(temp, WRITE, 0o600, dir_fd=desktop), "wb") as f:
                 pending = True
                 f.write(raw)
+                if tag is not None:
+                    optional_tag(f.fileno(), LINK_TAG, encode(dict(token=tag, key=object_key(f.fileno()))))
                 f.flush()
                 os.fchmod(f.fileno(), 0o400)
                 os.fsync(f.fileno())
@@ -827,6 +901,243 @@ def shortcut_registration(app_id, selected_path=None):
     return reg
 
 
+# Optional inode-bound provenance on new, reviewed Debian installs. It does not grant trust:
+# the signed-index recipe, canonical receipt, volume identity and complete payload are rechecked.
+# Existing JSON/marker formats stay unchanged. No xattrs (or legacy copy) => preview only.
+RECORD_TAG = "user.mayos.deb-receipt-v1"
+LINK_TAG = "user.mayos.deb-shortcut-v1"
+MISSING_TAG = {errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP}
+
+
+def object_key(fd):
+    return [os.fstatvfs(fd).f_fsid, os.fstat(fd).st_ino]
+
+
+def optional_tag(fd, key, data):
+    try:
+        os.setxattr(fd, key, data, flags=os.XATTR_CREATE)
+    except OSError as exc:
+        if exc.errno not in {errno.ENOTSUP, errno.EOPNOTSUPP, errno.EACCES, errno.EPERM}:
+            raise
+
+
+def ownership_tree(root, m):
+    # Only the tiny, exact immutable Hello/tree recipes reach this function.
+    require(deb_portable.manifest_profile(m) is not None, "仅支持已审核的 Debian 便携应用。")
+    nodes = {".": os.fstat(root).st_ino}
+    for name in sorted(folders(m["files"]) | set(m["files"])):
+        parent, leaf = os.path.split(name)
+        with subdir(root, parent) as d:
+            nodes[name] = os.stat(leaf, dir_fd=d, follow_symlinks=False).st_ino
+    return nodes
+
+
+def saved_leaf(token, kind):
+    require(isinstance(token, str) and re.fullmatch(r"[0-9a-f]{32}", token)
+            and kind in {"files","link","record"}, "暂存标识无效。")
+    return ".mayos-removed-" + token + "-" + kind
+
+
+@contextmanager
+def tracked_record(reg, leaf, r, *, optional=False):
+    with os.fdopen(os.open(leaf, READ, dir_fd=reg), "rb") as f:
+        fd = f.fileno(); st = os.fstat(fd)
+        raw = encode(r)
+        require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
+                and stat.S_IMODE(st.st_mode) == 0o600 and mount(fd)[0] == mount(reg)[0]
+                and st.st_size == len(raw) and f.read(len(raw)+1) == raw, "登记已变化。")
+        try:
+            data = os.getxattr(fd, RECORD_TAG)
+        except OSError as e:
+            if e.errno not in MISSING_TAG | {errno.EPERM, errno.EACCES}: raise
+            if not optional: raise Problem("没有本机安装记录，只能预览。") from None
+            yield None
+            return
+        require(len(data) <= 2048, "本机安装记录异常。")
+        seal = decode(data)
+        require(set(seal) == {"token","record","digest","tree"}
+                and isinstance(seal["token"],str) and re.fullmatch(r"[0-9a-f]{32}", seal["token"])
+                and encode(seal["record"]) == encode(object_key(fd))
+                and seal["digest"] == hashlib.sha256(raw).hexdigest(), "登记来源或内容已经变化。")
+        yield seal
+
+
+@dataclass(frozen=True)
+class RetirePlan:
+    app_id: str
+    name: str
+    location: str
+    token: str
+    # Pin mount+volume+parent identity for this individual preview/confirmation cycle.
+    parents: tuple
+    nodes: tuple
+    record_sha: str
+    size: int
+    with_link: bool
+
+    def backup_path(self):
+        return os.path.join(self.location, saved_leaf(self.token, "files"))
+
+
+def _stat_name(d, name):
+    try: return os.stat(name, dir_fd=d, follow_symlinks=False)
+    except FileNotFoundError: return None
+
+
+def _state(stack, book, app_id, saved_token=None, *, recover=False):
+    """All reads are fd-relative; archive names derive only from the local receipt."""
+    require(app_id in {p.app_id for p in deb_portable.PROFILES}, "该应用只支持只读预览。")
+    # At most one of the two registered names may exist. An interrupted
+    # same-parent rename never leaves a half file, even if the process died.
+    reg_token = saved_token
+    if recover and _stat_name(book, saved_leaf(saved_token, "record")) is None:
+        reg_token = None
+    r = read_record(book, app_id, saved_token=reg_token)
+    m = r["manifest"]
+    require("debian" in r and deb_portable.registration_matches(m,r["debian"]), "不是已审核的便携安装。")
+    rec = app_id + ".json"
+    leaf = rec if reg_token is None else saved_leaf(reg_token,"record")
+    seal = stack.enter_context(tracked_record(book, leaf, r))
+    token = seal["token"]
+    require(saved_token in (None, token), "暂存登记不匹配。")
+    base = stack.enter_context(directory(r["parent"]))
+    v = probe(base,r["parent"])
+    require(v.identity[:len(r["volume"])] == tuple(r["volume"]), "安装分区或登记的父目录已变化。")
+    archived = saved_token is not None
+    def pair(d, kind, active):
+        archive = saved_leaf(token,kind)
+        saved = _stat_name(d,archive) is not None if recover else archived
+        return (archive,active) if saved else (active,archive)
+    data_src, data_dst = pair(base,"files",app_id)
+    root = stack.enter_context(subdir(base,data_src))
+    with verified(root,m):
+        require(encode(ownership_tree(root,m)) == encode(seal["tree"]), "安装文件或目录已被替换，保留原样。")
+    require(_stat_name(base,data_dst) is None, "目标已有内容，不会覆盖或合并。")
+    reg_src, reg_dst = pair(book,"record",rec)
+    require(_stat_name(book,reg_dst) is None, "登记目标已有内容，不会覆盖。")
+    def parent_key(fd):
+        return tuple(object_key(fd)) + (mount(fd)[0],os.fstat(fd).st_dev)
+    parents = [parent_key(base),parent_key(book)]
+    nodes = [(base,data_src,data_dst,os.fstat(root))]
+    with_link = False
+    try:
+        desk = stack.enter_context(directory(Path.home()/"Desktop"))
+    except FileNotFoundError:
+        desk = None
+    if desk is not None:
+        parents.append(parent_key(desk))
+        link_src,link_dst = pair(desk,"link",app_id+".maylink")
+        require(_stat_name(desk,link_dst) is None, "桌面目标存在同名项目，保留原样。")
+        st = _stat_name(desk,link_src)
+        if st is not None:
+            require(stat.S_ISREG(st.st_mode), "桌面同名项目不是本应用的原快捷方式。")
+            f = stack.enter_context(os.fdopen(os.open(link_src, READ, dir_fd=desk), "rb"))
+            fd = f.fileno(); st = os.fstat(fd); body = marker(m)
+            require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
+                    and stat.S_IMODE(st.st_mode) == 0o400 and mount(fd)[0] == mount(desk)[0]
+                    and st.st_size == len(body) and f.read(len(body)+1) == body, "快捷方式已变更，保留原样。")
+            try: link_seal = os.getxattr(fd, LINK_TAG)
+            except OSError as e:
+                if e.errno not in MISSING_TAG: raise
+                raise Problem("同名快捷方式没有本次安装的来源记录，保留原样。") from None
+            require(link_seal == encode(dict(token=token,key=object_key(fd))), "快捷方式不是本次安装创建的原文件。")
+            nodes.append((desk,link_src,link_dst,st))
+            with_link = True
+    # tracked_record holds a checked descriptor; compare the inode named at commit as well.
+    rst = os.stat(reg_src,dir_fd=book,follow_symlinks=False)
+    require(rst.st_ino == seal["record"][1], "登记文件已被替换。")
+    nodes.append((book,reg_src,reg_dst,rst))
+    plan = RetirePlan(app_id,m["name"],r["parent"],token,tuple(parents),
+                      tuple((s.st_dev,s.st_ino) for _,_,_,s in nodes),
+                      seal["digest"],sum(i["bytes"] for i in m["files"].values()),with_link)
+    return plan,nodes
+
+
+def prepare_retire(app_id):
+    unprivileged()
+    with registry() as reg, ExitStack() as stack:
+        return _state(stack,reg,app_id)[0]
+
+
+def saved_installs():
+    """Find intact recoverable records, not applications by scanning other disks.
+    A receipt can still be in its live name if interrupted before the last rename.
+    No files are created here and nothing is automatically reactivated.
+    """
+    unprivileged()
+    with ExitStack() as stack:
+        try: book = stack.enter_context(registry())
+        except FileNotFoundError: return ()
+        tokens = set()
+        with os.scandir(book) as listing:
+            for i, entry in enumerate(listing):
+                require(i < 8192, "登记目录条目太多，已停止读取。")
+                hit = re.fullmatch(r"\.mayos-removed-([0-9a-f]{32})-record", entry.name)
+                if hit:
+                    tokens.add(hit[1])
+                    require(len(tokens) <= 128, "暂存登记超过 128 项，已停止读取。")
+        ids = sorted(p.app_id for p in deb_portable.PROFILES)
+        for app_id in ids:
+            try:
+                r = read_record(book, app_id)
+                with tracked_record(book, app_id+".json",r,optional=True) as seal:
+                    if seal is not None: tokens.add(seal["token"])
+            except (OSError, ValueError): continue
+        plans = []
+        for token in sorted(tokens):
+            for app_id in ids:
+                try:
+                    with ExitStack() as reads:
+                        plan,nodes = _state(reads,book,app_id,token,recover=True)
+                        if any(src.startswith(".mayos-removed-") for _,src,_,_ in nodes):
+                            plans.append(plan)
+                except (OSError,ValueError): continue
+        return tuple(sorted(plans,key=lambda p:(p.name,p.location,p.token)))
+
+
+def retire(plan, *, undo=False):
+    """Move (or undo) verified objects intact within their parents. Never unlink or rmtree."""
+    unprivileged()
+    require(type(plan) is RetirePlan, "请先查看本次移除范围。")
+    with registry() as reg, ExitStack() as held:
+        fcntl.flock(reg,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        actual,nodes = _state(held,reg,plan.app_id,plan.token if undo else None,recover=undo)
+        require(actual == plan, "预览后文件、快捷方式或挂载已变更，请重新确认。")
+        if undo:
+            nodes = [n for n in nodes if n[1].startswith(".mayos-removed-")]
+            require(nodes, "文件都已在原位，无需重复恢复。")
+        check_registry(reg)
+        moved = []
+        try:
+            for d,src,dst,expected in nodes:
+                st = _stat_name(d,src)
+                require(st is not None and os.path.samestat(st,expected),"原文件已经变化，停止移动。")
+                publish(d,src,dst)  # renameat2(RENAME_NOREPLACE); no destructive path fallback
+                moved.append((d,src,dst,expected))
+                require(os.path.samestat(os.stat(dst,dir_fd=d,follow_symlinks=False),expected),"移动时文件已变化。")
+                os.fsync(d)
+            with ExitStack() as fresh:
+                check_registry(reg)
+                after,_ = _state(fresh,reg,plan.app_id,None if undo else plan.token)
+                require(after == plan,"移后复核失败，尝试还原。")
+        except (OSError, ValueError):
+            restored = True
+            for d,src,dst,expected in reversed(moved):
+                try:
+                    st = _stat_name(d,dst)
+                    if st is None or not os.path.samestat(st,expected):
+                        restored = False
+                        continue
+                    publish(d,dst,src)  # never overwrite concurrently added content
+                    os.fsync(d)
+                except OSError:
+                    restored = False
+            if not restored:
+                raise Problem("未能完整还原；已保留所有文件。请检查原目录及隐藏暂存名 .mayos-removed-"+plan.token+"-*。") from None
+            raise
+    return plan
+
+
 @dataclass(frozen=True)
 class RemovalImpact:
     name: str
@@ -834,6 +1145,8 @@ class RemovalImpact:
     status: str
     files: tuple[str, ...] | None
     shortcut: str | None
+    plan: RetirePlan | None = None
+    blocked: str = ""
 
 
 def preview_removal(app_id):
@@ -868,7 +1181,16 @@ def preview_removal(app_id):
     else:
         require(marked == reg, "应用登记已变更，请刷新后再预览。")
         shortcut = str(Path.home() / "Desktop" / (app_id + ".maylink"))
-    return RemovalImpact(m["name"], path, status, files, shortcut)
+    plan, blocked = None, ""
+    if reg.kind == "deb" and status == "verified":
+        try:
+            candidate = prepare_retire(app_id)
+            require(path == os.path.join(candidate.location,app_id) and m["name"] == candidate.name
+                    and (shortcut is not None) == candidate.with_link, "预览期间登记或快捷方式已变化，请刷新。")
+            plan = candidate
+        except (OSError, ValueError) as exc:
+            blocked = str(exc) if isinstance(exc,Problem) else "无法安全核对暂存位置，只能预览。"
+    return RemovalImpact(m["name"], path, status, files, shortcut, plan, blocked)
 
 
 def launch_shortcut(app_id, selected_path=None):

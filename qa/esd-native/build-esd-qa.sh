@@ -7,7 +7,7 @@ die() { printf '%s\n' "MayOS QA build rejected: $*" >&2; exit 2; }
 if [[ ${1-} == --check-contract && $# == 1 ]]; then
   printf '%s\n' 'canonical Linux64 installed desktop and apps' \
     'fresh signed Debian trixie; pinned SDK, mmdebstrap, kernel and Fastfetch' \
-    'locked new 1536 MiB ext4 → actual ESD/LZMS, authentic test display and BIOS/UEFI catalogs' \
+    'locked new 1536 MiB ext4 → actual ESD/LZMS, stock release display policy and BIOS/UEFI catalogs' \
     'no VM, HP5, distribution, or artifact upload in the build helper'
   exit 0
 fi
@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 5940a4e7b4f940a68b3519e5d8748f31b44283b874383af00bd1fde371435824 ]] || die 'wrong QA source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == caaef0baa9ee413041abc60dd63ea36e942dedf77771d055364b229cbb043fc6 ]] || die 'wrong QA source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
@@ -44,7 +44,7 @@ host_tools=(build-essential pkg-config rustc python3-pil fonts-noto-cjk fonts-de
   dosfstools mtools xorriso libx11-dev libxext-dev libxrandr-dev libxft-dev libcurl4-openssl-dev
   libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev libxml2-dev libssl-dev
   qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
-  perl libdpkg-perl distro-info-data)
+  perl libdpkg-perl distro-info-data python3-pyte)
 sudo -n apt-get "${apt_args[@]}" update
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}"
 for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract; do
@@ -163,7 +163,7 @@ from pathlib import Path
 import hashlib,sys
 source,dest=map(Path,sys.argv[1:])
 raw=source.read_bytes()
-if hashlib.sha256(raw).hexdigest()!="91784a43b8ac82056a07cceb8029091b10ffe5aac3b5e64925bc643476300b97":
+if hashlib.sha256(raw).hexdigest()!="4c753d9955088e7ddc620f7ccc46071335288bb6e1b8511433c5f43fa05ba1f5":
     raise SystemExit("canonical bootstrap contract changed")
 before=b'exec mmdebstrap --mode=root --variant=minbase --architectures=amd64'
 after=(b'packages+=,fastfetch=2.40.4+dfsg-1,linux-image-6.12.122+deb13-amd64=6.12.122-1\n'
@@ -180,17 +180,18 @@ PY
   cd -- "$mm_bin"
   [[ ! -e ./tarfilter && ! -L ./tarfilter ]] || die 'unexpected local tarfilter override'
   sudo -n /usr/bin/env PATH="$mm_path" MAYOS_QA_MMDEBSTRAP="$mm" MAYOS_QA_TRIXIE_KEYRING="$d/trixie-all.gpg" \
-    MAYOS_KERNEL=debian MAYOS_PINYIN=0 MAYOS_APT_MIRROR=https://deb.debian.org/debian \
+    MAYOS_KERNEL=debian MAYOS_PINYIN=1 MAYOS_APT_MIRROR=https://deb.debian.org/debian \
     MAYOS_APT_SECURITY=https://security.debian.org/debian-security \
     /bin/bash -- "$bootcopy" "$root"
 )
 sudo -n /usr/bin/python3 -I -B "$qa/signed-inputs.py" prove-root "$d" "$root/var/lib/dpkg/status" "$root/usr/bin/fastfetch"
-sudo -n env -u MAYOS_PORTABLE_PUBLIC_KEY -- "$src/linux/installed/package-root" "$root" "$release" "$desktop" "$rootimg"
+sudo -n env -u MAYOS_PORTABLE_PUBLIC_KEY -u MAYOS_FEATURE_PATCH_PUBLIC_KEY -- "$src/linux/installed/package-root" "$root" "$release" "$desktop" "$rootimg"
 [[ -f $rootimg && ! -L $rootimg && $(stat -c '%s' "$rootimg") == 1610612736 ]] || die 'wrong fresh ext4 source'
 sudo -n chown -- "$(id -u):$(id -g)" "$rootimg"
 chmod 0400 "$rootimg"
 root_sha=$(sha256sum "$rootimg" | cut -d' ' -f1)
 /usr/bin/python3 -I -B "$qa/signed-inputs.py" prove-seat "$d" "$rootimg" "$root_sha"
+/usr/bin/python3 -I -B "$qa/b6-release-gate.py" root "$src" "$rootimg"
 for mod in mayos_devices.py mayos_portable.py portable_store.py deb_portable.py; do
   want=$(sha256sum "$src/linux/apps/$mod" | cut -d' ' -f1)
   got=$(debugfs -R "cat /usr/lib/mayos/apps/$mod" "$rootimg" | sha256sum | cut -d' ' -f1)
@@ -200,11 +201,11 @@ factory=$(debugfs -R 'cat /usr/share/mayos/wallpapers/mayos-factory-4k.png' "$ro
 [[ $factory == 149f9189cedb3ab8464f9121e5d9db65b2f21885b73f4d9e947ddd5e77ea119d ]] || die 'factory wallpaper drift'
 busy=$work/busybox.static
 sudo -n install -m 0755 "$root/usr/bin/busybox" "$busy"
-iso=$work/MayOS-esd-qa.iso
+iso=$work/MayOS-B6.iso
 /usr/bin/python3 -B "$src/scripts/linux_installed_iso.py" \
   --root-image "$rootimg" --busybox "$busy" --output "$iso" \
   --payload-format esd --esd-sdk "$sdk" --esd-sdk-sha256 "$sdk_sha" \
-  --esd-root-sha256 "$root_sha" --installer-test-display
+  --esd-root-sha256 "$root_sha"
 [[ $(sha256sum "$rootimg" | cut -d' ' -f1) == "$root_sha" && $(sha256sum "$sdk/manifest.sha256" | cut -d' ' -f1) == "$sdk_sha" ]] || die 'input changed during ESD build'
 [[ ! -e $src/build/cat_image.h ]] || die 'installer rebuilt an excluded asset'
 # D88: the reviewed ESD backend writes /install.esd, not /system.esd.
@@ -254,17 +255,18 @@ xorriso -no_rc -osirrox on -indev "$iso" -extract /root.sha256 "$work/records/me
    $(stat -c %s -- "$work/records/media-root.sha256") == 65 &&
    $(cat "$work/records/media-root.sha256") == "$root_sha" ]] || die 'readback ESD root mismatch'
 printf '%s\n' 'Verified actual ISO root checksum readback.'
+/usr/bin/python3 -I -B "$qa/b6-release-gate.py" medium "$src" "$iso"
 chmod 0400 "$iso"
 iso_sha=$(sha256sum "$iso" | cut -d' ' -f1)
 /usr/bin/python3 -I -B - "$work" "$iso_sha" "$root_sha" "$sdk_sha" "$release" "$MAYOS_QA_SOURCE_LOCK_SHA256" <<'PY'
 from pathlib import Path
 import json,sys
 work=Path(sys.argv[1])
-iso=work/"MayOS-esd-qa.iso"
+iso=work/"MayOS-B6.iso"
 with (work/"records"/"build.json").open("x") as f:
     json.dump(dict(zip(("iso_sha256","root_sha256","sdk_sha256","release","source_lock_sha256"),sys.argv[2:])) |
-              {"schema":1,"variant":"D86-no-easter-native-qa","iso_size":iso.stat().st_size,
+              {"schema":1,"variant":"B6-stock-linux-esd","iso_size":iso.stat().st_size,
                "payload":"esd","bios_catalog":True,"uefi_catalog":True,"hp5":False,
                "fastfetch_receipt": "debian/fastfetch-closure.json", "seat_receipt": "debian/local-seat.json"},f,sort_keys=True)
 PY
-printf 'Ephemeral ESD QA ISO inspected, not published: %s\n' "$iso_sha"
+printf 'B6 stock release candidate inspected, not published: %s\n' "$iso_sha"

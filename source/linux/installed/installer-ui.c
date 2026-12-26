@@ -195,12 +195,24 @@ static void welcome_screen(void) {
     if(hardware_preview)
         heading("安装 MayOS","硬件兼容预览版。仅限空白整盘，不支持升级。",-1);
     else heading("安装 MayOS","选择安装方式。安装和升级都可以离线完成。",-1);
-    card(IY+80,hardware_preview?2:3,71);
+    card(IY+80,hardware_preview?2:4,hardware_preview?71:57);
     choose_row("全新安装","将 MayOS 安装到一块独立的空白磁盘。",ART(DISK),"next");
     if(!hardware_preview)choose_row("升级已有系统","使用文本升级程序将新版写入备用系统槽。",-GLYPH(UPDATES),"upgrade");
     choose_row("文本安装器","切换至键盘操作的文本安装程序。",-GLYPH(TERMINAL),"text");
+    if(!hardware_preview)choose_row("如何恢复用户备份","在独立 Linux 桌面从备份导出文件，不执行安装。",-GLYPH(DOCUMENT),"recoveryhelp");
     footer("退出安装","quit",0,NULL,NULL);
     pref_right(IX+IW,IB+5,320,"x86_64  ·  离线安装",muted);
+}
+static void recovery_help_screen(void) {
+    menu_row=0;
+    heading("离线恢复用户备份","本页仅说明操作，不会挂载或更改磁盘。",ART(DISK));
+    card(IY+76,4,45);
+    kv("运行环境","独立 Linux 桌面 · 普通用户");
+    kv("介质内目录","recovery/");
+    kv("离线程序","MayOS-Recovery.pyz");
+    kv("使用说明","README-zh.txt");
+    helper(424,"请在独立桌面先校验备份，再导出到另一块可移动介质。");
+    footer(NULL,NULL,1,NULL,NULL);
 }
 static void preferences_screen(void) {
     menu_row=1;
@@ -405,6 +417,7 @@ EXPORT int mayos_render(uint32_t *destination,const char **state) {
     draw_clip_right=bounds->x+bounds->w-1;draw_clip_bottom=bounds->y+bounds->h-1;
     draw_clip_active=1;
     if(is_page("welcome"))welcome_screen();
+    else if(is_page("recoveryhelp")&&!hardware_preview)recovery_help_screen();
     else if(is_page("preferences"))preferences_screen();
     else if(is_page("disks"))disks_screen();
     else if(is_page("media")||is_page("check")||is_page("writing"))busy_screen();

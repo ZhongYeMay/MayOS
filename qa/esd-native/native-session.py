@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import runpy
 import select
 import shutil
 import stat
@@ -22,9 +23,10 @@ GIB=1<<30
 MIB=1<<20
 DISK=32*GIB
 FRAME=(1920,1080)
-SOURCE="5940a4e7b4f940a68b3519e5d8748f31b44283b874383af00bd1fde371435824"
+SOURCE="caaef0baa9ee413041abc60dd63ea36e942dedf77771d055364b229cbb043fc6"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
+RELEASE_GATE=runpy.run_path(str(Path(__file__).with_name("b6-release-gate.py")))
 OVMF_CODE=Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
 OVMF_VARS=Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
 
@@ -374,7 +376,7 @@ def compact(s):
 FRAME_GATES = frozenset(("installer-welcome-frame", "installer-owned-disk-row",
                          "installer-permission-phrase", "installed-oobe-welcome",
                          "installed-system-menu", "installed-about",
-                         "installed-native-terminal", "installed-fastfetch"))
+                         "installed-native-terminal", "installed-fastfetch", "b6-notification-center", "b6-updates-control", "b6-update-and-backup", "b6-thunar", "b6-thunar-home"))
 
 def wait_frame(q,path,check,seconds=50,*,gate):
     need(gate in FRAME_GATES,"unknown fixed native frame gate")
@@ -508,6 +510,7 @@ def safe_prewelcome_diagnostic(q, serial, frame, when):
         print("Pre-welcome diagnostic unavailable (non-acceptance).", flush=True)
 
 def installer(q,s,frame):
+    RELEASE_GATE["boot_release"](q,s)
     try:
         wait_serial(s,"MAYOS_INSTALL_PAGE=welcome",360,
                     mid_probe=lambda:safe_prewelcome_diagnostic(q,s,frame,"mid_wait"))
@@ -794,6 +797,7 @@ def desktop(q,s,frame):
         raise
     outdir=s.parent
     shutil.copyfile(frame,outdir/ABOUT)
+    RELEASE_GATE["from_about"](q,frame,(wait_frame,words,compact,region))
     focus_cursor=terminal_snapshot_cursor(s)
     q.key("f1") # actual installed X11 global native Terminal opener
     last_terminal_checks=None
@@ -818,6 +822,11 @@ def desktop(q,s,frame):
     shutil.copyfile(frame,outdir/FAST)
     result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_mayshell_f1":True,
             "captures":{n:{"sha256":sha(outdir/n),"width":1920,"height":1080,"origin":"QMP screendump PNG"} for n in (ABOUT,FAST)}}
+    RELEASE_GATE["gui_features"](q,frame,(wait_frame,at,words,compact))
+    q.key("f1")
+    RELEASE_GATE["gui_thunar"](q,frame,(wait_frame,words,compact))
+    q.key("f1")
+    result.update(b6_notification_center=True,b6_update_backup_ui=True,b6_thunar_home=True)
     q.type("shutdown");q.key("ret")
     wait_installed_serial(s,"MayOS Linux desktop: requesting power off via logind",cursor,30)
     return result
@@ -837,10 +846,10 @@ def main(argv):
     want=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"mayos-native-qa"
     need(work==want and work.resolve(strict=True)==work and work.stat().st_uid==os.getuid(),"wrong private run root")
     report=json.loads((work/"records/build.json").read_text())
-    need(report["variant"]=="D86-no-easter-native-qa" and report["release"]=="0.5.4"
+    need(report["variant"]=="B6-stock-linux-esd" and report["release"]=="0.5.4"
          and report["payload"]=="esd" and report["bios_catalog"] is report["uefi_catalog"] is True
          and report["hp5"] is False and report["source_lock_sha256"]==SOURCE,"wrong genuine build record")
-    iso=work/"MayOS-esd-qa.iso"
+    iso=work/"MayOS-B6.iso"
     immutable(iso,report["iso_size"])
     iso_ck=sha(iso)
     need(iso_ck==report["iso_sha256"],"ISO SHA changed")

@@ -34,12 +34,12 @@ PROGRESS = {
 FLOW = ("welcome", "preferences", "media", "disks", "check", "partition",
         "account", "summary", "permission", "writing", "done")
 FOCUS = {"disks": "drive0", "partition": "home", "account": "password",
-         "permission": "consent", "done": "restart", "quit": "back",
+         "recoveryhelp": "back", "permission": "consent", "done": "restart", "quit": "back",
          "error": "choose"}
 ORDER = ("drive0", "drive1", "drive2", "drive3", "home", "password",
          "verify", "consent", "phrase", "next", "restart", "maxhome",
          "reset", "refresh", "prevpage", "nextpage", "choose", "text",
-         "upgrade", "back", "quit", "poweroff")
+         "upgrade", "recoveryhelp", "back", "quit", "poweroff")
 FIELDS = ("home", "password", "verify", "phrase")
 SERIAL = None
 
@@ -271,8 +271,12 @@ class Installer:
         self.select(cmd)
         if cmd == "next":
             self.advance()
+        elif cmd == "recoveryhelp" and self.page == "welcome" and not disk.HARDWARE:
+            self.visit("recoveryhelp")
         elif cmd == "back":
-            if self.page == "quit":
+            if self.page == "recoveryhelp":
+                self.visit("welcome")
+            elif self.page == "quit":
                 self.visit(self.back_from_quit)
             elif self.page == "partition":
                 self.visit("disks")

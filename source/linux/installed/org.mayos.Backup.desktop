@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Backup and Recovery
+Name[zh_CN]=备份与恢复
+Comment=Separate user-data backup and safe restoration
+Exec=/usr/bin/python3 -I /usr/lib/mayos/apps/mayos_backup.py
+Icon=org.mayos.Portable
+Terminal=false
+Categories=Settings;
+StartupWMClass=MayOSBackup

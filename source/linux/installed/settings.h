@@ -17,7 +17,8 @@ typedef enum {
     PREF_NET_REFRESH, PREF_BROWSER, PREF_POINTER_STYLE, PREF_POINTER_SIZE,
     PREF_SOURCE, PREF_APPLY_CURSOR, PREF_LANGUAGE, PREF_CANCEL, PREF_APPLY,
     PREF_CHECK, PREF_DOWNLOAD, PREF_TIME_FORMAT, PREF_TIME_ZONE, PREF_TIME_SHIFT,
-    PREF_HW_DEVICES, PREF_HW_SCAN, PREF_HW_SELECT, PREF_HW_NEXT, PREF_WIFI, PREF_WIFI_NET, PREF_WIFI_AUTO, PREF_DISC, PREF_ASSIST
+    PREF_HW_DEVICES, PREF_HW_SCAN, PREF_HW_SELECT, PREF_HW_NEXT, PREF_WIFI, PREF_WIFI_NET, PREF_WIFI_AUTO, PREF_DISC, PREF_ASSIST,
+    PREF_FEATURE_PATCH_VERIFY, PREF_USER_BACKUP, PREF_INPUT_OPTIONS
 } PrefAction;
 typedef struct {
     int x, y, w, h;
@@ -41,6 +42,12 @@ static int pref_personal_page;
 static u32 pref_network_time;
 static MayNetworkSnapshot pref_network;
 static void settings_browser_open(void);
+int platform_input_options_ready(void);
+int platform_input_options_open(int chinese);
+int platform_feature_patch_ready(void);
+int platform_feature_patch_open(void);
+int platform_backup_ready(void);
+int platform_backup_open(void);
 
 static u32 pref_tint(void) {
     return accent_choice || high_contrast ? accent : dark ? 0x9cbdff : 0x245ba7;
@@ -131,12 +138,16 @@ static void pref_link(int x, int y, int w, int h, int icon, int page, const char
  * unless the corresponding local decoder has produced a complete frame. */
 static void pref_screen(int x, int y, int w, int h, int night, int style) {
     const u32 *image=NULL;
-    if (!high_contrast) {
+    /* Match the installed desktop: no invented image when Bing has no cache. */
+    if (style==DESKTOP_BING) {
+        image=high_contrast?NULL:wallpaper_date[0]?daily_wallpaper:factory_frame();
+        if (!image) { rect(x,y,w,h,bg);return; }
+    } else if (!high_contrast) {
         int slot=appearance_slot(style);
         if (style==DESKTOP_FACTORY || slot>=0)
             image=slot>=0 && local_slot==slot && local_picture_ready?local_wallpaper:factory_frame();
-        else if ((style==DESKTOP_MIKU && desktop_style==DESKTOP_MIKU && miku_wallpaper_ready) ||
-                 (style==DESKTOP_BING && wallpaper_date[0])) image=daily_wallpaper;
+        else if (style==DESKTOP_MIKU && desktop_style==DESKTOP_MIKU && miku_wallpaper_ready)
+            image=daily_wallpaper;
     }
     const u32 base=night?0x10111b:0xe8ebf4;
     u32 tone=style==DESKTOP_MIKU?MAY_MIKU_AQUA:night?0x879fe1:0x6f96cb;
@@ -167,7 +178,7 @@ static void pref_monitor(int x, int y) {
     soft_roundrect(x,y,123,67,7,blend(ink,pref_card_color(),111));
     soft_roundrect(x+1,y+1,121,65,6,0x050509);
     pref_screen(x+4,y+4,115,59,dark,desktop_style);
-    if (desktop_style!=DESKTOP_FACTORY && appearance_slot(desktop_style)<0)
+    if (desktop_style!=DESKTOP_FACTORY && desktop_style!=DESKTOP_BING && appearance_slot(desktop_style)<0)
         linux_wordmark(x+39,y+26,46,dark?0xf3f3fb:0x101118);
 }
 static int pref_sidebar(const Window *w) {
@@ -319,7 +330,11 @@ static void pref_wallpaper_sources(int x,int y,int w) {
     const char *state;
     if (high_contrast) state=S("高对比度下暂停图片壁纸","Image wallpapers paused in high contrast");
     else if (!platform_bing_is_enabled()) state=S("点选 Bing 启用","Select Bing to enable");
-    else if (!wallpaper_date[0]) state=S("暂无缓存，使用出厂壁纸","No cached photo · using factory wallpaper");
+    else if (!wallpaper_date[0]) {
+        if (desktop_style!=DESKTOP_BING) state=S("本次会话未载入照片","No photo loaded this session");
+        else state=factory_frame()?S("暂无缓存，使用出厂壁纸","No cached photo · using factory wallpaper")
+                                  :S("暂无照片，使用纯色背景","No photo available · using solid background");
+    }
     else {
         snprintf(saved,sizeof(saved),"%s %.4s-%.2s-%.2s",S("本机缓存","Cached photo"),
                  wallpaper_date,wallpaper_date+4,wallpaper_date+6);
@@ -869,13 +884,33 @@ static void pref_about(PrefPane p) {
     pref_button(x,y,159,settings_label(SETTINGS_CREDITS),PREF_PAGE,SETTINGS_CREDITS,0);
     pref_button(x+w-159,y,159,L(UPDATES),PREF_PAGE,SETTINGS_UPDATES,0);
 }
+/* A read-only local package inspector, independent of the ISO update worker. */
+static void pref_feature_patch_header(int x, int y, int width) {
+    if (settings_tab==SETTINGS_UPDATES && width>=300 && platform_feature_patch_ready())
+        pref_button(x+width-182,y,182,S("校验功能补丁","Verify feature patch"),PREF_FEATURE_PATCH_VERIFY,0,0);
+}
+static void pref_input_header(int x,int y,int width) {
+    if (settings_tab==SETTINGS_LANGUAGE && width>=292 && platform_input_options_ready())
+        pref_button(x+width-140,y,140,S("输入法…","Input method…"),PREF_INPUT_OPTIONS,0,0);
+}
+static void pref_feature_patch_action(void) {
+    if (settings_tab!=SETTINGS_UPDATES) return;
+    if (!platform_feature_patch_open())
+        notify(S("无法打开功能补丁校验器","Could not open feature patch verifier"));
+}
+static void pref_backup_row(int x,int y,int w) {
+    int backup=w>=340 && platform_backup_ready();
+    pref_fit(x+16,y+51,w-(backup?202:32),platform_kernel(),muted);
+    if (backup)
+        pref_button(x+w-186,y+44,170,S("备份与恢复","Backup & recovery"),PREF_USER_BACKUP,0,0);
+}
 static void pref_updates(PrefPane p) {
     int x=p.x,y=p.y,w=p.w;
     int busy=remote_loading || media_state==1 || media_state==3;
     pref_card(x,y,w,83);
     linux_wordmark(x+15,y+16,94,ink);
     text(x+127,y+20,MAYOS_VERSION,ink);
-    pref_fit(x+16,y+51,w-32,platform_kernel(),muted);
+    pref_backup_row(x,y,w);
     if (!busy) pref_button(x+w-186,y+14,170,S("从 GitHub 检查","Check GitHub"),PREF_CHECK,0,1);
     else if (remote_loading) pref_right(x+w-16,y+19,w-250,S("正在检查…","Checking…"),muted);
     y+=95+p.extra/9;
@@ -1020,6 +1055,8 @@ static void settings(Window *w) {
     if (settings_tab==SETTINGS_PERSONAL)
         pref_button(left+width-165,y,165,pref_reset_armed?S("再次点击确认重置","Confirm reset"):
                     S("还原默认外观","Reset appearance"),PREF_RESET,0,pref_reset_armed);
+    else if (settings_tab==SETTINGS_LANGUAGE) pref_input_header(left,y,width);
+    else if (settings_tab==SETTINGS_UPDATES) pref_feature_patch_header(left,y,width);
     else if (settings_tab==SETTINGS_GENERAL) {
         const char *status=disk_ready?S("本地配置","Local profile"):S("临时会话","Temporary session");
         pref_right(left+width,y+5,222,status,muted);
@@ -1251,6 +1288,16 @@ static void pref_action(PrefTarget t, int px) {
         break;
     case PREF_CANCEL: language_choice=display_language; language_save_failed=0; break;
     case PREF_APPLY: locale_apply(); break;
+    case PREF_FEATURE_PATCH_VERIFY: pref_feature_patch_action(); break;
+    case PREF_INPUT_OPTIONS:
+        if (settings_tab==SETTINGS_LANGUAGE && !platform_input_options_open(
+                display_language==MAY_ZH_HANS || display_language==MAY_ZH_HANT))
+            notify(S("无法打开输入法设置","Could not open input preferences"));
+        break;
+    case PREF_USER_BACKUP:
+        if (settings_tab==SETTINGS_UPDATES && !platform_backup_open())
+            notify(S("无法打开用户数据备份","Could not open user data backup"));
+        break;
     case PREF_CHECK:
         if (!remote_loading && media_state!=1 && media_state!=3) {
             if (media_state!=4) media_state=0;

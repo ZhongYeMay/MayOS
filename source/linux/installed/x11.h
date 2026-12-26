@@ -11,6 +11,7 @@
 #include "portable_links.h"
 #include "../may_xim.h"
 #include "notes_clipboard.h"
+#include "notifications_client.h"
 
 static MayXim x_ime;
 static int x_ime_focused;
@@ -55,12 +56,17 @@ static Display *x_display;
 static Window x_window;
 static XImage *x_image;
 static Atom x_close, x_clients, x_active, x_request_close, x_appearance;
-static Window x_portable_dialog_owner;
+/* Application owner of the focused transient chain, if any. Only for
+ * identity and document selection: never dispatch menu actions to it. */
+static Window x_focused_dialog_owner;
 static Window x_firefox, x_photos, x_files, x_archive, x_focused;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
 static pid_t photos_child, screenshot_child, archive_child, files_child;
+/* Thunar can forward a folder request to the running instance. Reap each
+ * short-lived CLI child by its own PID, never another desktop app's. */
+static pid_t thunar_children[8];
 static pid_t system_app_children[SYSTEM_APP_COUNT];
 static Window x_system_apps[SYSTEM_APP_COUNT];
 static int screenshot_pending;
@@ -129,7 +135,7 @@ static Window *x11_windows(Atom property, unsigned long *count) {
 /* Openbox does not change _NET_CLIENT_LIST when a background window is
  * minimized. Watch ICCCM WM_STATE on the selected client of each Dock app;
  * drawing, hit testing and hover animation must never query X synchronously. */
-enum { X_DOCK_FILES = SYSTEM_APP_COUNT, X_DOCK_PHOTOS, X_DOCK_ARCHIVE, X_DOCK_COUNT };
+enum { X_DOCK_FILES = SYSTEM_APP_COUNT, X_DOCK_PHOTOS, X_DOCK_ARCHIVE, X_DOCK_FIREFOX, X_DOCK_COUNT };
 static Atom x_wm_state;
 static struct { Window window; int minimized; } x_dock[X_DOCK_COUNT];
 
@@ -145,21 +151,23 @@ static void x11_read_dock_state(unsigned slot) {
     if (data) XFree(data);
 }
 
+static long x11_menu_event_mask(Window window);
+
 static void x11_watch_dock(unsigned slot, Window window) {
     if (x_dock[slot].window == window) return;
-    if (x_dock[slot].window) XSelectInput(x_display, x_dock[slot].window, NoEventMask);
+    Window old = x_dock[slot].window;
+    if (old) XSelectInput(x_display, old, x11_menu_event_mask(old));
     x_dock[slot].window = window;
     if (!window) return;
-    XSelectInput(x_display, window, PropertyChangeMask);
+    XSelectInput(x_display, window, PropertyChangeMask | x11_menu_event_mask(window));
     x11_read_dock_state(slot);
 }
 
 static int x11_dock_state(unsigned slot) {
     if (!x_dock[slot].window) return MAY_WINDOW_CLOSED;
     if (x_dock[slot].minimized) return MAY_WINDOW_MINIMIZED;
-    int focused = x_dock[slot].window == x_focused ||
-                  (slot == SYSTEM_APP_PORTABLE && x_dock[slot].window == x_portable_dialog_owner);
-    return focused ? MAY_WINDOW_FOCUSED : MAY_WINDOW_RUNNING;
+    Window app_focus = x_focused_dialog_owner ? x_focused_dialog_owner : x_focused;
+    return x_dock[slot].window == app_focus ? MAY_WINDOW_FOCUSED : MAY_WINDOW_RUNNING;
 }
 
 int platform_desktop_focused(void) {
@@ -177,6 +185,8 @@ static int x11_ignore_stale_window(Display *display, XErrorEvent *event) {
 /* Deliver a requested folder only once the WM has registered the Files client. */
 static enum FilesPlace pending_place;
 static void send_files_place(void) {
+    const char *provider = getenv("MAYOS_FILE_MANAGER");
+    if (provider && strcmp(provider, "native")) return;
     if (!x_files || pending_place == FILES_RESUME) return;
     XEvent ev = {0};
     ev.xclient.type = ClientMessage;
@@ -195,13 +205,27 @@ static void x11_refresh_apps(void) {
     Window *active = x11_windows(x_active, &count);
     x_focused = count ? active[0] : None;
     if (active) XFree(active);
-    x_portable_dialog_owner = None;
-    if (x_focused && x_focused != x_window)
-        XGetTransientForHint(x_display, x_focused, &x_portable_dialog_owner);
+    x_focused_dialog_owner = None;
+    Window app_focus = x_focused;
+    if (x_focused && x_focused != x_window) {
+        /* A file chooser or its nested confirmation can use a toolkit class
+         * unrelated to its parent. The menu and all Dock slots must follow
+         * the same document; mapping or stacking order cannot tell us which. */
+        Window parent;
+        for (int depth = 0; depth < 6 && XGetTransientForHint(x_display, app_focus, &parent) &&
+             parent && parent != app_focus && parent != DefaultRootWindow(x_display); ++depth)
+            app_focus = parent;
+        if (app_focus != x_focused) x_focused_dialog_owner = app_focus;
+    }
     /* Prefer the active client, then the last selected client still alive.
      * Opening the launcher itself must not change the document to be restored. */
+    const char *provider = getenv("MAYOS_FILE_MANAGER");
+    /* Bare development desktops retain the legacy class. Packaged sessions
+     * explicitly export the staged build choice, including 'unconfigured'. */
+    const char *files_class = !provider || !strcmp(provider, "native") ? "MayOSFiles" :
+                              !strcmp(provider, "thunar") ? "Thunar" : "";
     struct { const char *name; Window *slot; Window previous; } managed[] = {
-        {"MayOSFiles", &x_files, x_files},
+        {files_class, &x_files, x_files},
         {"MayOSPhotos", &x_photos, x_photos},
         {"MayOSArchive", &x_archive, x_archive},
         {"MayOSPDFReader", &x_system_apps[SYSTEM_APP_PDF], x_system_apps[SYSTEM_APP_PDF]},
@@ -212,6 +236,11 @@ static void x11_refresh_apps(void) {
         {"MayOSPortableApps", &x_system_apps[SYSTEM_APP_PORTABLE], x_system_apps[SYSTEM_APP_PORTABLE]},
     };
     const unsigned app_count = sizeof managed / sizeof managed[0];
+    /* Keep the selected browser document through a click on the shell or
+     * another app. Prefer a transient dialog's managed owner, so a chooser
+     * does not replace its document as the Dock's target. No Firefox chrome or
+     * key bindings are changed. Fall back to mapping order if it closed. */
+    Window previous_firefox = x_firefox;
     x_firefox = None;
     for (unsigned i = 0; i < app_count; i++) *managed[i].slot = None;
     Window *clients = x11_windows(x_clients, &count);
@@ -224,13 +253,11 @@ static void x11_refresh_apps(void) {
         int firefox = hint.res_class && (!strcasecmp(hint.res_class, "firefox") ||
                                          !strcasecmp(hint.res_class, "firefox-esr"));
         for (unsigned i = 0; hint.res_class && i < app_count; i++) {
-            if (strcasecmp(hint.res_class, managed[i].name)) continue;
+            if (!managed[i].name[0] || strcasecmp(hint.res_class, managed[i].name)) continue;
             Window *slot = managed[i].slot;
-            Window focused = (slot == &x_system_apps[SYSTEM_APP_PORTABLE] && x_portable_dialog_owner)
-                          ? x_portable_dialog_owner : x_focused;
-            if (!*slot || window == focused) {
+            if (!*slot || window == app_focus) {
                 *slot = window;
-            } else if (*slot != focused) {
+            } else if (*slot != app_focus) {
                 /* Openbox can coalesce focus notifications before a launcher
                  * request. Use actual stacking order, not mapping order. */
                 if (!stack)
@@ -248,7 +275,9 @@ static void x11_refresh_apps(void) {
         }
         if (hint.res_name) XFree(hint.res_name);
         if (hint.res_class) XFree(hint.res_class);
-        if (firefox && (!x_firefox || window == x_focused)) x_firefox = window;
+        if (firefox && (!x_firefox || window == app_focus ||
+                        (x_firefox != app_focus && window == previous_firefox)))
+            x_firefox = window;
     }
     if (stack) XFree(stack);
     send_files_place();
@@ -256,6 +285,7 @@ static void x11_refresh_apps(void) {
     x11_watch_dock(X_DOCK_FILES, x_files);
     x11_watch_dock(X_DOCK_PHOTOS, x_photos);
     x11_watch_dock(X_DOCK_ARCHIVE, x_archive);
+    x11_watch_dock(X_DOCK_FIREFOX, x_firefox);
     for (unsigned i = 0; i < SYSTEM_APP_COUNT; i++) x11_watch_dock(i, x_system_apps[i]);
     x11_menu_refresh();
 }
@@ -276,6 +306,12 @@ static void x11_window_message(Window target, Atom message, long first, long sec
 
 #include "focus_menu.h"
 #include "display_trial.h"
+
+/* Dock and focus-menu subscriptions use the same X connection. Changing
+ * the selected Dock document must not clear an active menu's geometry watch. */
+static long x11_menu_event_mask(Window window) {
+    return window == menu_owner ? PropertyChangeMask | StructureNotifyMask : NoEventMask;
+}
 
 /* The shell is also a maximized X client. Keep its wallpaper underneath
  * standalone apps; promote it only for embedded UI and popups. */
@@ -524,7 +560,22 @@ static int x11_decode_key(XKeyEvent *event, int *key) {
     return 0;
 }
 
+/* The executable may fail after posix_spawn succeeds (for example a moved
+ * XDG folder). Surface that failure in MayOS instead of a silent Dock click. */
+static int x11_reap_thunar(void) {
+    int failed = 0;
+    for (unsigned i = 0; i < sizeof(thunar_children) / sizeof(thunar_children[0]); i++) {
+        int status;
+        if (thunar_children[i] && waitpid(thunar_children[i], &status, WNOHANG) == thunar_children[i]) {
+            if (WIFEXITED(status) && WEXITSTATUS(status) != 0) failed = 1;
+            thunar_children[i] = 0;
+        }
+    }
+    return failed;
+}
+
 static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
+    may_notice_reap();
     x_notes_action_time = CurrentTime;
     int repaint = x_notes.requestor && may_notes_clip_expire(&x_notes, x11_notes_clock(), x11_notes_reply);
     if (menu_clear_buttons) {
@@ -535,6 +586,10 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
     for (unsigned i = 0; i < sizeof(firefox_children) / sizeof(firefox_children[0]); i++)
         if (firefox_children[i] && waitpid(firefox_children[i], NULL, WNOHANG) == firefox_children[i])
             firefox_children[i] = 0;
+    if (x11_reap_thunar()) {
+        gui_files_launch_failed();
+        repaint = 1;
+    }
     if (files_child && waitpid(files_child, NULL, WNOHANG) == files_child) {
         files_child = 0;
         pending_place = FILES_RESUME;
@@ -739,11 +794,25 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
 }
 
 int platform_files_ready(void) {
-    return geteuid() != 0 && access(MAYOS_FILES_PATH, X_OK) == 0;
+    const char *provider = getenv("MAYOS_FILE_MANAGER");
+    if (geteuid() == 0) return 0;
+    if (provider && !strcmp(provider, "thunar"))
+        return access("/usr/bin/thunar", X_OK) == 0 && access("/usr/lib/mayos/thunar-place", X_OK) == 0;
+    return (!provider || !strcmp(provider, "native")) && access(MAYOS_FILES_PATH, X_OK) == 0;
 }
 
 int platform_files_state(void) {
     return x11_dock_state(X_DOCK_FILES);
+}
+
+int platform_files_thunar_places(void) {
+    const char *provider = getenv("MAYOS_FILE_MANAGER");
+    return provider && !strcmp(provider, "thunar");
+}
+
+int platform_files_parent_ready(void) {
+    const char *provider = getenv("MAYOS_FILE_MANAGER");
+    return (!provider || !strcmp(provider, "native")) && platform_files_state() != 0;
 }
 
 void platform_files_window_action(int close) {
@@ -753,7 +822,39 @@ void platform_files_window_action(int close) {
 }
 
 int platform_files_location(enum FilesPlace place) {
+    const char *provider = getenv("MAYOS_FILE_MANAGER");
+    if (provider && strcmp(provider, "native") && strcmp(provider, "thunar")) return 0;
     x11_refresh_apps();
+    if (provider && !strcmp(provider, "thunar")) {
+        if (!platform_files_ready()) return 0;
+        if (place == FILES_RESUME && x_files) {
+            x11_window_message(x_files, x_active, 2, CurrentTime, x_focused);
+            return 1;
+        }
+        char *where;
+        switch (place) {
+        case FILES_RESUME: case FILES_HOME: where = "home"; break;
+        case FILES_DOCUMENTS: where = "documents"; break;
+        case FILES_DESKTOP: where = "desktop"; break;
+        case FILES_TRASH: where = "trash"; break;
+        default: return 0; /* parent needs Thunar's own active view */
+        }
+        /* A duplicate Dock click before the first window maps is not a new
+         * document request. An explicit destination must never be dropped. */
+        const unsigned limit = sizeof(thunar_children) / sizeof(thunar_children[0]);
+        unsigned free_slot = limit;
+        for (unsigned i = 0; i < limit; i++) {
+            if (thunar_children[i] && place == FILES_RESUME) return 1;
+            if (!thunar_children[i] && free_slot == limit)
+                free_slot = i;
+        }
+        if (free_slot == limit) return 0;
+        char *args[] = {"thunar-place", where, NULL};
+        pid_t child;
+        if (posix_spawn(&child, "/usr/lib/mayos/thunar-place", NULL, NULL, args, environ)) return 0;
+        thunar_children[free_slot] = child;
+        return 1;
+    }
     if (x_files) {
         pending_place = place;
         send_files_place();
@@ -858,11 +959,15 @@ int platform_browser_ready(void) {
 }
 
 int platform_browser_state(void) {
-    return !x_firefox ? 0 : x_firefox == x_focused ? 2 : 1;
+    return x11_dock_state(X_DOCK_FIREFOX);
 }
+
+static int x11_raise_app_dialog(Window app);
 
 void platform_browser_window_action(int close) {
     if (!x_firefox) return;
+    /* Do not close the underlying document while Firefox has an open chooser. */
+    if (close && x11_raise_app_dialog(x_firefox)) return;
     if (close) x11_window_message(x_firefox, x_request_close, CurrentTime, 2, 0);
     else
         XIconifyWindow(x_display, x_firefox, DefaultScreen(x_display));
@@ -870,7 +975,9 @@ void platform_browser_window_action(int close) {
 
 int platform_browser_open(void) {
     if (!platform_browser_ready()) return 0;
+    x11_refresh_apps();
     if (x_firefox) {
+        if (x11_raise_app_dialog(x_firefox)) return 1;
         x11_window_message(x_firefox, x_active, 2, CurrentTime, x_focused);
         serial("MayOS Linux: Firefox restored from the desktop\n");
         return 1;

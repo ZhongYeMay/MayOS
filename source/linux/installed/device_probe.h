@@ -12,13 +12,16 @@
 enum { PN_STORAGE, PN_NET, PN_WIFI, PN_VIDEO, PN_AUDIO, PN_HID, PN_CAMERA,
        PN_HOST, PN_BLUETOOTH, PN_OTHER, PN_COUNT };
 enum { PN_NO_HINT, PN_MISSING, PN_PRESENT, PN_UNKNOWN };
-enum { PN_MAX=128, PN_LIMIT=512 };
+enum { PN_MAX=128, PN_LIMIT=512, PN_DETAIL_CAP=6 };
+enum { PN_PCI_SDHCI=0x0805 };
 typedef struct {
     dev_t dev;
     ino_t ino;
-    int bus, kind, binding, transport, hint, multiple, trusted;
+    int bus, kind, binding, transport, hint, multiple, trusted, sd_host;
     unsigned vendor, product;
     char driver[48], candidate[48];
+    int match_count;
+    struct { unsigned short id; unsigned char availability; } matches[PN_DETAIL_CAP];
 } PnDevice;
 
 typedef struct {
@@ -27,7 +30,7 @@ typedef struct {
 } PnInventory;
 
 static int pn_pci_kind(unsigned cls) {
-    if ((cls>>16)==1 || (cls>>8)==0x805) return PN_STORAGE;
+    if ((cls>>16)==1 || (cls>>8)==PN_PCI_SDHCI) return PN_STORAGE;
     if ((cls>>16)==2) return PN_NET;
     if ((cls>>16)==3) return PN_VIDEO;
     if ((cls>>8)==0x401 || (cls>>8)==0x403) return PN_AUDIO;
@@ -70,21 +73,33 @@ static int pn_alias(PnDevice *d,const char *alias,unsigned cls) {
  * Test the trusted paths, never interpolate any string read from USB or PCI. */
 static void pn_match(PnDevice *d,const char *root,const char *alias) {
     int first=-1, missing=0,present=0,unknown=0;
+    /* One module can have multiple overlapping aliases. Count modules, not
+     * matched rules, and report on-disk state once per module. */
+    unsigned char seen[sizeof(pn_modules)/sizeof(*pn_modules)]={0};
     for (size_t n=0;n<sizeof(pn_aliases)/sizeof(*pn_aliases);n++) {
         if (*pn_aliases[n].pattern!=*alias || fnmatch(pn_aliases[n].pattern,alias,0)) continue;
         int id=pn_aliases[n].id;
         if (pn_modules[id].wifi) d->kind=PN_WIFI;
-        if (d->binding!=MAY_HW_UNBOUND || first==id) continue;
+        if (d->binding!=MAY_HW_UNBOUND || seen[id]) continue;
+        seen[id]=1;
         if (first<0) first=id;
         else d->multiple=1;
         char file[MAY_HW_PATH];
         struct stat st;
-        if (!hw_path(file,root,pn_modules[id].path)) unknown=1;
-        else if (!stat(file,&st)) {
-            if (S_ISREG(st.st_mode) && st.st_size>0) present=1;
-            else unknown=1;
-        } else if (errno==ENOENT) missing=1;
-        else unknown=1;
+        int value=PN_UNKNOWN;
+        if (hw_path(file,root,pn_modules[id].path)) {
+            if (!stat(file,&st)) {
+                if (S_ISREG(st.st_mode) && st.st_size>0) value=PN_PRESENT;
+            } else if (errno==ENOENT) value=PN_MISSING;
+        }
+        missing |= value==PN_MISSING;
+        present |= value==PN_PRESENT;
+        unknown |= value==PN_UNKNOWN;
+        if (d->match_count<PN_DETAIL_CAP) {
+            d->matches[d->match_count].id=(unsigned short)id;
+            d->matches[d->match_count].availability=(unsigned char)value;
+        }
+        d->match_count++;
     }
     if (first<0) return;
     d->hint=unknown ? PN_UNKNOWN : present ? PN_PRESENT : missing ? PN_MISSING : PN_NO_HINT;
@@ -137,8 +152,10 @@ static void pn_bus(PnInventory *inv,const char *root,int bus) {
                 !hw_id(path,"device",&d.product) || d.vendor>0xffff || d.product>0xffff) {
                 inv->limited=1; continue;
             }
-            /* Bridges and chipset-only functions do not require a vendor driver. */
-            if ((cls>>16)==6 || (cls>>16)==8 || (cls>>8)==0xc05) continue;
+            /* System peripherals include SD hosts (08:05), even with no media.
+             * Keep other chipset-only classes out of the peripheral inventory. */
+            if ((cls>>16)==6 || ((cls>>16)==8 && (cls>>8)!=PN_PCI_SDHCI) ||
+                (cls>>8)==0xc05) continue;
             d.kind=pn_pci_kind(cls);
         } else if (bus==MAY_HW_USB) {
             if (!hw_id(path,"bInterfaceClass",&cls) || cls>255) {inv->limited=1; continue;}
@@ -156,6 +173,9 @@ static void pn_bus(PnInventory *inv,const char *root,int bus) {
         strcpy(d.driver,leaf.driver);
         if (bus==MAY_HW_PCI && !strcmp(d.driver,"virtio-pci")) pn_virtio(&probe,&d,path);
         if (probe.issues[0]) inv->limited=1;
+        /* A specific public label requires agreement between class and modalias.
+         * The storage category itself is retained for a partial PCI row. */
+        d.sd_host=bus==MAY_HW_PCI && known && (cls>>8)==PN_PCI_SDHCI;
         d.trusted=known && inv->abi;
         if (d.trusted) pn_match(&d,root,alias);
         if (hw_wifi_driver(d.driver)) d.kind=PN_WIFI;

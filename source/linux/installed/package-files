@@ -1,0 +1,47 @@
+#!/bin/sh
+# Internal image-builder step: operate only on a freshly bootstrapped staging root.
+set -eu
+[ "$#" = 3 ] || exit 2
+root=$(realpath -e -- "$1")
+[ "$root" != / ] && [ -f "$root/etc/debian_version" ] || exit 2
+src=$(dirname "$(realpath -e -- "$0")")
+# These are the only staged paths written here. Reject redirected overlays.
+for item in etc etc/xdg etc/xdg/Thunar etc/xdg/Thunar/uca.xml etc/xdg/mayos-mimeapps.list \
+            usr usr/bin usr/bin/mayos-files usr/share usr/share/applications \
+            usr/share/applications/org.mayos.Files.desktop usr/lib usr/lib/mayos \
+            usr/lib/mayos/thunar-place usr/lib/mayos/file-manager.kind; do
+    [ ! -L "$root/$item" ] || { echo "MayOS: refusing redirected staging path $item" >&2; exit 1; }
+done
+case "$2" in
+  thunar)
+    # Query only this staged root's Debian database. Executables merely copied
+    # from elsewhere are not a successful bootstrap; GVfs provides the trash backend.
+    for pkg in thunar thunar-data gvfs gvfs-daemons dbus-user-session; do
+        state=$(LC_ALL=C dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) || state=
+        [ "$state" = installed ] ||
+            { echo "MayOS: required staged package $pkg is not installed" >&2; exit 1; }
+    done
+    [ -f "$root/usr/bin/thunar" ] && [ -x "$root/usr/bin/thunar" ] && [ -f "$root/usr/share/applications/thunar.desktop" ] ||
+        { echo 'MayOS: Debian Thunar or its desktop entry is missing; cannot stage Files' >&2; exit 1; }
+    # Reject overlays with a previous in-house browser; never silently ship two defaults.
+    [ ! -e "$root/usr/bin/mayos-files" ] && [ ! -e "$root/usr/share/applications/org.mayos.Files.desktop" ] ||
+        { echo 'MayOS: stock Files requires a fresh root, not a mixed-manager overlay' >&2; exit 1; }
+    grep -Fxq 'inode/directory=org.mayos.Files.desktop;' "$src/mayos-mimeapps.list" ||
+        { echo 'MayOS: review changed source folder association' >&2; exit 1; }
+    install -D -m 0755 "$src/thunar-place" "$root/usr/lib/mayos/thunar-place"
+    # Factory policy only. Do not edit the installed user's own Thunar/uca.xml.
+    install -D -m 0644 "$src/thunar-uca.xml" "$root/etc/xdg/Thunar/uca.xml"
+    install -D -m 0644 "$src/mayos-mimeapps.list" "$root/etc/xdg/mayos-mimeapps.list"
+    sed -i 's/^inode\/directory=org\.mayos\.Files\.desktop;$/inode\/directory=thunar.desktop;/' "$root/etc/xdg/mayos-mimeapps.list"
+    ;;
+  native)
+    install -D -m 0755 "$3/mayos-files" "$root/usr/bin/mayos-files"
+    install -D -m 0644 "$src/org.mayos.Files.desktop" "$root/usr/share/applications/org.mayos.Files.desktop"
+    install -D -m 0644 "$src/mayos-mimeapps.list" "$root/etc/xdg/mayos-mimeapps.list"
+    ;;
+  *) exit 2 ;;
+esac
+# desktop-session reads this build choice, never guesses from available commands.
+install -d -m 0755 "$root/usr/lib/mayos"
+printf '%s\n' "$2" >"$root/usr/lib/mayos/file-manager.kind"
+chmod 0644 "$root/usr/lib/mayos/file-manager.kind"

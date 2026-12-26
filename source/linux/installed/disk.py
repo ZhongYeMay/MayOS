@@ -822,11 +822,46 @@ def grub_env(directory, name):
     if not path.is_file() or path.is_symlink() or path.stat().st_size != 1024:
         raise ValueError("invalid GRUB slot state")
     pairs = output("grub-editenv", path, "list")
-    state = dict(line.split("=", 1) for line in pairs.splitlines())
-    if any(key not in {"active_slot", "trial_slot", "attempted_slot"} or value not in {"", "A", "B"}
-           for key, value in state.items()):
-        raise ValueError("invalid GRUB slot assignment")
+    fields = {"active": {"active_slot"}, "trial": {"trial_slot", "attempted_slot"}}[name]
+    state = {}
+    for line in pairs.splitlines():
+        key, sep, value = line.partition("=")
+        if not sep or key not in fields or key in state or value not in {"", "A", "B"}:
+            raise ValueError("invalid GRUB slot assignment")
+        state[key] = value
     return state
+
+
+def update_status(running, confirmed, trial):
+    """Describe the observed slots, not why firmware selected the running slot."""
+    pending = trial.get("trial_slot") or None
+    attempted = trial.get("attempted_slot") or None
+    if pending and (pending == confirmed or attempted):
+        raise ValueError("conflicting GRUB trial state; no action taken")
+    if running != confirmed:
+        if attempted == running:
+            state = "trial_running"
+            guidance = "Check boot and your applications before deciding whether to confirm."
+        else:
+            state = "unconfirmed_boot"
+            guidance = "This slot has no matching recorded trial. Select the confirmed slot to manage updates."
+    elif pending:
+        state = "trial_queued"
+        guidance = "A trial is queued for the next boot. The confirmed slot has not changed."
+    elif attempted == confirmed:
+        state = "confirmed_with_trial_record"
+        guidance = "The running slot is confirmed, but a trial record remains. Review it before clearing."
+    elif attempted:
+        state = "confirmed_after_trial"
+        guidance = "The confirmed slot is running again. Review the trial before deciding whether to discard it."
+    else:
+        state = "confirmed"
+        guidance = "No trial is pending."
+    if HARDWARE:
+        guidance = "This hardware preview supports status only; confirmation, staging and discard are disabled."
+    return {"schema_version": 1, "edition": "hardware-preview" if HARDWARE else "standard",
+            "running": running, "confirmed": confirmed, "pending": pending,
+            "attempted": attempted, "state": state, "guidance": guidance}
 
 
 def replace_env(directory, name, **values):
@@ -848,13 +883,17 @@ def upgrade(args):
         raise ValueError("hardware preview has no signed upgrade channel; only status is available")
     if os.geteuid() != 0:
         raise ValueError("system upgrades require local administrator access")
+    report = None
     with open("/run/mayos-linux-update.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         disk, slot, esp, spare = installed()
         with tempfile.TemporaryDirectory(prefix="mayos-linux-", dir="/run") as scratch:
             mount = Path(scratch)
             settings = mount / ENV_PATH
-            run("mount", "-t", "vfat", "-o", "nodev,nosuid,noexec,umask=077", esp, mount)
+            options = "nodev,nosuid,noexec,umask=077"
+            if args.action == "status":
+                options = "ro," + options
+            run("mount", "-t", "vfat", "-o", options, esp, mount)
             try:
                 if (settings / f"disk-{disk}").read_text().strip() != disk:
                     raise ValueError("boot disk marker mismatch")
@@ -863,7 +902,7 @@ def upgrade(args):
                 if active not in {"A", "B"}:
                     raise ValueError("no confirmed slot")
                 if args.action == "status":
-                    print(f"Running: {slot}  Confirmed: {active}  Pending: {trial.get('trial_slot') or '-'}  Attempted: {trial.get('attempted_slot') or '-'}")
+                    report = update_status(slot, active, trial)
                 elif args.action == "confirm":
                     if slot == active or trial.get("trial_slot") or trial.get("attempted_slot") != slot:
                         raise ValueError("confirm from the started trial slot")
@@ -903,7 +942,14 @@ def upgrade(args):
                     print("MayOS Linux: trial queued; reboot to try the new slot", flush=True)
             finally:
                 run("umount", mount)
-
+    # A failed read or unmount must not emit a successful machine-readable report.
+    if report is not None:
+        if args.json:
+            print(json.dumps(report, sort_keys=True))
+        else:
+            print(f"Running: {report['running']}  Confirmed: {report['confirmed']}  "
+                  f"Pending: {report['pending'] or '-'}  Attempted: {report['attempted'] or '-'}")
+            print(report["guidance"])
 
 
 @contextmanager
@@ -997,7 +1043,9 @@ def main():
     offline = actions.add_parser("upgrade-media", help="stage a newer Linux64 ISO into the inactive slot")
     offline.add_argument("--media", type=Path, required=True)
     offline.add_argument("--target", required=True)
-    for name in ("status", "confirm", "discard", "stage"):
+    status = actions.add_parser("status", help="read-only A/B update and recovery status")
+    status.add_argument("--json", action="store_true", help="print a versioned machine-readable status")
+    for name in ("confirm", "discard", "stage"):
         actions.add_parser(name)
     for command in (create, media, offline, actions.choices["stage"]):
         command.add_argument("--bundle", type=Path, required=True)

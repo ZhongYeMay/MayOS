@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stock installed-image staging only (package-root owns the variant choice).
+# Also usable against an isolated staged dpkg database, never the running OS.
+set -eu
+[ "$#" = 1 ] || exit 2
+root=$(realpath -e -- "$1")
+src=$(dirname "$(realpath -e -- "$0")")
+[ "$root" != / ] && [ -f "$root/etc/debian_version" ] || exit 2
+for path in usr usr/bin usr/lib usr/lib/mayos usr/lib/mayos/mayos-notifications \
+            usr/share usr/share/applications usr/share/applications/org.mayos.NotificationCenter.desktop; do
+    [ ! -L "$root/$path" ] || { echo 'MayOS: redirected notification staging path' >&2; exit 1; }
+done
+for pkg in dbus-user-session python3-gi gir1.2-gtk-3.0 libnotify-bin alsa-utils; do
+    state=$(LC_ALL=C dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) || state=
+    [ "$state" = installed ] || { echo "MayOS: missing notification dependency $pkg" >&2; exit 1; }
+done
+for name in notify-send aplay; do
+    [ -f "$root/usr/bin/$name" ] && [ -x "$root/usr/bin/$name" ] ||
+        { echo "MayOS: missing staged $name" >&2; exit 1; }
+done
+install -D -m 0755 "$src/notifications.py" "$root/usr/lib/mayos/mayos-notifications"
+install -D -m 0644 "$src/org.mayos.NotificationCenter.desktop" \
+    "$root/usr/share/applications/org.mayos.NotificationCenter.desktop"

@@ -17,6 +17,7 @@ import tempfile
 
 from dual_iso import ROOT, sha256, stage_menu
 from linux import cpio_member
+from pack_offline_recovery import stage_offline_recovery
 import linux_installed_esd as esd_backend
 
 MODULES = (
@@ -428,6 +429,8 @@ def main():
         shutil.copy2(overlay / "disk.py", stage / "disk.py")
         shutil.copy2(overlay / "iso-install", stage / "install")
         shutil.copy2(overlay / "installer.py", stage / "installer.py")
+        if not args.hardware:
+            stage_offline_recovery(overlay, stage)
         shutil.copy2(ROOT / "docs/third-party/dual-boot-licenses/busybox-static-packaging-copyright.txt",
                      stage / "licenses")
         if esd is not None:

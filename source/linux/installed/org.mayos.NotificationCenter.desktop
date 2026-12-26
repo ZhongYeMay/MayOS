@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Notification Center
+Name[zh_CN]=通知中心
+Comment=View session notifications and change quiet mode
+Exec=/usr/lib/mayos/mayos-notifications --center
+Icon=preferences-system-notifications
+Categories=Settings;DesktopSettings;
+Terminal=false
+StartupNotify=false

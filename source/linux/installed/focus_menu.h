@@ -204,7 +204,16 @@ void platform_menu_invoke(int action, enum FilesPlace place) {
     if (active) XFree(active);
     if (!current) return;
     if (place != FILES_RESUME) {
-        if (native_menu.app != NATIVE_FILES || !(native_menu.actions & MAY_BIT(MAY_CMD_LOCATION))) return;
+        if (native_menu.app != NATIVE_FILES) return;
+        if (platform_files_thunar_places()) {
+            /* The active, non-modal Thunar gets only fixed folder requests;
+             * never send the in-house IPC or synthesize a key into a client. */
+            if ((place == FILES_HOME || place == FILES_DOCUMENTS || place == FILES_DESKTOP ||
+                 place == FILES_TRASH) && !platform_files_location(place))
+                gui_files_launch_failed();
+            return;
+        }
+        if (!(native_menu.actions & MAY_BIT(MAY_CMD_LOCATION))) return;
     } else {
         if (action < 0 || action > MAY_CMD_CLOSE || !(native_menu.actions & MAY_BIT(action))) return;
         if (action == MAY_CMD_MINIMIZE) {
@@ -335,11 +344,9 @@ static void x11_menu_refresh(void) {
         x11_menu_position(NULL);
     }
     if (!target) return;
-    Window owner = target, parent;
-    /* A modal dialog borrows its application's identity, not its actions. */
-    for (int depth = 0; depth < 6 && XGetTransientForHint(x_display, owner, &parent) &&
-         parent && parent != owner && parent != DefaultRootWindow(x_display); depth++)
-        owner = parent;
+    /* Use the owner resolved by this x11_refresh_apps pass. A focused
+     * dialog borrows only its application's identity, never its actions. */
+    Window owner = x_focused_dialog_owner ? x_focused_dialog_owner : target;
     native_menu.app = x11_menu_app(owner);
     native_menu.dialog = owner != target;
     if (native_menu.app == NATIVE_OTHER) {

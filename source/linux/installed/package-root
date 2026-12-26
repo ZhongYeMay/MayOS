@@ -33,12 +33,17 @@ session [success=ok default=1] pam_succeed_if.so quiet user = mayos uid eq 1000 
 session required pam_systemd.so type=x11 class=user desktop=MayOS
 PAM
 fi
+if [[ $# == 4 ]]; then
+    "$source_dir/package-notifications" "$root"
+fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
-# Files is the only file browser on the installed desktop; never package a silent fallback.
+# Fresh stock Linux roots use real Debian Thunar. Keep the built-in kernel
+# variant's existing browser. Missing packages must stop, not switch provider.
 app_dir=$(dirname "$desktop")
-install -D -m 0755 "$app_dir/mayos-files" "$root/usr/bin/mayos-files"
-install -D -m 0644 "$source_dir/org.mayos.Files.desktop" "$root/usr/share/applications/org.mayos.Files.desktop"
+files_kind=thunar
+if [[ $# == 5 ]]; then files_kind=native; fi
+"$source_dir/package-files" "$root" "$files_kind" "$app_dir"
 if [[ -x "$app_dir/mayos-photos" ]]; then
     install -D -m 0755 "$app_dir/mayos-photos" "$root/usr/bin/mayos-photos"
     install -D -m 0644 "$source_dir/org.mayos.Photos.desktop" \
@@ -83,11 +88,29 @@ for app in PDF Clock Paint Player; do
     install -D -m 0644 "$source_dir/../../assets/generated-app-icons/${app,,}.png" \
         "$root/usr/share/icons/hicolor/48x48/apps/org.mayos.$app.png"
 done
-install -D -m 0644 "$source_dir/mayos-mimeapps.list" "$root/etc/xdg/mayos-mimeapps.list"
+# package-files has already staged the selected desktop-specific MIME defaults.
 if [[ -x "$app_dir/mayos-screenshot" ]]; then
     install -D -m 0755 "$app_dir/mayos-screenshot" "$root/usr/bin/mayos-screenshot"
 fi
 install -D -m 0755 "$source_dir/disk.py" "$root/usr/sbin/mayos-linux-update"
+# User backups run unprivileged and do not change the A/B or patch trust lanes.
+if [[ $# == 4 ]]; then
+    install -D -m 0755 "$source_dir/user_backup.py" "$root/usr/bin/mayos-backup"
+fi
+# Ordinary-user graphical entry; no activation permission or update-rollback changes.
+if [[ $# == 4 ]]; then
+    install -D -m 0755 "$source_dir/../apps/mayos_backup.py" "$root/usr/lib/mayos/apps/mayos_backup.py"
+    install -D -m 0644 "$source_dir/org.mayos.Backup.desktop" "$root/usr/share/applications/org.mayos.Backup.desktop"
+fi
+# Feature patches are an independent, verification-only lane. A build without
+# the owner's separately provisioned public key cannot accept a patch.
+install -D -m 0755 "$source_dir/feature_patch.py" "$root/usr/bin/mayos-feature-patch"
+install -D -m 0755 "$source_dir/feature_patch_ui.py" "$root/usr/lib/mayos/feature_patch_ui.py"
+if [[ -n "${MAYOS_FEATURE_PATCH_PUBLIC_KEY:-}" ]]; then
+    [[ -f $MAYOS_FEATURE_PATCH_PUBLIC_KEY && ! -L $MAYOS_FEATURE_PATCH_PUBLIC_KEY &&
+       $(stat -c %s "$MAYOS_FEATURE_PATCH_PUBLIC_KEY") == 44 ]]
+    install -D -m 0644 "$MAYOS_FEATURE_PATCH_PUBLIC_KEY" "$root/usr/lib/mayos/feature-patch-ed25519.der"
+fi
 install -D -m 0755 "$source_dir/memory-generator" \
     "$root/usr/lib/systemd/system-generators/mayos-memory-generator"
 install -D -m 0755 "$source_dir/install-player" "$root/usr/sbin/mayos-install-player"

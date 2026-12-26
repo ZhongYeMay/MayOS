@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Map MayOS fixed sidebar destinations to an ordinary user's actual Thunar."""
+import ctypes
+import os
+import sys
+
+THUNAR = "/usr/bin/thunar"
+
+def target(name):
+    home = os.environ.get("HOME", "")
+    if name == "trash":
+        return "trash:///"
+    if name == "home":
+        path = home
+    elif name in ("desktop", "documents"):
+        # GLib's XDG user-directory parser honors localized or relocated folders.
+        # Do not execute user-dirs.dirs as shell code or create missing directories.
+        glib = ctypes.CDLL("libglib-2.0.so.0")
+        get_dir = glib.g_get_user_special_dir
+        get_dir.argtypes = [ctypes.c_int]
+        get_dir.restype = ctypes.c_char_p
+        val = get_dir(0 if name == "desktop" else 1)
+        if val:
+            path = os.fsdecode(val)
+        elif os.path.isabs(home):
+            # New/private homes may have no user-dirs configuration yet.
+            path = os.path.join(home, "Desktop" if name == "desktop" else "Documents")
+        else:
+            return None
+    else:
+        return None
+    return path if os.path.isabs(path) and os.path.isdir(path) else None
+
+def main(argv):
+    if os.geteuid() == 0 or len(argv) != 1:
+        return 2
+    try:
+        path = target(argv[0])
+        if path is None:
+            print("MayOS Files: unavailable folder", file=sys.stderr)
+            return 1
+        # No shell; '--' ends options. Thunar controls new tab/window behavior.
+        os.execv(THUNAR, [THUNAR, "--", path])
+    except (OSError, ValueError):
+        print("MayOS Files: could not open Thunar or its location", file=sys.stderr)
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

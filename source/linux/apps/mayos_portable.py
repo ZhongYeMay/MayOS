@@ -51,12 +51,26 @@ def deb_sections(info):
         yield "便携写入", f"{info['portable_bytes']:,} 字节文件；不写系统目录或 dpkg 登记。"
         yield "原包 SHA-256", info["fingerprint"]
     yield "维护脚本", "、".join(info["scripts"]) or "控制清单中未发现常见维护脚本"
+    state, matches = info.get("host_dependencies", ("unavailable", {}))
+    required = deps["pre-depends"] + deps["depends"]
+    if state == "checked":
+        summary = (f"已确认 {sum(g in matches for g in required)}/{len(required)} 组必要依赖；"
+                   "未确认不等于缺失。只读核对已登记的软件包，不检查完整依赖链。")
+    else:
+        summary = {"empty": "包未声明直接依赖。", "arch": "当前架构不在本机核对范围。",
+                   "unavailable": "本机软件包登记不可用，无法核对依赖。"}[state]
+    yield "本机核对", summary
     yield "使用说明", ("仅使用本机已有的 glibc；不会安装依赖或运行维护脚本。使用 MayOS 终端启动。"
-                       if accepted else "仅显示软件包声明，未检查本机是否满足依赖；同一组用 | 分隔的依赖可任选其一。")
+                       if accepted else "同一组用 | 分隔的依赖可任选其一；核对结果不代表可安装，不会自动下载。")
     for key, title in (("pre-depends", "前置依赖"), ("depends", "运行依赖"), ("recommends", "推荐安装")):
         groups = deps[key]
         if groups or key == "depends":
-            yield title, (f"{len(groups)} 组\n" + "\n".join("  •  " + g for g in groups)) if groups else "未声明"
+            rows = []
+            for group in groups:
+                hit = matches.get(group)
+                marker = ("已登记：" + " ".join(hit) if hit else "未确认") if state == "checked" else "未核对"
+                rows.append(f"  •  {group}  [{marker}]")
+            yield title, (f"{len(groups)} 组\n" + "\n".join(rows)) if groups else "未声明"
 
 
 def reason(exc):
@@ -89,11 +103,31 @@ def display(text):
     return text
 
 
+def target_key(volume):
+    """Remember the approved directory, not a label, free-space value or path alone."""
+    return volume.path, volume.identity, volume.mount_id
+
+
+def checked_target(path):
+    # Same eligibility policy as final preview/installation. Do not resolve links.
+    with store.directory(path) as fd:
+        return store.probe(fd, path)
+
+
+def picker_candidate(pos, entries, *, current, packages):
+    if pos:
+        return entries[pos[0]][1] if 0 <= pos[0] < len(entries) else None
+    # The opening list is a set of shortcuts, not a default location.
+    # A real folder can be explicitly confirmed even when it has no children.
+    return current if not packages and current else None
+
+
 class PathPicker:
     """One managed sheet for packages or existing, explicitly chosen destinations."""
     def __init__(self, owner, *, packages=False, restore=None):
         self.owner, self.packages = owner, packages
         self.current, self.history, self.selected = "", [], None
+        self.selected_key = self.folder_parent = self.folder_button = None
         skin = self.skin = owner.skin
         title = "选择 Linux 软件包" if packages else "选择安装位置"
         self.sheet = Sheet(owner.root, skin, title, "MayOSChoosePackage" if packages else "MayOSChooseLocation",
@@ -101,10 +135,24 @@ class PathPicker:
         win = self.win = self.sheet.win
         box = skin.panel(win)
         box.pack(fill="both", expand=True, padx=INSET, pady=INSET)
-        skin.label(box, title if packages else "选择已挂载分区或现有目录", font=SUBHEAD).pack(fill="x")
+        header = skin.panel(box)
+        header.pack(fill="x")
+        if not packages:
+            self.folder_button = skin.button(header, "新建文件夹…", self.begin_folder)
+            self.folder_button.pack(side="right")
+        skin.label(header, title if packages else "选择安装目录", font=SUBHEAD).pack(side="left")
         self.here = NameLabel(box, skin, surface=False, role="muted", font_spec=BODY)
         self.here.pack(fill="x", pady=(6, 8))
-        middle = skin.panel(box)
+        if not packages:
+            self.folder_panel = skin.panel(box)
+            skin.label(self.folder_panel, "名称").pack(side="left")
+            self.folder_name = skin.entry(self.folder_panel, width=1)
+            skin.button(self.folder_panel, "创建", self.create_folder, primary=True).pack(side="right")
+            skin.button(self.folder_panel, "取消新建", self.cancel_folder).pack(side="right", padx=SPACE)
+            self.folder_name.pack(side="left", fill="x", expand=True, padx=SPACE)
+            self.folder_name.bind("<Return>", self.create_folder)
+            self.folder_name.bind("<Control-Return>", lambda _: "break")
+        middle = self.middle = skin.panel(box)
         middle.pack(fill="both", expand=True)
         scroll = skin.scrollbar(middle)
         self.rows = skin.listing(middle, yscrollcommand=scroll.set, takefocus=True)
@@ -133,6 +181,7 @@ class PathPicker:
         win.bind("<Control-Return>", self.accept)
         win.bind("<Alt-Left>", self.back)
         win.bind("<BackSpace>", self.back)
+        win.bind("<Escape>", self.escape)
         self.show("")
         if packages and self.show(str(Path.home() / "Downloads")):
             self.history.append("")
@@ -166,6 +215,15 @@ class PathPicker:
         except (OSError, ValueError) as e:
             self.message(reason(e), "error")
             return False
+        if self.folder_button:
+            ready = False
+            if current and not self.packages:
+                try:
+                    checked_target(current)
+                    ready = True
+                except (OSError, ValueError):
+                    pass
+            self.folder_button.configure(state="normal" if ready else "disabled")
         self.current, self.paths, self.files = current, paths, packages
         prompt = "请选择软件包所在的目录。" if self.packages else "选择一项，进入目录或确认使用。没有默认位置。"
         self.here.set(display(current) if current else prompt)
@@ -177,7 +235,58 @@ class PathPicker:
         self.choose()
         return True
 
+    def begin_folder(self, *_):
+        if self.packages or not self.current or self.folder_parent is not None:
+            return "break"
+        try:
+            self.folder_parent = checked_target(self.current)
+        except (OSError, ValueError) as e:
+            self.message(reason(e), "error")
+            return "break"
+        self.folder_name.delete(0, "end")
+        self.folder_panel.pack(fill="x", before=self.middle, pady=(0, 6))
+        for control in (self.rows, self.ok, self.up, self.open, self.folder_button):
+            control.configure(state="disabled")
+        self.message("只在当前目录中新建文件夹。取消选择不会删除已创建的文件夹。")
+        self.folder_name.focus_set()
+        return "break"
+
+    def cancel_folder(self, *_):
+        if self.folder_parent is not None:
+            self.folder_parent = None
+            self.folder_panel.pack_forget()
+            self.rows.configure(state="normal")
+            if not self.show(self.current):
+                self.history.clear()
+                self.show("")
+            self.rows.focus_set()
+        return "break"
+
+    def create_folder(self, *_):
+        parent = self.folder_parent
+        if parent is None or self.packages:
+            return "break"
+        try:
+            created = store.create_install_folder(parent, self.folder_name.get())
+        except (OSError, ValueError) as e:
+            self.message(reason(e), "error")
+            return "break"
+        self.cancel_folder()
+        if self.show(created.path) and self.selected_key == target_key(created):
+            self.history.append(parent.path)
+            self.message("文件夹已创建。点击“使用当前目录”才会选用，不会自动安装。", "success")
+        else:
+            self.selected = self.selected_key = None
+            self.ok.configure(state="disabled")
+            self.message("已创建，但未能确认当前目录。请重新选择安装位置。", "error")
+        return "break"
+
+    def escape(self, *_):
+        return self.cancel_folder() if self.folder_parent is not None else self.sheet.close()
+
     def jump_to(self, i):
+        if self.folder_parent is not None:
+            return "break"
         if 0 <= i < len(self.paths):
             self.rows.selection_clear(0, "end")
             self.rows.selection_set(i)
@@ -193,36 +302,43 @@ class PathPicker:
                     return self.jump_to(i)
 
     def choose(self, *_):
-        self.selected = None
+        if self.folder_parent is not None:
+            return
+        self.selected = self.selected_key = None
+        pos = self.rows.curselection()
+        current = not pos and not self.packages and bool(self.current)
+        if not self.packages:
+            self.ok.configure(text="使用当前目录" if current else "选用此位置")
         self.ok.configure(state="disabled")
         self.open.configure(state="disabled")
-        pos = self.rows.curselection()
-        if not pos:
-            note = "尚未选定安装位置。" if self.paths else "没有可见子目录，请返回后选择本目录。"
-            self.message("仅显示 .mayapp 和 .deb 文件。打开不会自动安装。" if self.packages else note)
+        path = picker_candidate(pos, self.paths, current=self.current, packages=self.packages)
+        if not path:
+            self.message("仅显示 .mayapp 和 .deb 文件。打开不会自动安装。" if self.packages
+                         else "请选择分区或目录，没有默认位置。")
             return
-        path = self.paths[pos[0]][1]
         if self.packages and path in self.files:
             self.selected = path
             self.ok.configure(state="normal")
             self.message("先预览；仅经校验的受支持包可便携安装。" if path.lower().endswith(".deb")
                          else "打开后验证清单签名。")
             return
-        self.open.configure(state="normal")
+        if pos:
+            self.open.configure(state="normal")
         if self.packages:
             self.message("进入目录查看软件包。")
             return
         try:
-            with store.directory(path) as d:
-                vol = store.probe(d, path)
+            vol = checked_target(path)
         except (OSError, ValueError) as e:
-            self.message(reason(e) + " 可进入子目录继续选择。", "error")
+            self.message(reason(e) + " 请选择其他可用目录。", "error")
         else:
-            self.selected = path
+            self.selected, self.selected_key = path, target_key(vol)
             self.ok.configure(state="normal")
             self.message(f"{display(path)}  ·  {vol.fs}  ·  可用 {human(vol.free)}", "accent")
 
     def browse(self, *_):
+        if self.folder_parent is not None:
+            return "break"
         pos = self.rows.curselection()
         if pos:
             if self.paths[pos[0]][1] in self.files:
@@ -235,21 +351,38 @@ class PathPicker:
         return "break"
 
     def back(self, *_):
+        if self.folder_parent is not None:
+            return "break"
         if self.history and self.show(self.history[-1]):
             self.history.pop()
             self.rows.focus_set()
         return "break"
 
     def accept(self, *_):
-        pos = self.rows.curselection()
-        if self.selected and pos and self.paths[pos[0]][1] == self.selected:
-            if self.packages:
-                self.owner.source.set(display(self.selected))
-                self.owner.src.xview_moveto(1)
-            else:
-                self.owner.location.set(display(self.selected))
-                self.owner.dst.xview_moveto(1)
-            self.sheet.close()
+        if self.folder_parent is not None:
+            return "break"
+        path = picker_candidate(self.rows.curselection(), self.paths, current=self.current, packages=self.packages)
+        if not self.selected or path != self.selected:
+            return "break"
+        if self.packages:
+            self.owner.source.set(display(path))
+            self.owner.src.xview_moveto(1)
+        else:
+            # An unmounted disk or a freshly created directory at the same
+            # spelling is not the location the user just reviewed.
+            try:
+                key = target_key(checked_target(path))
+                store.require(key == self.selected_key, "目录或分区已更换，请重新选择。")
+            except (OSError, ValueError) as e:
+                self.selected = self.selected_key = None
+                self.ok.configure(state="disabled")
+                self.message(reason(e), "error")
+                return "break"
+            self.owner.location.set(display(path))
+            # The StringVar write resets the previous plan/selection first.
+            self.owner.picked_target = key
+            self.owner.dst.xview_moveto(1)
+        self.sheet.close()
         return "break"
 
 
@@ -282,7 +415,7 @@ class Portable:
         skin = self.skin
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.busy = False
-        self.plan = self.retry_plan = None
+        self.plan = self.retry_plan = self.picked_target = None
         self.children = []
         self.installed = []
         self.cli_ids = set()
@@ -404,8 +537,10 @@ class Portable:
         self.listing.bind("<Return>", lambda event: self.launch() if not event.state & 4 else None)
         self.run = skin.button(right, "启动所选应用", self.launch, state="disabled")
         self.run.pack(side="bottom", fill="x", pady=(SPACE, 0))
-        self.impact = skin.button(right, "查看卸载影响…", self.review_removal, state="disabled")
+        self.impact = skin.button(right, "管理安装 / 卸载…", self.review_removal, state="disabled")
         self.impact.pack(side="bottom", fill="x", pady=(SPACE, 0))
+        self.recover_removed = skin.button(right, "找回暂存的安装…", self.find_removed)
+        self.recover_removed.pack(side="bottom", fill="x", pady=(SPACE, 0))
         self.reconnect = skin.button(right, "重新连接原分区…", self.find_original)
         self.run_status = skin.label(right, role="muted", font=SMALL)
         self.run_status.pack(side="bottom", fill="x")
@@ -583,13 +718,15 @@ class Portable:
         def inspect():
             path = expand(source)
             if deb:
-                info = deb_preview.inspect(path)
-                match = store.deb_install_metadata(path)
-                if match:
+                snapshot = store.deb_install_metadata(path, include_snapshot=True)
+                info = deb_preview.inspect_pinned(snapshot[2]) if snapshot else deb_preview.inspect(path)
+                info["host_dependencies"] = deb_preview.dependency_snapshot(info)
+                if snapshot:
+                    match, expected, _ = snapshot
+                    deps = info["dependencies"]
                     store.require((info["name"], info["version"], info["arch"], info["package_bytes"],
-                                   info["scripts"], info["dependencies"]["depends"]) ==
-                                  ("hello", "2.10-5", "amd64", 53228, (), ("libc6 (>= 2.38)",)),
-                                  "软件包在读取中发生变化，请重新选择。")
+                                   info["scripts"], deps["pre-depends"], deps["depends"], deps["recommends"])
+                                  == expected, "软件包与内置便携配置不符。")
                     manifest = match["manifest"]
                     info.update(deb_verified=True, deb_installable=match["runtime_ok"], manifest=manifest,
                                 fingerprint=match["fingerprint"], name=manifest["name"],
@@ -705,7 +842,7 @@ class Portable:
         text.configure(yscrollcommand=scroll.set)
         text.pack(side="left", fill="both", expand=True)
         if dependencies:
-            info = [pair for pair in info if pair[0] in ("应用名称", "使用说明", "前置依赖", "运行依赖", "推荐安装")]
+            info = [pair for pair in info if pair[0] in ("应用名称", "本机核对", "使用说明", "前置依赖", "运行依赖", "推荐安装")]
         text.tag_configure("field", font=BODY + ("bold",))
         for key, value in info:
             text.insert("end", key + "    ", "field")
@@ -716,7 +853,7 @@ class Portable:
         sheet.present(text)
 
     def destination_changed(self, *_):
-        self.retry_plan = None
+        self.retry_plan = self.picked_target = None
         self.reset()
 
     def reset(self, *_):
@@ -748,13 +885,18 @@ class Portable:
             self.root.wait_window(picker.win)
 
     def pick_location(self):
-        if not self.busy and self.accepts_location():
+        if not self.busy and not getattr(self, "choosing_location", False) and self.accepts_location():
             if self.compact and self.show_list:
                 self.show_list = False
                 self.layout(True)
-            self.location.set("")
-            picker = PathPicker(self, restore=self.dst)
-            self.root.wait_window(picker.win)
+            # Keep the checked form on cancel, but don't let a queued install
+            # shortcut commit that old plan while the new selection is pending.
+            self.choosing_location = True
+            try:
+                picker = PathPicker(self, restore=self.dst)
+                self.root.wait_window(picker.win)
+            finally:
+                self.choosing_location = False
 
     def preview(self):
         if self.busy or (self.compact and self.show_list):
@@ -769,6 +911,11 @@ class Portable:
         self.describe(check=bool(self.location.get()))
 
     def checked(self, plan):
+        if self.picked_target is not None and self.picked_target != target_key(plan.destination):
+            self.shortcut.set(False)
+            self.location.set("")
+            self.signal("所选目录或分区已更换，请重新选择安装位置。", "error")
+            return
         previous = self.retry_plan
         if previous:
             # Restoring free space/access is not permission to change the
@@ -843,7 +990,8 @@ class Portable:
         poll()
 
     def install(self):
-        if self.busy or not self.accepts_location() or not self.plan or (self.compact and self.show_list):
+        if (self.busy or getattr(self, "choosing_location", False) or not self.accepts_location()
+                or not self.plan or (self.compact and self.show_list)):
             return
         # Consume the checked plan before starting. Keep the form on
         # failure, but require a fresh check for this same package/location.
@@ -944,6 +1092,8 @@ class Portable:
         self.run.configure(text="显示 MayOS 终端命令" if cli else "启动所选应用",
                            state="normal" if valid and not self.busy else "disabled")
         self.impact.configure(state="normal" if selection and not self.busy else "disabled")
+        if hasattr(self,"recover_removed"):
+            self.recover_removed.configure(state="disabled" if self.busy else "normal")
         if selection and not valid:
             self.reconnect.configure(state="disabled" if self.busy else "normal")
             self.reconnect.pack(side="bottom", fill="x", pady=(SPACE, 0), before=self.run_status)
@@ -976,8 +1126,8 @@ class Portable:
 
     def removal_sheet(self, impact):
         skin = self.skin
-        sheet = Sheet(self.root, skin, "卸载影响预览（只读）", "MayOSRemovalImpact",
-                      568, 340, (452, 310), self.impact)
+        sheet = Sheet(self.root, skin, "管理安装 · 卸载预览", "MayOSRemovalImpact",
+                      580, 405, (460, 390), self.impact)
         win = sheet.win
         title = NameLabel(win, skin, role="accent", font_spec=SUBHEAD)
         title.set(impact.name)
@@ -996,7 +1146,9 @@ class Portable:
         else:
             skin.label(win, "登记的路径无效，无法核对。", role="error", font=SMALL).pack(fill="x", padx=INSET)
         if impact.status == "verified":
-            message = f"目录内有 {len(impact.files)} 个文件与应用清单一致。仅列为候选范围。"
+            message = f"目录内有 {len(impact.files)} 个文件与应用清单一致。"
+            if impact.plan is not None:
+                message += f" 程序及版权文件共 {impact.plan.size:,} 字节。"
         elif impact.status == "unavailable":
             message = "无法核对原安装位置。若原分区未挂载，请接回后再查看；应用文件范围未知。"
         else:
@@ -1010,8 +1162,74 @@ class Portable:
         actions.pack(side="bottom", fill="x", padx=INSET, pady=SPACE)
         close = skin.button(actions, "关闭", sheet.close)
         close.pack(side="right")
-        skin.label(win, "此页不会卸载或删除。其他应用、用户文件和未知内容不列为候选。",
-                   role="muted", font=SMALL, wraplength=412).pack(fill="x", padx=INSET, pady=(8, 4))
+        plan = impact.plan
+        if plan is not None:
+            text = ("确认后从已安装列表移除；原程序、登记" + ("和上述快捷方式" if plan.with_link else "")
+                    + "在各自目录暂存。不会释放空间。可撤销，也可稍后从“找回暂存的安装”恢复。")
+            def accept():
+                if self.busy: return
+                sheet.close()
+                self.change_install_state(plan)
+            skin.button(actions, "确认卸载并保留副本", accept).pack(side="left")
+        else:
+            text = impact.blocked or "仅供查看；来源或内容无法完整核对时，不会移动任何文件。"
+        skin.label(win, text, role="muted", font=SMALL, wraplength=425).pack(fill="x", padx=INSET, pady=(8, 4))
+        sheet.present(close)  # Enter / Escape never approves the destructive-looking action.
+
+    def change_install_state(self, plan, *, undo=False):
+        if self.busy: return
+        self.launching = True
+        self.signal("正在复核并恢复安装…" if undo else "正在复核登记、安装目录与快捷方式…", "accent")
+        def changed(_):
+            self.refresh(plan.app_id if undo else None)
+            if undo:
+                self.signal(plan.name + " 已恢复原安装位置和登记。", "success")
+            else:
+                self.signal(plan.name + " 已从已安装列表移除，文件仍在暂存。", "success")
+                self.root.after_idle(self.retired_sheet, plan)
+        self.perform(lambda: store.retire(plan, undo=undo), changed)
+
+    def find_removed(self):
+        if self.busy: return
+        self.launching = True
+        self.signal("正在只读检查本机登记的暂存安装…")
+        def found(plans):
+            if not plans:
+                self.signal("没有可安全恢复的暂存安装。若原分区未挂载、文件已更改或原位置已占用，请先检查。")
+            else:
+                self.root.after_idle(self.retired_sheet, plans[0], plans, 0)
+        self.perform(store.saved_installs,found)
+
+    def retired_sheet(self, plan, choices=(), index=0):
+        s = self.skin
+        title = "找回暂存的安装" if choices else "已卸载 · 保留副本"
+        sheet = Sheet(self.root,s,title,"MayOSRemoved",585,325,(455,310),self.impact)
+        w = sheet.win
+        heading = (f"{plan.name}  ·  {index+1}/{len(choices)}" if choices else plan.name + " 已卸载")
+        s.label(w,heading,font=SUBHEAD).pack(fill="x",padx=INSET,pady=(14,6))
+        s.label(w,"原安装位置：" + display(os.path.join(plan.location,plan.app_id)),role="muted",
+                font=SMALL,wraplength=440).pack(fill="x",padx=INSET,pady=(0,5))
+        s.label(w,"本次安装的暂存路径（可复制）",role="muted",font=SMALL).pack(fill="x",padx=INSET)
+        var = tk.StringVar(master=w,value=plan.backup_path())
+        field = s.entry(w,textvariable=var,state="readonly",width=1); field._path_value = var
+        field.pack(fill="x",padx=INSET,pady=(3,7)); field.xview_moveto(1)
+        s.label(w,"保留副本不会释放存储空间。现在可以撤销；如果原位置已被占用，则不会覆盖。",
+                role="muted",font=SMALL,wraplength=435).pack(fill="x",padx=INSET,pady=SPACE)
+        bar = s.panel(w); bar.pack(side="bottom",fill="x",padx=INSET,pady=SPACE)
+        def restore():
+            if self.busy: return
+            sheet.close()
+            self.change_install_state(plan,undo=True)
+        s.button(bar,"确认恢复到原位置" if choices else "撤销本次卸载",restore).pack(side="left")
+        def page(step):
+            nxt = index + step
+            if 0 <= nxt < len(choices):
+                sheet.close()
+                self.retired_sheet(choices[nxt],choices,nxt)
+        if len(choices)>1:
+            s.button(bar,"上一项",lambda:page(-1),state="normal" if index else "disabled").pack(side="left")
+            s.button(bar,"下一项",lambda:page(1),state="normal" if index+1<len(choices) else "disabled").pack(side="left")
+        close = s.button(bar,"完成",sheet.close); close.pack(side="right")
         sheet.present(close)
 
     def find_original(self):

@@ -4,6 +4,7 @@ import ctypes as c
 import json
 import os
 import re
+import stat
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -27,12 +28,18 @@ def load_probe():
         fn = getattr(lib, name)
         fn.argtypes = args
         fn.restype = c.c_int
+    detail = getattr(lib, "may_devices_detailed", None)
+    if detail is not None:
+        detail.argtypes, detail.restype = [c.c_char_p, c.c_size_t], c.c_int
     return lib
 
 
 def snapshot(lib):
-    buf = c.create_string_buffer(65536)
-    length = lib.may_devices(buf, len(buf))
+    # Older UI and probe binaries still work in either combination. At most
+    # 128 interfaces with six bounded catalog names per interface.
+    detail = getattr(lib, "may_devices_detailed", None)
+    buf = c.create_string_buffer(131072 if detail is not None else 65536)
+    length = (detail if detail is not None else lib.may_devices)(buf, len(buf))
     if length < 0 or length >= len(buf):
         raise ValueError("invalid inventory size")
     packet = json.loads(buf.raw[:length])
@@ -45,9 +52,18 @@ def identity(d):
     return d["key"], d["bus"], d["model"]
 
 
-def name(d):
-    label = KINDS[d["kind"]]
-    return "USB 存储" if d["bus"] == "USB" and d["kind"] == 0 else label
+def _sd_host(d):
+    # Additive v1 native probe tag, absent on older probes and generic storage.
+    tag = d.get("sd_host")
+    return type(tag) is int and tag == 1 and d["bus"] == "PCI" and d["kind"] == 0
+
+
+def name(d, *, english=False):
+    if _sd_host(d):
+        return "SD host controller" if english else "SD 主控制器"
+    if d["bus"] == "USB" and d["kind"] == 0:
+        return "USB storage" if english else "USB 存储"
+    return (KINDS_EN if english else KINDS)[d["kind"]]
 
 
 def state(d):
@@ -61,6 +77,8 @@ def state(d):
         return "状态未知", "muted", "暂时无法读取驱动状态。可稍后重新检测。"
     if not d["trusted"]:
         return "未绑定", "muted", "当前系统、内核版本或设备标识与兼容目录不匹配，已停用驱动推荐。"
+    if _module_options(d):
+        return "多个模块匹配", "accent", "本版目录中有多项匹配，不代表其中任何一项已加载。打开「设备摘要」可逐项查看文件状态。"
     if d["hint"] == 1:
         return "有可选驱动", "accent", "系统盘中没有匹配的模块文件。可在「设置 › 硬件兼容性 › 驱动光盘」中核验并按需安装。"
     if d["hint"] == 2:
@@ -72,7 +90,11 @@ def state(d):
 
 def matches(d, query):
     words = (name(d), d["model"], d["driver"], d["candidate"], d["bus"], state(d)[0])
-    return all(q in " ".join(words).lower() for q in query.lower().split())
+    words += tuple(module for module, _ in _module_options(d))
+    if _sd_host(d):
+        words += ("读卡器 存储控制器 SDHCI SD host controller",)
+    haystack = " ".join(words).lower()
+    return all(q in haystack for q in query.lower().split())
 
 
 # Public summary is a separate, small allowlist. Never serialize the inventory,
@@ -105,7 +127,7 @@ snd_usb_usx2y snd_usb_variax snd_via82xx snd_via82xx_modem snd_virtuoso snd_vx22
 usb8xxx wil6210 xe zd1211rw
 """.split())
 PUBLIC_DRIVERS = HP5_MODULES | frozenset("""
-ahci ata_piix nvme virtio-pci virtio_blk virtio_net virtio_gpu virtio_scsi
+ahci ata_piix nvme sdhci-pci virtio-pci virtio_blk virtio_net virtio_gpu virtio_scsi
 virtio_balloon virtio_console virtio_rng virtio_input virtiofs vmw_vmci
 vmwgfx bochs bochs-drm vga qxl xhci_hcd ehci-pci uhci_hcd ohci-pci
 usb-storage uas usbhid uvcvideo btusb cdc_acm cdc_ether r8152 e1000
@@ -119,9 +141,140 @@ STATE_EN = {
     "未绑定": "Unbound; catalog not verified",
     "有可选驱动": "Unbound; optional driver candidate",
     "模块未绑定": "Matching module present, not bound",
-    "模块待核实": "Module availability unknown",
+    "模块待核实": "Module availability unknown", "多个模块匹配": "Multiple catalog matches; unbound",
     "无匹配项": "No match in this catalog",
 }
+
+
+# Public Linux v6.12 MODULE_FIRMWARE names for three HP5 USB Wi-Fi modules.
+# These fixed names come from the driver source, not from a device, an archive,
+# the kernel log, or an arbitrary local .ko. File presence is not load evidence.
+_USB_FW = {"ar5523": "ar5523.bin", "carl9170": "carl9170-1.fw", "rt73usb": "rt73.bin"}
+_FW_RELEASE = "6.12.121+deb13-amd64"
+_FW_DIRS = (("updates", _FW_RELEASE), ("updates",), (_FW_RELEASE,), ())
+_FW_SUFFIXES = ("", ".xz", ".zst")
+_FW_OPEN = os.O_RDONLY | os.O_CLOEXEC | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def _fw_module(d):
+    if (d.get("bus") != "USB" or d.get("kind") != 2 or d.get("trusted") != 1
+            or d.get("multiple") != 0 or d.get("firmware") != 0 or d.get("transport") != 0):
+        return None
+    if (d.get("binding") == 2 and d.get("candidate") == "" and d.get("hint") == 0):
+        mod = d.get("driver")
+    elif (d.get("binding") == 1 and d.get("driver") == "" and d.get("hint") in (1, 2, 3)):
+        mod = d.get("candidate")
+    else:
+        return None
+    return mod if isinstance(mod, str) and mod in _USB_FW else None
+
+
+def _fw_node(fd, parts, leaf, *, split=None):
+    """stat only. Walk fixed components by directory fd, and never follow a link."""
+    if parts:
+        child = os.open(parts[0], _FW_OPEN, dir_fd=fd)
+        try:
+            return _fw_node(child, parts[1:], leaf, split=split)
+        finally:
+            os.close(child)
+    st = os.stat(leaf, dir_fd=fd, follow_symlinks=False)
+    if stat.S_ISREG(st.st_mode):
+        return 2 if st.st_size > 0 else 3
+    if split is not None and stat.S_ISLNK(st.st_mode):
+        # Accept exactly the link spelling checked by the HP5 driver-disc installer.
+        # Inspect the matching path under the pinned usr/lib fd, never the link target.
+        libfd, dirs = split
+        rel = (*dirs, leaf)
+        if os.readlink(leaf, dir_fd=fd) == "/usr/lib/mayos-drivers/current/firmware/" + "/".join(rel):
+            try:
+                result = _fw_node(libfd, ("mayos-drivers", "current", "firmware", *dirs), leaf)
+            except FileNotFoundError:
+                result = 1  # A matching, still-dangling split-image placeholder.
+            now = os.stat(leaf, dir_fd=fd, follow_symlinks=False)
+            if os.path.samestat(st, now) and st.st_ctime_ns == now.st_ctime_ns:
+                return result
+    return 3
+
+
+def _fw_file(module, libroot=Path("/usr/lib")):
+    """1: none in checked dirs; 2: at least one nonempty file; 3: unknown.
+    No environment paths, user-supplied names, helper commands, reads of firmware
+    bytes or access to a removable disk. A missing firmware tree is not a verdict.
+    """
+    if not isinstance(module, str) or module not in _USB_FW:
+        return 3
+    filename = _USB_FW[module]
+    try:
+        libfd = os.open(libroot, _FW_OPEN)
+        try:
+            fwfd = os.open("firmware", _FW_OPEN, dir_fd=libfd)
+            try:
+                uncertain = False
+                for dirs in _FW_DIRS:
+                    for suffix in _FW_SUFFIXES:
+                        try:
+                            flag = _fw_node(fwfd, dirs, filename + suffix, split=(libfd, dirs))
+                        except FileNotFoundError:
+                            flag = 1
+                        except OSError:
+                            flag = 3
+                        if flag == 2:
+                            return 2
+                        uncertain |= flag == 3
+                return 3 if uncertain else 1
+            finally:
+                os.close(fwfd)
+        finally:
+            os.close(libfd)
+    except OSError:
+        return 3
+
+
+def inspect_firmware_files(packet, libroot=Path("/usr/lib")):
+    """Decorate verified complete native inventory. Never change a diagnosis."""
+    seen = {}
+    for row in packet["devices"]:
+        row.pop("fw_file_state", None)
+        if packet.get("partial") != 0 or packet.get("abi") != 1:
+            continue
+        mod = _fw_module(row)
+        if mod:
+            if mod not in seen:
+                seen[mod] = _fw_file(mod, libroot)
+            row["fw_file_state"] = seen[mod]
+
+
+def _fw_fact(row, partial):
+    mod, flag = _fw_module(row), row.get("fw_file_state")
+    if partial or not mod or type(flag) is not int or flag not in (1, 2, 3):
+        return None
+    return _USB_FW[mod], flag
+
+
+def _module_options(d):
+    """A bounded, read-only extension; discard the entire block if invalid."""
+    if (d.get("binding") != 1 or d.get("trusted") != 1 or d.get("firmware")
+            or d.get("transport") or d.get("multiple") != 1 or d.get("candidate") != ""):
+        return ()
+    items, total = d.get("module_files"), d.get("match_total")
+    if (type(total) is not int or not 2 <= total <= len(HP5_MODULES)
+            or not isinstance(items, list) or len(items) != min(6, total)):
+        return ()
+    options, seen = [], set()
+    for item in items:
+        if not isinstance(item, list) or len(item) != 2:
+            return ()
+        module, flag = item
+        if (not isinstance(module, str) or module not in HP5_MODULES or module in seen
+                or type(flag) is not int or flag not in (1, 2, 3)):
+            return ()
+        seen.add(module)
+        options.append((module, flag))
+    priority = max(flag for _, flag in options)  # unknown > present > missing
+    if d.get("hint") not in (1, 2, 3) or d["hint"] < priority or (
+            len(options) == total and d["hint"] != priority):
+        return ()
+    return tuple(options)
 
 
 def device_summary(d, *, partial=False, english=False):
@@ -145,8 +298,7 @@ def device_summary(d, *, partial=False, english=False):
     if d["transport"] and d["binding"] != 2:
         raise ValueError("inconsistent transport")
     label = state(d)[0]
-    kind = "USB storage" if bus == "USB" and d["kind"] == 0 else KINDS_EN[d["kind"]]
-    lines = ["MayOS · " + text(name(d), kind),
+    lines = ["MayOS · " + name(d, english=english),
              text("硬件 ID", "Hardware ID") + ": " + bus + " " + model.lower(),
              text("状态", "Status") + ": " + text(label, STATE_EN[label])]
     if d["binding"] == 2:
@@ -156,17 +308,254 @@ def device_summary(d, *, partial=False, english=False):
         lines.append(field + ": " + value)
     elif d["binding"] == 1 and d["trusted"] and d["hint"] and not d["firmware"]:
         module = d.get("candidate")
-        if d["multiple"]:
+        options = _module_options(d)
+        if options:
+            value = str(d["match_total"]) + text(" 个匹配项", " matches")
+        elif d["multiple"]:
             value = text("多个匹配项", "Multiple matches")
         elif isinstance(module, str) and module in HP5_MODULES:
             value = module
         else:
             value = text("名称已省略", "Name omitted")
         lines.append(text("HP5 候选模块", "HP5 candidate") + ": " + value)
+        if options:
+            labels = ("", text("未找到文件", "file not found"),
+                      text("有非空文件", "file present"), text("文件状态未知", "file state unknown"))
+            for module, flag in options:
+                lines.append("  " + module + ": " + labels[flag])
+            remaining = d["match_total"] - len(options)
+            if remaining:
+                lines.append(text(f"另有 {remaining} 项未列出。", f"{remaining} further matches omitted."))
+            lines.append(text("仅核对目录与文件，不判定可加载性或优先级。",
+                              "File and catalog evidence only; loadability and priority not tested."))
+    fw = _fw_fact(d, partial)
+    if fw:
+        filename, flag = fw
+        labels = ("", text("已检查的目录中未找到", "not found in checked directories"),
+                  text("找到非空文件", "nonempty file found"), text("无法确认文件状态", "file status unknown"))
+        lines.append(text("模块声明的固件", "Firmware named by module") + ": " + filename + " · " + labels[flag])
+        lines.append(text("仅查系统固件目录（含压缩文件），不代表固件已加载或网卡可用。",
+                          "System firmware directories only, including compressed files; not a load or Wi-Fi test."))
     if partial:
         lines.append(text("部分设备信息不可读。", "Some device information was unavailable."))
+    if _sd_host(d):
+        lines.append(text("未检测卡片，未测试读写。", "No media check or read/write test performed."))
     lines.append(text("仅反映检测状态，未测试设备功能。", "Detection only. Device function not tested."))
     return "\n".join(lines)
+
+
+# Detection, not a driver installer or an end-to-end hardware test. In
+# particular a DRM render endpoint is not proof of accelerated rendering.
+_CAP_GROUPS = (("显示适配器", 3, "drm", r"renderD[0-9]+", "DRM 渲染节点"),
+               ("Wi-Fi", 2, "ieee80211", None, "无线 PHY"),
+               ("蓝牙", 8, "bluetooth", r"hci[0-9]+", "HCI 控制器"),
+               ("音频", 4, "sound", r"card[0-9]+", "ALSA 声卡"))
+_SLEEP_STATES = {"freeze": "空闲待机", "standby": "浅度待机", "mem": "内存待机", "disk": "休眠"}
+_MEM_MODES = {"s2idle": "空闲待机", "shallow": "浅度待机", "deep": "深度待机"}
+
+
+def _class_count(folder, pattern):
+    """Aggregate one fixed kernel class. Don't export names, paths or IDs."""
+    count = 0
+    try:
+        with os.scandir("/sys/class/" + folder) as entries:
+            for n, item in enumerate(entries, 1):
+                if n > 256:
+                    return None
+                if (pattern is None or re.fullmatch(pattern, item.name)) and item.is_dir():
+                    count += 1
+    except OSError:
+        return None
+    return count
+
+
+def _power_words(name):
+    try:
+        with (Path("/sys/power") / name).open("rb") as f:
+            raw = f.read(129)
+        if not 0 < len(raw) <= 128:
+            return ()
+        return tuple(raw.decode("ascii").split())
+    except (OSError, UnicodeError):
+        return ()
+
+
+def _sleep_text():
+    states = _power_words("state")
+    if not states or len(set(states)) != len(states) or any(s not in _SLEEP_STATES for s in states):
+        return "未能确认内核列出的睡眠状态"
+    result = "内核列出：" + "、".join(_SLEEP_STATES[s] for s in states)
+    if "mem" not in states:
+        return result
+    words = _power_words("mem_sleep")
+    selected = [w[1:-1] for w in words if w.startswith("[") and w.endswith("]")]
+    plain = [w[1:-1] if w.startswith("[") and w.endswith("]") else w for w in words]
+    if (len(selected) != 1 or len(set(plain)) != len(plain)
+            or any(w not in _MEM_MODES for w in plain)):
+        return result + "；当前内存待机模式未知"
+    return result + "；当前 mem：" + _MEM_MODES[selected[0]] + " (" + selected[0] + ")"
+
+
+def _pci_id_at(devfd, attr):
+    # Only fixed PCI vendor/device attributes, on a verified open device dir.
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOFOLLOW
+    fd = os.open(attr, flags, dir_fd=devfd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        raw = os.read(fd, 8)
+        m = re.fullmatch(b"0x([0-9a-fA-F]{4})\n", raw)
+        return m[1].decode("ascii").lower() if m else None
+    finally:
+        os.close(fd)
+
+
+def _direct_pci_phy(path, by_key, pci_bus):
+    # 'device' is the kernel's direct wiphy parent link. Never walk parents or
+    # infer Wi-Fi from a PCI class/vendor, an interface name or a substring.
+    link = os.path.join(path, "device")
+    if not stat.S_ISLNK(os.lstat(link).st_mode):
+        return None
+    fd = os.open(link, os.O_DIRECTORY | os.O_CLOEXEC | os.O_PATH)
+    try:
+        node = os.fstat(fd)
+        key = f"{node.st_dev}:{node.st_ino}"
+        row = by_key.get(key)
+        if row is None or not os.path.samestat(os.stat("subsystem", dir_fd=fd), pci_bus):
+            return None
+        vendor, device = _pci_id_at(fd, "vendor"), _pci_id_at(fd, "device")
+        if not vendor or not device or vendor + ":" + device != row["model"]:
+            return None
+        driver = os.path.basename(os.readlink("driver", dir_fd=fd))
+        if driver != row["driver"] or not os.path.samestat(node, os.stat(link)):
+            return None
+        return key
+    finally:
+        os.close(fd)
+
+
+def identify_pci_wifi(packet):
+    # A bound driver unknown to the older HP5 catalog can expose a real PHY.
+    # Correlate only a directly parented physical PCI function; leave nested
+    # and virtual endpoints, missing/stale evidence and unbound devices alone.
+    if packet["partial"]:
+        return
+    rows = [r for r in packet["devices"] if r["kind"] == 1 and r["bus"] == "PCI"
+            and r["binding"] == 2 and not r["transport"] and r["driver"]]
+    by_key = {r["key"]: r for r in rows}
+    if (not rows or len(rows) != len(by_key) or
+            sum(r.get("key") in by_key for r in packet["devices"]) != len(rows)):
+        return
+    matched = set()
+    try:
+        pci_bus = os.stat("/sys/bus/pci")
+        with os.scandir("/sys/class/ieee80211") as entries:
+            for n, entry in enumerate(entries, 1):
+                if n > 64:
+                    return
+                try:
+                    key = _direct_pci_phy(entry.path, by_key, pci_bus)
+                except OSError:
+                    continue
+                if key is not None:
+                    matched.add(key)
+    except OSError:
+        return
+    for key in matched:
+        # Only change the display category. Never grant trust, a firmware
+        # diagnosis, a module recommendation, a working link or connectivity.
+        by_key[key]["kind"] = 2
+
+
+def compatibility_snapshot(lib, *, firmware_lib_root=Path("/usr/lib")):
+    """Run with existing bounded background inventory task, not on Tk thread."""
+    data = snapshot(lib)
+    identify_pci_wifi(data)
+    inspect_firmware_files(data, firmware_lib_root)
+    data["class_counts"] = tuple(_class_count(folder, pattern)
+                                 for _, _, folder, pattern, _ in _CAP_GROUPS)
+    data["sleep_text"] = _sleep_text()
+    return data
+
+
+def compatibility_lines(data):
+    """Report independently observed aggregate counters; never associate a
+    virtual class endpoint with a particular physical bus interface."""
+    if data is None:
+        return ("尚无可用数据",) * (len(_CAP_GROUPS) + 2)
+    lines = []
+    for (label, kind, folder, pattern, endlabel), count in zip(_CAP_GROUPS, data["class_counts"]):
+        rows = [d for d in data["devices"] if d["kind"] == kind]
+        bound = sum(d["binding"] == 2 and not d["transport"] for d in rows)
+        buses = (f"看到 {len(rows)} 个总线接口，{bound} 个已绑定功能驱动" if rows else
+                 "未观察到可识别的总线接口")
+        end = "未知" if count is None else str(count)
+        lines.append(f"{buses}；{endlabel}：{end}")
+    if data["partial"]:
+        catalog = "总线信息不完整，不判断是否需要可选驱动盘。"
+    elif not data["abi"]:
+        catalog = "本机与 HP5 可选驱动目录不匹配，不推荐安装该盘。"
+    else:
+        candidates = sum(d["binding"] == 1 and d["trusted"] == 1 and d["hint"] == 1
+                         for d in data["devices"])
+        catalog = (f"{candidates} 个未绑定接口有候选；可在设置中手动核验配套驱动盘。" if candidates
+                   else "未发现缺少匹配可选模块的接口。")
+    return (*lines, data["sleep_text"], catalog)
+
+
+class CompatibilitySheet(Sheet):
+    """Read-only whole-system view; available even when no device is selected."""
+    def __init__(self, owner):
+        super().__init__(owner.root, owner.skin, "本机兼容性", "MayOSCompatibility",
+                         580, 452, (465, 416), owner.compat)
+        self.owner = owner
+        self.last = object()
+        skin = owner.skin
+        box = skin.panel(self.win)
+        box.pack(fill="both", expand=True, padx=16, pady=14)
+        skin.label(box, "本机兼容性", font=SUBHEAD).pack(anchor="w")
+        skin.label(box, "总线接口与系统端点分别计数，两者不一定一一对应。", role="muted",
+                   font=SMALL).pack(anchor="w", pady=(3, 10))
+        body = skin.panel(box, surface=True)
+        body.pack(fill="both", expand=True)
+        self.lines = []
+        for row, title in enumerate([g[0] for g in _CAP_GROUPS] + ["睡眠模式", "离线驱动"]):
+            skin.label(body, title, surface=True, role="muted").grid(
+                row=row, column=0, sticky="nw", padx=10, pady=5)
+            value = skin.label(body, "", surface=True, wraplength=338)
+            value.grid(row=row, column=1, sticky="nw", padx=(4, 12), pady=5)
+            self.lines.append(value)
+        body.columnconfigure(1, weight=1)
+        body.bind("<Configure>", lambda ev: [v.configure(wraplength=max(225, ev.width-116))
+                                             for v in self.lines])
+        skin.label(box, "仅报告内核可见信息；未实测联网、3D、音频、指纹或睡眠唤醒。",
+                   font=SMALL, role="muted", wraplength=420).pack(
+                       anchor="w", pady=(8, 6))
+        bottom = skin.panel(box)
+        bottom.pack(fill="x")
+        self.status = skin.label(bottom, "", role="muted", font=SMALL)
+        self.status.pack(side="left")
+        self.done = skin.button(bottom, "关闭", self.close)
+        self.done.pack(side="right")
+        self.refresh = skin.button(bottom, "重新检测", owner.rescan)
+        self.refresh.pack(side="right", padx=(0, 8))
+        self.sync()
+
+    def sync(self):
+        data = self.owner.previous
+        if data is not self.last:
+            for widget, value in zip(self.lines, compatibility_lines(data)):
+                widget.configure(text=value)
+            self.last = data
+        busy = self.owner.scanning()
+        self.refresh.state(["disabled" if busy else "!disabled"])
+        status = ("正在读取…" if busy else ("检测不可用" if data is None else
+                  ("部分总线信息不可读" if data["partial"] else "只读检测")))
+        self.status.configure(text=status)
+
+    def close(self, *_):
+        self.owner.sheet = None
+        return super().close()
 
 
 class SummarySheet(Sheet):
@@ -195,10 +584,27 @@ class SummarySheet(Sheet):
         self.notice.pack(side="bottom", fill="x", pady=6)
         body = skin.panel(box, surface=True)
         body.pack(fill="both", expand=True, pady=(12, 0))
-        self.preview = skin.label(body, surface=True, wraplength=364)
-        self.preview.pack(fill="both", expand=True, padx=14, pady=6)
-        body.bind("<Configure>", lambda e: self.preview.configure(wraplength=max(240, e.width - 30)))
+        self.preview = tk.Text(body, wrap="word", font=BODY, height=4, width=1, padx=12, pady=5,
+                               relief="flat", borderwidth=0, highlightthickness=0,
+                               exportselection=False, state="disabled")
+        skin.paint(self.preview, bg="surface", fg="ink", selectbackground="selection",
+                   selectforeground="ink")
+        bar = skin.scrollbar(body, self.preview.yview)
+        self.preview.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.preview.pack(fill="both", expand=True)
+        self._visible = None
         self.render()
+
+    def set_preview(self, value):
+        if value == self._visible:
+            return
+        self.preview.configure(state="normal")
+        self.preview.delete("1.0", "end")
+        self.preview.insert("1.0", value)
+        self.preview.configure(state="disabled")
+        self.preview.yview_moveto(0)
+        self._visible = value
 
     def translate(self):
         self.english = not self.english
@@ -218,7 +624,7 @@ class SummarySheet(Sheet):
         except ValueError:
             self.expired = True
             self.value = ""
-        self.preview.configure(text=self.value)
+        self.set_preview(self.value)
         self.sync()
 
     def sync(self):
@@ -227,7 +633,7 @@ class SummarySheet(Sheet):
             self.expired = True
         if self.expired:
             self.copy.state(["disabled"])
-            self.preview.configure(text="")
+            self.set_preview("")
             self.notice.configure(text=("Device data changed. Close and reopen this preview."
                                        if self.english else "设备信息已变化或不可用。请关闭后重新查看。"))
             self.owner.skin.paint(self.notice, fg="error")
@@ -285,6 +691,8 @@ class Devices:
         footer.pack(side="bottom", fill="x", pady=(12, 0))
         self.status = skin.label(footer, "正在启动…", role="muted", font=SMALL)
         self.status.pack(side="left")
+        self.compat = skin.button(footer, "本机兼容性", self.show_compatibility)
+        self.compat.pack(side="right", padx=(8, 0))
         skin.label(footer, "只读检测  ·  不会自动安装驱动", role="muted", font=SMALL).pack(side="right")
 
         column = skin.panel(page)
@@ -353,6 +761,12 @@ class Devices:
         self.report.state(["!disabled" if ready else "disabled"])
         if self.sheet:
             self.sheet.sync()
+
+    def show_compatibility(self, *_):
+        if self.sheet is None:
+            self.sheet = CompatibilitySheet(self)
+            self.sheet.present(self.sheet.done)
+        return "break"
 
     def show_summary(self, *_):
         row = self.selected()
@@ -425,7 +839,7 @@ class Devices:
             self.menu.update(REFRESH=True)
             self.present(data)
         if self.lib and now >= self.next_scan and not self.pending:
-            self.pending = self.pool.submit(snapshot, self.lib)
+            self.pending = self.pool.submit(compatibility_snapshot, self.lib)
             self.next_scan = now + (12 if self.fd >= 0 else 2.5)
             self.refresh.state(["disabled"])
             self.menu.update(REFRESH=False)
@@ -496,8 +910,14 @@ class Devices:
             self.selection = identity(d)
             self.await_selection = False
             label, color, note = state(d)
+            if _sd_host(d):
+                note += " 仅识别控制器，未检测卡片，也未测试读写。"
+            if _fw_fact(d, self.partial):
+                note += " 模块声明的固件及文件状态见「设备摘要」。"
             self.label.configure(text=name(d))
-            candidate = "多个候选" if d["multiple"] else d["candidate"]
+            options = _module_options(d)
+            candidate = (f"{d['match_total']} 项，见设备摘要" if options else
+                         ("多个候选" if d["multiple"] else d["candidate"]))
             values = d["model"], d["bus"], d["driver"] or "—", candidate or "—"
         else:
             label, color, note = "", "muted", ""

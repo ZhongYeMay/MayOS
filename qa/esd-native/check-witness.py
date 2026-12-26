@@ -11,8 +11,8 @@ import struct
 import subprocess as sp
 import sys
 
-SOURCE="5940a4e7b4f940a68b3519e5d8748f31b44283b874383af00bd1fde371435824"
-VARIANT="D86-no-easter-native-qa"
+SOURCE="caaef0baa9ee413041abc60dd63ea36e942dedf77771d055364b229cbb043fc6"
+VARIANT="B6-stock-linux-esd"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"
 PNG=b"\x89PNG\r\n\x1a\n"
@@ -62,7 +62,7 @@ def verified_schema(b,n,package):
     phase(a,True);phase(p,False)
     require(all(a.get(key) is True for key in ("media_verified","blank_disk_checked",
             "explicit_native_confirmation","zero_prior_write")),"missing real installer consent or disk check")
-    require(all(p.get(key) is True for key in ("native_oobe","installed_no_iso","about","fastfetch_native_mayshell_f1")),
+    require(all(p.get(key) is True for key in ("native_oobe","installed_no_iso","about","fastfetch_native_mayshell_f1","b6_notification_center","b6_update_backup_ui","b6_thunar_home")),
             "not the native post-install UI and F1 MayShell")
     install=n["install_disk"]
     require(install=={"stock_gpt_verified":True,"slot_a_sha256":b["root_sha256"],
@@ -223,7 +223,7 @@ def promote(work):
             {"sha256":"0e69c94e9e228b89d6fcdc99d736943adf17b1bdef61a75b43122ab73d6ef8e1","mode":0o644,"size":396},
             "wrong local graphical-session configuration proof")
     cap=verified_schema(b,native,p)
-    iso=work/"MayOS-esd-qa.iso";root=work/"native-root.img"
+    iso=work/"MayOS-B6.iso";root=work/"native-root.img"
     require(not safe(iso).st_mode&0o222 and not safe(root).st_mode&0o222
             and safe(iso).st_size==b["iso_size"] and safe(root).st_size==1610612736
             and sha(iso)==b["iso_sha256"] and sha(root)==b["root_sha256"],
@@ -238,10 +238,20 @@ def promote(work):
         require(hashlib.sha256(data).hexdigest()==cap[name]["sha256"],"capture bytes changed before staging")
         with (out/name).open("xb") as f:f.write(data)
         print(name,cap[name]["sha256"])
+    checksum=work/"MayOS-B6.iso.sha256"
+    expected=(b["iso_sha256"]+"  MayOS-B6.iso\n").encode("ascii")
+    require(safe(checksum,128).st_size==len(expected) and checksum.read_bytes()==expected,
+            "checksum is not for the immutable accepted ISO")
+    # Consumer image is retained only AFTER both original PNGs and all extra
+    # B6 predicates passed. Never retain the disk, UART, metadata or other inputs.
+    os.link(iso,out/"MayOS-B6.iso",follow_symlinks=False)
+    with (out/"MayOS-B6.iso.sha256").open("xb") as dest: dest.write(expected)
+    require(sha(out/"MayOS-B6.iso")==b["iso_sha256"],"staged ISO changed")
+    print("Verified stock ISO candidate SHA-256:",b["iso_sha256"])
 
 def main(argv):
     if argv==["--check-contract"]:
-        print("Only two verified real 1080p native PNGs can be promoted; no ISO, raw, credentials, log or substitute.")
+        print("Only two verified native 1080p PNGs and the tested immutable ISO+checksum; no raw, credentials, logs or commit/release rights.")
         return
     require(len(argv)==1 and os.environ.get("GITHUB_ACTIONS")=="true"
             and os.environ.get("GITHUB_REPOSITORY")=="ZhongYeMay/MayOS"

@@ -1,0 +1,783 @@
+#!/usr/bin/python3 -I
+"""MayOS X11 user-session notifications. No privileges, shell or network."""
+import collections
+import dataclasses
+import io
+import json
+import math
+import os
+import re
+import secrets
+import stat
+import struct
+import subprocess
+import sys
+import time
+import unicodedata
+import wave
+from gi.repository import Gio, GLib
+
+BUS = 'org.freedesktop.Notifications'
+CENTER = 'org.mayos.NotificationCenter'
+PATH = '/org/freedesktop/Notifications'
+LIMIT, PER_APP, HISTORY, VISIBLE = 48, 12, 80, 3
+MAX_MESSAGE = 1024 * 1024
+XML = """<node>
+<interface name="org.freedesktop.Notifications">
+ <method name="GetCapabilities"><arg direction="out" type="as"/></method>
+ <method name="Notify"><arg direction="in" type="s"/><arg direction="in" type="u"/>
+  <arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="s"/>
+  <arg direction="in" type="as"/><arg direction="in" type="a{sv}"/><arg direction="in" type="i"/>
+  <arg direction="out" type="u"/></method>
+ <method name="CloseNotification"><arg direction="in" type="u"/></method>
+ <method name="GetServerInformation"><arg direction="out" type="s"/><arg direction="out" type="s"/><arg direction="out" type="s"/><arg direction="out" type="s"/></method>
+ <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+ <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+</interface>
+<interface name="org.mayos.NotificationCenter">
+ <method name="Show"/><method name="Ping"/>
+</interface></node>"""
+NODE = Gio.DBusNodeInfo.new_for_xml(XML)
+def plain(s, n, lines=1):
+    # Gtk.Label is always fed plain UTF-8, never markup. Remove bidi control
+    # characters / terminal escapes and bound work BEFORE Unicode processing.
+    out = []
+    for line in s[:n * 4].splitlines()[:lines]:
+        line = ''.join(c if c == '\t' or not unicodedata.category(c).startswith('C') else ' ' for c in line)
+        out.append(' '.join(line.split()))
+    return '\n'.join(out).strip()[:n]
+
+RULE_LIMIT = 32
+RULE_BYTES = 16384
+RULE_MODES = ('normal', 'silent', 'center')
+DESKTOP_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', re.ASCII)
+
+def source_key(app, desktop):
+    """Untrusted, advisory grouping only. Never a file path or sender authority."""
+    if isinstance(desktop, str) and DESKTOP_ID.fullmatch(desktop):
+        return 'desktop:' + desktop
+    if (isinstance(app, str) and 0 < len(app) <= 72 and app == plain(app, 72)
+            and not any(unicodedata.category(c).startswith('C') for c in app)):
+        return 'name:' + app
+    return ''
+
+def validate_rules(rules):
+    if type(rules) is not dict or len(rules) > RULE_LIMIT:
+        raise ValueError('Invalid rule count')
+    for key, mode in rules.items():
+        kind, _, value = key.partition(':') if type(key) is str else ('','','')
+        check = source_key('', value) if kind == 'desktop' else source_key(value, '')
+        if not check or check != key or mode not in ('silent', 'center'):
+            raise ValueError('Invalid notification preference')
+
+@dataclasses.dataclass
+class Note:
+    id: int
+    owner: str
+    app: str
+    title: str
+    body: str
+    actions: tuple
+    urgency: int
+    resident: bool
+    transient: bool
+    quiet: bool
+    timeout: int
+    stamp: float
+    source: str = ''
+    seen: bool = False
+    desired: bool = True
+    visible: bool = False
+    deadline: float | None = None
+    revision: int = 1
+    sound_done: bool = False
+
+class Hub:
+    """No GTK, IO or privileged operations here; clocks use monotonic seconds."""
+    def __init__(self, clock=time.monotonic, wall=time.time):
+        self.clock, self.wall = clock, wall
+        self.active, self.history = collections.OrderedDict(), collections.OrderedDict()
+        self.next_id = 1
+        self.dnd, self.sound_enabled = False, True
+        self.app_rules = {}
+        self.rules_unreadable = False
+        self.signal = lambda *args: None
+        self.capacity = VISIBLE
+        self.chime = lambda: None
+        self.changed = lambda: None
+        self.last_sound = -float('inf')
+
+    def _alloc(self):
+        while self.next_id in self.active or self.next_id in self.history:
+            self.next_id = self.next_id % 0xffffffff + 1
+        i = self.next_id
+        self.next_id = i % 0xffffffff + 1
+        return i
+
+    def _close(self, i, reason):
+        n = self.active.pop(i)
+        n.visible = False
+        if reason == 2: n.seen = True
+        n.revision += 1
+        self.signal(n.owner, 'NotificationClosed', '(uu)', (i, reason))
+
+    def _schedule(self, n, now):
+        ms = n.timeout
+        if n.urgency == 2:
+            ms = 0
+        elif ms == -1:
+            ms = 6000
+        n.deadline = now + ms / 1000 if ms else None
+
+    def refresh(self, force=True):
+        updated = False
+        now = self.clock()
+        for i, n in list(self.active.items()):
+            if n.deadline is not None and now >= n.deadline:
+                self._close(i, 1)
+                updated = True
+        visible = [n for n in self.active.values() if n.visible]
+        for n in visible[self.capacity:]:
+            n.visible, n.deadline = False, None
+            updated = True
+        slots = max(0, self.capacity - min(len(visible), self.capacity))
+        for n in self.active.values():
+            if not self.dnd and n.desired and not n.visible and slots > 0:
+                n.visible = True
+                slots -= 1
+                updated = True
+                self._schedule(n, now)
+            if n.visible and not n.sound_done:
+                n.sound_done = True
+                if (self.sound_enabled and not n.quiet and self.app_rules.get(n.source) != 'silent'
+                        and now - self.last_sound >= 1.5):
+                    self.last_sound = now
+                    self.chime()
+        if force or updated:
+            self.changed()
+
+    def post(self, owner, app, replaces, title, body, actions, hints, timeout):
+        if timeout < -1:
+            raise ValueError('Invalid expiration')
+        old = self.active.get(replaces)
+        if replaces and (not old or old.owner != owner):
+            raise KeyError('Stale or foreign replacement')
+        if not old:
+            theirs = [i for i, n in self.active.items() if n.owner == owner]
+            if len(theirs) >= PER_APP:
+                self._close(theirs[0], 4)
+            if len(self.active) >= LIMIT:
+                self._close(next(iter(self.active)), 4)
+        i = old.id if old else self._alloc()
+        pairs = []
+        for k, v in zip(actions[:16:2], actions[1:16:2]):
+            # Action keys are opaque, not commands or filenames. Do not
+            # sanitize into a different key: emit *exactly* the accepted key.
+            if not k or len(k) > 128 or any(unicodedata.category(c).startswith('C') for c in k):
+                continue
+            if any(key == k for key, _ in pairs):
+                continue
+            pairs.append((k, plain(v, 48)))
+        n = Note(i, owner, plain(app, 72) or 'Application', plain(title, 160),
+                 plain(body, 768, 5), tuple(pairs), hints.get('urgency', 1),
+                 hints.get('resident', False), hints.get('transient', False),
+                 hints.get('suppress-sound', False), timeout, self.wall())
+        # A replacement cannot reclassify the original notice, or unhide a
+        # quiet backlog simply because the preference has since changed.
+        n.source = old.source if old else source_key(app, hints.get('desktop-entry'))
+        n.desired = not self.dnd and self.app_rules.get(n.source) != 'center' and (not old or old.desired)
+        if old:
+            n.revision = old.revision + 1
+            n.visible = old.visible and n.desired
+            # Progress updates replace in place without beeping repeatedly.
+            n.sound_done = old.sound_done
+        if not n.desired or n.visible:
+            self._schedule(n, self.clock())
+        self.active[i] = n
+        self.history.pop(i, None)
+        if not n.transient:
+            self.history[i] = n
+            if len(self.history) > HISTORY:
+                self.history.popitem(last=False)
+        self.refresh()
+        return i
+
+    def from_client(self, owner, i):
+        n = self.active.get(i)
+        if not n or n.owner != owner:
+            raise KeyError('Unknown notification')
+        self.history.pop(i, None)  # withdrawn contents disappear from the center
+        self._close(i, 3)
+        self.refresh()
+
+    def dismiss(self, i):
+        if i in self.active:
+            self._close(i, 2)
+            self.refresh()
+
+    def invoke(self, i, key):
+        n = self.active.get(i)
+        if not n or not any(k == key for k, _ in n.actions):
+            return False
+        n.seen = True
+        self.signal(n.owner, 'ActionInvoked', '(us)', (i, key))
+        if not n.resident:
+            self._close(i, 2)
+        self.refresh()
+        return True
+
+    def set_dnd(self, on):
+        self.dnd = bool(on)
+        if on:
+            for n in self.active.values():
+                if n.desired and not n.visible:
+                    self._schedule(n, self.clock())
+                n.desired = n.visible = False
+                n.sound_done = True
+        self.refresh()  # disabling never replays an old burst
+
+    def sources(self):
+        # Snapshot current history/active senders, plus explicit saved rules.
+        # No persistent catalogue of apps that merely sent a notification.
+        found = {key: key.split(':', 1)[1] for key in self.app_rules}
+        for n in (*self.history.values(), *self.active.values()):
+            if n.source:
+                found[n.source] = n.source[5:] if n.source.startswith('name:') else n.app
+        return sorted(found.items(), key=lambda p: (p[1].casefold(), p[0]))
+
+    def use_rules(self, rules):
+        validate_rules(rules)
+        self.app_rules = dict(rules)
+        self.rules_unreadable = False
+        for n in self.active.values():
+            if self.app_rules.get(n.source) == 'center' and n.desired:
+                if not n.visible:
+                    self._schedule(n, self.clock())
+                n.desired = n.visible = False
+                n.sound_done = True
+        self.refresh()
+
+    def read_all(self):
+        for n in self.history.values():
+            n.seen = True
+        self.changed()
+
+    def clear(self):
+        for i in list(self.active):
+            self._close(i, 2)
+        self.history.clear()
+        self.refresh()
+
+class Server:
+    def __init__(self, hub, show_center=lambda: None):
+        self.hub, self.show_center, self.conn = hub, show_center, None
+        self.hub.signal = self.emit
+
+    def emit(self, owner, name, signature, values):
+        if self.conn is not None:
+            try:
+                self.conn.emit_signal(owner, PATH, BUS, name, GLib.Variant(signature, values))
+            except GLib.Error:
+                pass  # a short-lived sender can already have gone away
+
+    def call(self, conn, sender, path, iface, method, params, invocation):
+        V = GLib.Variant
+        def err(s, msg):
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.' + s, msg)
+        if path != PATH or not sender or not sender.startswith(':'):
+            return err('AccessDenied', 'Expected session bus peer')
+        if params.get_size() > MAX_MESSAGE:
+            return err('LimitsExceeded', 'Notification is too large')
+        self.conn = conn
+        t = params.get_type_string()
+        if iface == BUS and method == 'GetCapabilities' and t == '()':
+            out = V('(as)', (['body', 'actions'],))
+        elif iface == BUS and method == 'GetServerInformation' and t == '()':
+            out = V('(ssss)', ('MayOS Notifications', 'MayOS', '1.0', '1.3'))
+        elif iface == BUS and method == 'Notify' and t == '(susssasa{sv}i)':
+            get = params.get_child_value
+            strings = lambda x: get(x).get_string()
+            aa, hh = get(5), get(6)
+            actions = [aa.get_child_value(j).get_string() for j in range(min(16, aa.n_children()))]
+            # Do not unpack image-data blobs, file paths, URLs or custom sounds.
+            hints = {}
+            for k, typ in [('urgency','y'), ('resident','b'), ('transient','b'), ('suppress-sound','b'), ('desktop-entry','s')]:
+                v = hh.lookup_value(k, GLib.VariantType.new(typ))
+                if v is not None:
+                    hints[k] = v.unpack()
+            try:
+                i = self.hub.post(sender, strings(0), get(1).get_uint32(), strings(3),
+                                  strings(4), actions, hints, get(7).get_int32())
+            except (KeyError, ValueError):
+                return err('InvalidArgs', 'Invalid notification ID or expiration')
+            out = V('(u)', (i,))
+        elif iface == BUS and method == 'CloseNotification' and t == '(u)':
+            try:
+                self.hub.from_client(sender, params.unpack()[0])
+            except KeyError:
+                return err('InvalidArgs', 'Unknown notification')
+            out = V('()', ())
+        elif iface == CENTER and method in ('Ping', 'Show') and t == '()':
+            if method == 'Show':
+                self.show_center()
+            out = V('()', ())
+        else:
+            return err('UnknownMethod', 'Unknown notification method/signature')
+        invocation.return_value(out)
+
+    def register(self, conn):
+        self.conn = conn
+        # Register before RequestName so the first client never races export.
+        ids = [conn.register_object(PATH, intf, self.call, None, None) for intf in NODE.interfaces]
+        answer = conn.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus',
+                    'org.freedesktop.DBus','RequestName', GLib.Variant('(su)',(BUS,4)),
+                    GLib.VariantType.new('(u)'),Gio.DBusCallFlags.NONE,1500,None).unpack()[0]
+        if answer != 1:  # DO_NOT_QUEUE; never replace an existing daemon
+            for i in ids: conn.unregister_object(i)
+            raise RuntimeError('An existing notification provider owns the session bus name')
+
+class Preferences:
+    """Two global switches and explicitly chosen source rules; never save notification history."""
+    def __init__(self, config=None):
+        root = config or GLib.get_user_config_dir()
+        self.path = os.path.join(root, 'mayos-notifications')
+    def directory(self, create):
+        if create:
+            os.makedirs(self.path, mode=0o700, exist_ok=True)
+        fd = os.open(self.path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        s = os.fstat(fd)
+        if s.st_uid != os.getuid() or s.st_mode & 0o077:
+            os.close(fd)
+            raise OSError('Unsafe preference directory')
+        return fd
+    def _read(self, name, limit):
+        d = self.directory(False)
+        try:
+            f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
+            with os.fdopen(f, 'rb') as stream:
+                s = os.fstat(f)
+                if (not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid()
+                        or s.st_mode & 0o077 or s.st_size > limit or s.st_nlink != 1):
+                    raise ValueError('Unsafe preference file')
+                data = stream.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError('Preference file too large')
+                return json.loads(data)
+        finally:
+            os.close(d)
+    def load(self):
+        try:
+            o = self._read('controls.json', 128)
+            if type(o) is dict and set(o) == {'dnd','sound'} and all(type(v) is bool for v in o.values()):
+                return o['dnd'], o['sound']
+        except (ValueError, OSError, RecursionError):
+            pass
+        return False, True
+    def read_rules(self):
+        try:
+            rules = self._read('apps-v1.json', RULE_BYTES)
+        except FileNotFoundError:
+            return {}
+        validate_rules(rules)
+        return rules
+    def save(self, dnd, sound):
+        self._write('controls.json', {'dnd':bool(dnd), 'sound':bool(sound)})
+    def save_rules(self, rules):
+        validate_rules(rules)
+        self._write('apps-v1.json', rules)
+    def _write(self, target, data):
+        d = self.directory(True)
+        name = '.controls-' + secrets.token_hex(8)
+        made = False
+        try:
+            f = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600, dir_fd=d)
+            made = True
+            with os.fdopen(f, 'w', encoding='utf-8') as stream:
+                json.dump(data, stream, ensure_ascii=False)
+                stream.flush()
+                os.fsync(f)
+            os.replace(name, target, src_dir_fd=d, dst_dir_fd=d)
+            made = False
+            os.fsync(d)
+        finally:
+            if made:
+                os.unlink(name, dir_fd=d)
+            os.close(d)
+
+def cue_bytes():
+    # Original 70-ms damped UI tick; a single percussive event, not a melody.
+    rate, samples = 16000, 1120
+    pcm = bytearray()
+    for i in range(samples):
+        t = i / rate
+        attack = min(1.0, i / 52)
+        amp = attack * math.exp(-80*t) * min(1.0,(samples-i-1)/90)
+        value = (math.sin(2*math.pi*810*t) + 0.23*math.sin(2*math.pi*1480*t))
+        pcm.extend(struct.pack('<h', round(4600 * amp * value)))
+    output = io.BytesIO()
+    with wave.open(output, 'wb') as wav:
+        wav.setparams((1,2,rate,0,'NONE','not compressed'))
+        wav.writeframes(pcm)
+    return output.getvalue()
+
+def change_app_mode(hub, prefs, key, mode):
+    # Called from an explicit local Apply action, never from a D-Bus method.
+    if not key or mode not in RULE_MODES or key not in dict(hub.sources()):
+        raise ValueError('Invalid source or mode')
+    current = prefs.read_rules()
+    if current != hub.app_rules:
+        raise ValueError('App settings changed; reopen the session')
+    updated = dict(current)
+    if mode == 'normal':
+        updated.pop(key, None)
+    else:
+        updated[key] = mode
+    if updated != current:
+        validate_rules(updated)
+        prefs.save_rules(updated)
+        hub.use_rules(updated)
+
+class Sound:
+    def __init__(self):
+        self.data, self.child, self.started = cue_bytes(), None, 0
+    def reap(self):
+        if self.child is not None:
+            if self.child.poll() is not None:
+                self.child = None
+            elif time.monotonic() - self.started > 2:
+                try: self.child.kill()
+                except ProcessLookupError: pass
+    def play(self):
+        self.reap()
+        if self.child is not None:
+            return
+        try:
+            # Fixed destination, arguments and bounded PCM smaller than PIPE_BUF.
+            self.child = subprocess.Popen(['/usr/bin/aplay','-q','-t','wav','-'],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.started = time.monotonic()
+            with self.child.stdin as sink:
+                sink.write(self.data)
+        except (OSError, BrokenPipeError):
+            pass
+
+def geometry(x, y, width, height):
+    # X11 workareas do not always exclude the custom MayOS status strip.
+    gap, top = 12, 48
+    panel = max(100, min(362, width - 2*gap))
+    return x + max(0,width-panel-gap), y + min(top,height//4), panel
+
+def tr(zh, en):
+    lang = os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG','C')
+    return en if lang.lower().startswith('en') else zh
+
+class DesktopView:
+    def __init__(self, hub, preferences):
+        import gi
+        gi.require_version('Gtk','3.0')
+        from gi.repository import Gtk, Gdk, Pango
+        self.Gtk, self.Gdk, self.Pango = Gtk, Gdk, Pango
+        ready, _ = Gtk.init_check(None)
+        if not ready:
+            raise RuntimeError('No graphical desktop')
+        self.hub, self.prefs = hub, preferences
+        self.display = Gdk.Display.get_default()
+        self.pending, self.rows_version = False, None
+        self.popups, self.center = {}, None
+        self.last_anchor = None
+        self.hub.changed = self.schedule
+        self.mon = self.display.get_primary_monitor() or self.display.get_monitor(0)
+        if self.mon is None:
+            raise RuntimeError('No desktop monitor')
+        def on_screen(*_):
+            self.mon = self.display.get_primary_monitor() or self.display.get_monitor(0)
+            self.schedule()
+        self.display.connect('monitor-added', on_screen)
+        self.display.connect('monitor-removed', on_screen)
+        self.apply_geometry()
+    def apply_geometry(self):
+        if not self.mon:
+            return (0,48,320)
+        r = self.mon.get_workarea()
+        a = geometry(r.x,r.y,r.width,r.height)
+        self.hub.capacity = max(1,min(VISIBLE,(r.height-58)//182))
+        return a
+    def label(self, value, lines, emphasis=False):
+        Gtk,Pango = self.Gtk,self.Pango
+        obj=Gtk.Label(xalign=0)
+        obj.set_text(value)
+        obj.set_single_line_mode(lines==1)
+        obj.set_line_wrap(lines>1)
+        obj.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        obj.set_ellipsize(Pango.EllipsizeMode.END)
+        obj.set_lines(lines)
+        obj.set_max_width_chars(36)
+        if emphasis:
+            attrs=Pango.AttrList()
+            attrs.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
+            obj.set_attributes(attrs)
+        return obj
+    def btn(self, title, handler, compact=False):
+        btn=self.Gtk.Button.new_with_label(title)
+        btn.connect('clicked',lambda *_: handler())
+        if compact:
+            btn.set_relief(self.Gtk.ReliefStyle.NONE)
+        return btn
+    def schedule(self):
+        if not self.pending:
+            self.pending=True
+            GLib.idle_add(self.sync)
+    def toggle(self, key, value):
+        if key=='dnd':
+            self.hub.set_dnd(value)
+        else:
+            self.hub.sound_enabled=value
+        try:
+            self.prefs.save(self.hub.dnd,self.hub.sound_enabled)
+        except OSError:
+            self.feedback.set_text(tr('本次会话已生效，偏好未能保存。','Active for this session; could not save preferences.'))
+        self.schedule()
+    def app_preferences(self):
+        Gtk = self.Gtk
+        sources = self.hub.sources()
+        if not sources:
+            self.feedback.set_text(tr('收到应用通知后可在这里设置。', 'App settings appear after a notification arrives.'))
+            return
+        dialog = Gtk.Dialog(title=tr('按应用设置通知', 'Notifications by app'),
+                            transient_for=self.center, modal=True, destroy_with_parent=True)
+        cancel, apply = Gtk.ResponseType.CANCEL, Gtk.ResponseType.APPLY
+        dialog.add_button(tr('取消', 'Cancel'), cancel)
+        dialog.add_button(tr('应用', 'Apply'), apply)
+        box = dialog.get_content_area()
+        box.set_border_width(12)
+        box.set_spacing(8)
+        apps, modes = Gtk.ComboBoxText(), Gtk.ComboBoxText()
+        for cell in apps.get_cells():
+            if isinstance(cell, Gtk.CellRendererText):
+                cell.set_property('ellipsize', self.Pango.EllipsizeMode.END)
+                cell.set_property('max-width-chars', 38)
+        for ident, label in sources:
+            kind, value = ident.split(':', 1)
+            display = f'{label} · {value}' if kind == 'desktop' else tr(f'{label}（按名称）', f'{label} (by name)')
+            apps.append(ident, display)
+        for value, caption in zip(RULE_MODES, (tr('使用全局设置', 'Use global settings'),
+                tr('显示横幅，不响铃', 'Show banners silently'),
+                tr('仅通知中心', 'Notification center only'))):
+            modes.append(value, caption)
+        for title, widget in [(tr('应用来源','Application source'), apps), (tr('通知方式','Delivery'), modes)]:
+            box.pack_start(self.label(title,1), False,False,0)
+            widget.get_accessible().set_name(title)
+            box.pack_start(widget, False,False,0)
+        # Keep app labels as plain text. Names/IDs are provided by the client,
+        # not verified publisher identity or a permissions boundary.
+        hint = tr('来源按应用自报标识或名称分组，同名来源可能共享设置。勿扰优先；临时通知不会存入中心。',
+                  'Apps are grouped by reported ID or name. Do Not Disturb takes priority; transient notices do not enter history.')
+        box.pack_start(self.label(hint, 4),False,False,0)
+        def select(*_):
+            ident = apps.get_active_id()
+            apps.set_tooltip_text(ident.split(':', 1)[1] if ident else None)
+            modes.set_active_id(self.hub.app_rules.get(ident, 'normal'))
+        apps.connect('changed', select)
+        apps.set_active(0)
+        dialog.show_all()
+        try:
+            if dialog.run() == apply:
+                try:
+                    change_app_mode(self.hub, self.prefs, apps.get_active_id(), modes.get_active_id())
+                except (ValueError, RecursionError):
+                    self.feedback.set_text(tr('未更改。请检查来源、32 条规则上限及已有配置。', 'No change. Check the source, 32-rule limit and existing preferences.'))
+                except OSError:
+                    self.feedback.set_text(tr('无法确认保存，请检查配置目录。', 'Could not confirm save. Check the preferences folder.'))
+                else:
+                    self.feedback.set_text(tr('应用通知方式已保存。', 'App notification preference saved.'))
+        finally:
+            dialog.destroy()
+
+    def content(self, n, toast):
+        Gtk=self.Gtk
+        col=Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        col.set_border_width(12)
+        header=Gtk.Box(spacing=6)
+        origin=self.label(n.app,1,True)
+        origin.get_style_context().add_class('dim-label')
+        header.pack_start(origin,True,True,0)
+        stamp=time.strftime('%H:%M',time.localtime(n.stamp))
+        header.pack_start(self.label(stamp,1),False,False,0)
+        if n.id in self.hub.active:
+            x=self.btn('×',lambda:self.hub.dismiss(n.id),True)
+            x.set_tooltip_text(tr('关闭通知','Dismiss notification'))
+            x.get_accessible().set_name(tr('关闭通知','Dismiss notification'))
+            header.pack_end(x,False,False,0)
+        col.pack_start(header,False,False,0)
+        if n.title or not n.body: col.pack_start(self.label(n.title or n.app,1,True),False,False,0)
+        if n.body: col.pack_start(self.label(n.body,2 if toast else 5),False,False,0)
+        if n.id in self.hub.active and n.actions:
+            actions=Gtk.Box(spacing=4)
+            # More than two actions remain accessible by keyboard in the center.
+            pairs=n.actions[:2] if toast else n.actions
+            if not toast:
+                actions=Gtk.FlowBox()
+                actions.set_selection_mode(Gtk.SelectionMode.NONE)
+                actions.set_min_children_per_line(1)
+                actions.set_max_children_per_line(3)
+            for key,name in pairs:
+                label=name or (tr('打开','Open') if key=='default' else tr('执行','Run action'))
+                ctl=self.btn(label,lambda i=n.id,k=key:self.hub.invoke(i,k))
+                child=ctl.get_child()
+                if isinstance(child,Gtk.Label):
+                    child.set_ellipsize(self.Pango.EllipsizeMode.END)
+                    child.set_max_width_chars(13)
+                actions.add(ctl)
+            if toast and len(n.actions)>2:
+                actions.pack_end(self.btn('…',self.show_center,True),False,False,0)
+            col.pack_start(actions,False,False,0)
+        return col
+    def new_popup(self):
+        Gtk,Gdk=self.Gtk,self.Gdk
+        win=Gtk.Window(type=Gtk.WindowType.POPUP)
+        win.set_wmclass('mayos-notifications','MayOSNotifications')
+        win.set_name('mayos-notification')
+        win.set_title(tr('MayOS 通知','MayOS notification'))
+        win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        win.set_accept_focus(False)
+        win.set_focus_on_map(False)
+        win.set_decorated(False)
+        win.set_resizable(False)
+        win.set_keep_above(True)
+        win.set_skip_taskbar_hint(True)
+        win.set_skip_pager_hint(True)
+        return win
+    def sync(self):
+        self.pending=False
+        x,y,width=self.apply_geometry()
+        live=[n for n in self.hub.active.values() if n.visible]
+        ids={n.id for n in live}
+        for i in list(self.popups):
+            if i not in ids:
+                self.popups.pop(i)[0].destroy()
+        for n in live:
+            if n.id not in self.popups:
+                self.popups[n.id]=(self.new_popup(),0)
+            win,rev=self.popups[n.id]
+            if rev!=n.revision:
+                old=win.get_child()
+                if old: old.destroy()
+                widget=self.content(n,True)
+                widget.set_size_request(width,-1)
+                win.add(widget)
+                widget.show_all()
+                self.popups[n.id]=(win,n.revision)
+            child=win.get_child()
+            child.set_size_request(width,-1)
+            height=child.get_preferred_height_for_width(width)[1]
+            win.move(x,y)
+            win.show()
+            y+=max(58,height)+8
+        sig=tuple((n.id,n.revision,n.seen,n.id in self.hub.active) for n in self.hub.history.values())
+        if self.center and self.center.get_visible() and sig!=self.rows_version:
+            self.rows_version=sig
+            for obj in self.listing.get_children(): obj.destroy()
+            unread=sum(not n.seen for n in self.hub.history.values())
+            self.count.set_text(tr(f'{unread} 条未读 · 仅此会话',f'{unread} unread · this session'))
+            if not sig:
+                self.listing.add(self.label(tr('还没有通知。','No notifications yet.'),1))
+            for n in reversed(self.hub.history.values()):
+                frame=self.Gtk.Frame()
+                frame.set_shadow_type(self.Gtk.ShadowType.IN)
+                frame.add(self.content(n,False))
+                self.listing.pack_start(frame,False,False,0)
+            self.listing.show_all()
+        return False
+    def make_center(self):
+        Gtk=self.Gtk
+        w=self.center=Gtk.Window(title=tr('通知中心','Notification center'))
+        w.set_wmclass('mayos-notifications','MayOSNotificationCenter')
+        w.set_default_size(426,500)
+        w.connect('delete-event',lambda window,*_: (window.hide() or True))
+        w.connect('key-press-event',lambda window,event: (window.hide() or True)
+                  if event.keyval==self.Gdk.KEY_Escape else False)
+        layout=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
+        layout.set_border_width(12)
+        w.add(layout)
+        layout.pack_start(self.label(tr('通知中心','Notification center'),1,True),False,False,0)
+        self.count=self.label('',1)
+        layout.pack_start(self.count,False,False,0)
+        bar=Gtk.Box(spacing=8)
+        for title,k,val in [(tr('勿扰模式','Do not disturb'),'dnd',self.hub.dnd),(tr('提示音','Sound'),'sound',self.hub.sound_enabled)]:
+            btn=Gtk.CheckButton.new_with_label(title)
+            btn.set_active(val)
+            btn.connect('toggled',lambda obj,k=k:self.toggle(k,obj.get_active()))
+            bar.pack_start(btn,False,False,0)
+        bar.pack_end(self.btn(tr('按应用设置…','App settings…'), self.app_preferences),False,False,0)
+        layout.pack_start(bar,False,False,0)
+        self.feedback=self.label(tr('应用规则不可读取；当前使用全局设置。','App rules could not be read; global settings are in use.') if self.hub.rules_unreadable else '',2)
+        layout.pack_start(self.feedback,False,False,0)
+        scroll=Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+        self.listing=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+        scroll.add(self.listing)
+        layout.pack_start(scroll,True,True,0)
+        footer=Gtk.Box(spacing=6)
+        footer.add(self.btn(tr('全部标为已读','Mark all read'),self.hub.read_all))
+        footer.pack_end(self.btn(tr('清空通知','Clear all'),self.hub.clear),False,False,0)
+        layout.pack_end(footer,False,False,0)
+    def show_center(self):
+        if self.center is None:
+            self.make_center()
+        self.center.show_all()
+        self.center.present()
+        self.rows_version=None
+        self.schedule()
+
+def main(args):
+    if args not in ([], ['--center'], ['--ping']):
+        return 2
+    if not os.getuid() or not os.geteuid() or not os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+        return 1  # do not open the system bus or autolaunch an extra one
+    try:
+        conn=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+        if args:
+            conn.call_sync(BUS,PATH,CENTER,'Show' if args==['--center'] else 'Ping',None,
+                           GLib.VariantType.new('()'),Gio.DBusCallFlags.NO_AUTO_START,1500,None)
+            return 0
+        prefs=Preferences()
+        h=Hub()
+        h.dnd,h.sound_enabled=prefs.load()
+        try:
+            h.use_rules(prefs.read_rules())
+        except (ValueError, OSError, RecursionError):
+            # A broken optional file must not take down the notification service.
+            # change_app_mode also refuses to overwrite it. Show a warning in the center.
+            h.rules_unreadable = True
+        sound=Sound()
+        h.chime=sound.play
+        view=DesktopView(h,prefs)
+        server=Server(h,view.show_center)
+        server.register(conn)
+        def tick():
+            sound.reap()
+            anchor=view.apply_geometry()
+            if anchor != view.last_anchor:
+                view.last_anchor=anchor
+                view.schedule()
+            h.refresh(False)
+            return True
+        GLib.timeout_add(200,tick)
+        loop=GLib.MainLoop()
+        conn.connect('closed',lambda *_:loop.quit())
+        import signal
+        def stop():
+            loop.quit()
+            return False
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM,stop)
+        loop.run()
+        if sound.child and sound.child.poll() is None:
+            sound.child.kill()
+            sound.child.wait()
+        return 0
+    except (GLib.Error, RuntimeError, OSError, ValueError, ImportError) as exc:
+        # No notification body or user application content is ever logged.
+        print('MayOS: notification service unavailable ('+type(exc).__name__+')',file=sys.stderr)
+        return 1
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

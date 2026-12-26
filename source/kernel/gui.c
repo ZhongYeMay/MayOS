@@ -1666,11 +1666,63 @@ static int editor_insert(const char *value, int size) {
     int end = editor_caret > editor_anchor ? editor_caret : editor_anchor;
     return editor_replace(begin, end, value, size);
 }
+
+/* Enter follows the edited line's terminator; on the unterminated last
+ * line inherit the previous one, or use LF for a new document. Mixed
+ * documents and pasted text are not normalized. */
+static void editor_insert_line_break(void) {
+    int begin = editor_caret < editor_anchor ? editor_caret : editor_anchor;
+    int end = editor_caret > editor_anchor ? editor_caret : editor_anchor;
+    /* Pasting a trailing CR just before an LF can leave the caret inside a
+     * newly formed CRLF. Treat it as one cell, as editor_layout does. */
+    if (begin == end) {
+        if (begin && editor_buf[begin - 1] == '\r' && editor_buf[begin] == '\n')
+            begin = ++end;
+    } else {
+        if (begin && editor_buf[begin - 1] == '\r' && editor_buf[begin] == '\n') --begin;
+        if (end && editor_buf[end - 1] == '\r' && editor_buf[end] == '\n') ++end;
+    }
+
+    const char *eol = "\n";
+    int length = 1;
+    for (int i = 0; editor_buf[i];) {
+        char c = editor_buf[i++];
+        if (c != '\r' && c != '\n') continue;
+        length = (c == '\r' && editor_buf[i] == '\n') ? 2 : 1;
+        eol = length == 2 ? "\r\n" : c == '\r' ? "\r" : "\n";
+        if (length == 2) ++i;
+        if (i > begin) break;
+    }
+    editor_replace(begin, end, eol, length);
+}
+
 static MayIme editor_ime, modal_ime;
 static char output[180][100], command[160], history[160];
 static int out_count, cmdlen, cwd = 0, scroll = 0;
+#ifdef MAYOS_INSTALLED_X11
+static int notice_pending, missed_count, missed_head;
+static struct { char text[120]; int driver; } missed[8];
+void gui_notice_failed(const char *s,int driver) {
+    /* Keep undelivered local system notices accessible via the bell. Do not
+     * show an unsolicited fallback while we cannot verify the user's DND. */
+    if (missed_count==8) { missed_count--; missed_head=(missed_head+1)%8; }
+    int at=(missed_head+missed_count++)%8;
+    copy(missed[at].text,s,sizeof missed[at].text);
+    missed[at].driver=driver;
+    dirty=1;
+}
+static void notice_dispatch(void) {
+    if (!notice_pending) return;
+    notice_pending=0;
+    if (platform_notice_post(notice,disc_notice)) notice_until=0;
+    else if (platform_notice_configured()) { gui_notice_failed(notice,disc_notice); notice_until=0; }
+}
+void gui_notice_center_failed(void) { top_panel=4; dirty=1; }
+#endif
 static void notify(const char *s) {
 #ifdef MAYOS_INSTALLED_X11
+    notice_dispatch();
+    notice_pending=1;
     disc_notice=0;
 #endif
     copy(notice, s, sizeof(notice));
@@ -1755,14 +1807,19 @@ static void minimize_window(int id) {
 }
 
 #ifdef MAYOS_INSTALLED_X11
+void gui_files_launch_failed(void) {
+    serial("MayOS: could not open Files location\n");
+    notify(pointer_label("无法打开文件夹", "Could not open folder"));
+}
+
 static void show_files(enum FilesPlace place) {
     int opened = place == FILES_RESUME ? platform_files_open() : platform_files_location(place);
     if (opened) return;
     if (platform_files_ready()) {
-        serial("MayOS: native Files launch failed\n");
+        serial("MayOS: Files launch failed\n");
         notify(pointer_label("文件管理器启动失败", "Could not launch Files"));
     } else {
-        serial("MayOS: native Files unavailable\n");
+        serial("MayOS: Files unavailable\n");
         notify(pointer_label("文件管理器不可用", "Files is not available"));
     }
 }
@@ -2886,6 +2943,9 @@ static void desktop(int background) {
     const int status_icons[] = {4, 8, 7, 12};
     for (int i = 0; i < 4; i++)
         symbol(TOP_STATUS_LEFT + i * TOP_STATUS_STEP, 7, status_icons[i], 18, muted);
+#ifdef MAYOS_INSTALLED_X11
+    if (missed_count) circle(TOP_STATUS_LEFT+2*TOP_STATUS_STEP+18,7,3,accent);
+#endif
 #ifdef MAYOS_LINUX
     /* One snapshot per frame, shared by the strip, popover and settings. */
     const char *days[]={pointer_label("周日","Sun"),pointer_label("周一","Mon"),
@@ -3913,7 +3973,11 @@ static void editor_key(int key) {
         editor_move(key);
         return;
     }
-    if (editor_writable()) ime_key(&editor_ime, editor_buf, FILE_CAP, nav);
+    if (!editor_writable()) return;
+    if (nav == '\n' && !editor_ime.size)
+        editor_insert_line_break();
+    else
+        ime_key(&editor_ime, editor_buf, FILE_CAP, nav);
 }
 
 static int editor_ime_left(const Window *w) { return w->x + w->w - 254; }
@@ -4633,6 +4697,16 @@ static void status_panel_draw(void) {
         text(x + 21, y + 160, "主题变化会按现有设置规则保存", muted);
         button(x + 19, y + 193, 145, "更多外观设置", 0);
     } else if (top_panel == 4) {
+#ifdef MAYOS_INSTALLED_X11
+        if (missed_count) {
+            text(x+21,y+69,pointer_label("系统消息（未送达）","Undelivered system message"),muted);
+            pref_fit(x+21,y+105,w-42,missed[missed_head].text,ink);
+            button(x+19,y+193,130,missed[missed_head].driver ?
+                   pointer_label("驱动设置","Driver settings") : pointer_label("标为已读","Mark read"),0);
+            button(x+158,y+193,138,pointer_label("打开通知中心","Open center"),0);
+            return;
+        }
+#endif
         text(x + 21, y + 79, notice_until > ticks ? notice : "暂无新通知", ink);
         text(x + 21, y + 132, "应用和系统提示会显示在此处", muted);
         button(x + 19, y + 193, 125, "清除提示", 0);
@@ -4643,6 +4717,14 @@ static void status_panel_draw(void) {
         text(x + 21, y + 181, "操作前会同步可写入的 MayFS 数据", muted);
     }
 }
+#ifdef MAYOS_INSTALLED_X11
+void gui_notice_open_disc(void) {
+    /* Explicit user action only: open driver settings; NEVER install anything. */
+    open_settings(SETTINGS_HARDWARE);
+    disc_enter();
+    dirty=1;
+}
+#endif
 static unsigned char lower_ascii(unsigned char c) {
     return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
 }
@@ -5080,14 +5162,16 @@ static int menu_items(MenuItem *items) {
 #ifdef MAYOS_INSTALLED_X11
         if (external) {
             int enabled = !native->dialog && (native->actions & MAY_BIT(MAY_CMD_LOCATION));
+            int fixed = enabled || (!native->dialog && native->app == NATIVE_FILES &&
+                                    platform_files_thunar_places());
             ITEM("上一级", "Enclosing folder", ACTION_FOLDER, FILES_PARENT, enabled);
-            ENTRY(L(DOCUMENTS), ACTION_FOLDER, FILES_DOCUMENTS, enabled);
-            ENTRY(L(DESKTOP), ACTION_FOLDER, FILES_DESKTOP, enabled);
-            ENTRY(L(TRASH), ACTION_FOLDER, FILES_TRASH, enabled);
-            ITEM("主目录", "Home", ACTION_FOLDER, FILES_HOME, enabled);
+            ENTRY(L(DOCUMENTS), ACTION_FOLDER, FILES_DOCUMENTS, fixed);
+            ENTRY(L(DESKTOP), ACTION_FOLDER, FILES_DESKTOP, fixed);
+            ENTRY(L(TRASH), ACTION_FOLDER, FILES_TRASH, fixed);
+            ITEM("主目录", "Home", ACTION_FOLDER, FILES_HOME, fixed);
             break;
         }
-        ITEM("上一级", "Enclosing folder", ACTION_FILE_UP, 0, platform_files_state() != 0);
+        ITEM("上一级", "Enclosing folder", ACTION_FILE_UP, 0, platform_files_parent_ready());
 #else
         ITEM("上一级", "Enclosing folder", ACTION_FILE_UP, 0, folder != 0);
 #endif
@@ -5468,6 +5552,10 @@ static void render(void) {
                 }
         }
     }
+#ifdef MAYOS_INSTALLED_X11
+    /* Handle the driver's existing click action after disc_tick sets its flag. */
+    notice_dispatch();
+#endif
     if (!hide_dock) taskbar();
     status_panel_draw();
     if (start_open) start_draw();
@@ -6039,6 +6127,18 @@ static void left_click(void) {
                     raise_window(1);
 #endif
                 }
+#ifdef MAYOS_INSTALLED_X11
+            } else if (id==4 && missed_count) {
+                if (inside(mx,my,STATUS_PANEL_X+19,244,130,34)) {
+                    int driver=missed[missed_head].driver;
+                    missed_head=(missed_head+1)%8; missed_count--;
+                    if (driver) gui_notice_open_disc();
+                    else if (missed_count) top_panel=4;
+                    dirty=1;
+                } else if (inside(mx,my,STATUS_PANEL_X+158,244,138,34)) {
+                    if (!platform_notice_center()) top_panel=4;
+                }
+#endif
             } else if (id == 4 && inside(mx, my, STATUS_PANEL_X + 19, 244, 145, 34)) {
                 notice_until = 0;
                 notice[0] = 0;
@@ -6055,6 +6155,13 @@ static void left_click(void) {
     if (my < 32) {
         if (mx >= TOP_STATUS_LEFT - 7 && mx < TOP_STATUS_LEFT - 7 + 4 * TOP_STATUS_STEP) {
             int id = (mx - (TOP_STATUS_LEFT - 7)) / TOP_STATUS_STEP + 2;
+#ifdef MAYOS_INSTALLED_X11
+            if (id==4 && !missed_count && platform_notice_center()) {
+                top_panel=start_open=0;
+                if (platform_menu()->fullscreen) platform_menu_end(0);
+                return;
+            }
+#endif
             top_panel = top_panel == id ? 0 : id;
             start_open = 0;
         } else if (mx >= W - 158) {

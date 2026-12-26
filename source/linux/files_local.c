@@ -50,7 +50,8 @@ static int visible[LIMIT], visible_count, selected = -1, scroll, hidden, limited
 static enum Edit edit;
 static enum Clipboard clipboard;
 static char home[PATH_MAX], current[PATH_MAX], previous[PATH_MAX], copied[PATH_MAX];
-static char query[256], input[PATH_MAX], status[256];
+enum { FILE_QUERY_CAP = 256 };
+static char query[FILE_QUERY_CAP], input[PATH_MAX], status[256];
 static char trash_path[PATH_MAX];
 
 static int inside_trash(void) {
@@ -90,11 +91,87 @@ static int join(char path[PATH_MAX], const char *directory, const char *name) {
     return n >= 0 && n < PATH_MAX;
 }
 
+/* Search only the names/modes already listed in this folder. No index,
+ * recursive traversal, link following, file reads or persistent history.
+ * Each token is ANDed; quoting makes the whole token literal, including
+ * strings which would otherwise be operators. Unclosed quotes work live. */
+enum SearchKind { SEARCH_NAME, SEARCH_EXT, SEARCH_FILE, SEARCH_DIR, SEARCH_LINK };
+typedef struct {
+    enum SearchKind kind;
+    const char *text;
+    size_t len;
+} SearchTerm;
+typedef struct {
+    char bytes[FILE_QUERY_CAP];
+    SearchTerm terms[(FILE_QUERY_CAP + 1) / 2];
+    size_t used;
+} FileQuery;
+
+static int search_space(char ch) { return ch == ' ' || ch == '\t'; }
+
+static int prepare_query(FileQuery *plan, const char *r) {
+    plan->used = 0;
+    if (strnlen(r, FILE_QUERY_CAP) == FILE_QUERY_CAP) return 0;
+    char *w = plan->bytes;
+    while (*r) {
+        while (search_space(*r)) r++;
+        if (!*r) break;
+        char *start = w;
+        int quoted = 0, literal = 0;
+        while (*r && (quoted || !search_space(*r))) {
+            if (*r == '"') { quoted = !quoted; literal = 1; r++; continue; }
+            if (quoted && *r == '\\' && (r[1] == '"' || r[1] == '\\')) r++;
+            *w++ = *r++;
+        }
+        if (w == start) continue;
+        *w++ = '\0';
+        /* At most 128 nonempty tokens in the 255-byte query: each
+         * adjacent pair consumed at least one separator. */
+        SearchTerm *t = &plan->terms[plan->used++];
+        t->kind = SEARCH_NAME;
+        t->text = start;
+        if (!literal) {
+            if (!strcasecmp(start, "kind:file")) t->kind = SEARCH_FILE;
+            else if (!strcasecmp(start, "kind:folder")) t->kind = SEARCH_DIR;
+            else if (!strcasecmp(start, "kind:link")) t->kind = SEARCH_LINK;
+            else if (!strncasecmp(start, "ext:", 4)) {
+                const char *suffix = start + 4;
+                if (*suffix == '.') suffix++;
+                if (*suffix) { t->kind = SEARCH_EXT; t->text = suffix; }
+            }
+        }
+        t->len = strlen(t->text);
+    }
+    return 1;
+}
+
+static int matches_query(const FileQuery *plan, const char *name, mode_t mode) {
+    if (!plan->used) return 1;
+    size_t n = strlen(name);
+    for (size_t i = 0; i < plan->used; i++) {
+        const SearchTerm *t = &plan->terms[i];
+        switch (t->kind) {
+        case SEARCH_NAME: if (!strcasestr(name, t->text)) return 0; break;
+        case SEARCH_FILE: if (!S_ISREG(mode)) return 0; break;
+        case SEARCH_DIR:  if (!S_ISDIR(mode)) return 0; break;
+        case SEARCH_LINK: if (!S_ISLNK(mode)) return 0; break;
+        case SEARCH_EXT:
+            /* A bare dotfile is not an extension. Never inspect a link's target. */
+            if (!S_ISREG(mode) || n <= t->len + 1 ||
+                name[n - t->len - 1] != '.' || strcasecmp(name + n - t->len, t->text)) return 0;
+            break;
+        }
+    }
+    return 1;
+}
+
 static void filter(void) {
+    FileQuery plan;
     visible_count = scroll = 0;
     last_row = selected = -1;
+    if (!prepare_query(&plan, query)) return;
     for (size_t i = 0; i < count; i++)
-        if ((!query[0] || strcasestr(entries[i].name, query)))
+        if (matches_query(&plan, entries[i].name, entries[i].mode))
             visible[visible_count++] = (int)i;
 }
 
@@ -576,7 +653,8 @@ static void draw(void) {
     if (!visible_count) label(SIDE + 30, TOP + 36, query[0] ? "No matching files" : "This folder is empty", muted);
     fill(SIDE + 12, height - 34, width - SIDE - 25, 1, MAY_DARK_LINE);
     char footer[300];
-    const char *message = status[0] ? status : inside_trash() ? "Local Trash · Copy items out to recover them." : "";
+    const char *message = status[0] ? status : edit == FIND ? "Find: words · ext:pdf · kind:folder · \"phrase\"" :
+                          inside_trash() ? "Local Trash · Copy items out to recover them." : "";
     snprintf(footer, sizeof footer, "%d item%s%s%s%s", visible_count, visible_count == 1 ? "" : "s",
              limited ? " (first 12,000)" : "", message[0] ? "   ·   " : "", message);
     text_paint(&typography, typography.small, SIDE + 23, height - 13, width - SIDE - 38, footer, muted);

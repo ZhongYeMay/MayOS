@@ -145,6 +145,9 @@ int platform_portable_launch(const char *id);
 int platform_files_ready(void);
 int platform_files_open(void);
 int platform_files_state(void);
+int platform_files_parent_ready(void);
+int platform_files_thunar_places(void);
+void gui_files_launch_failed(void);
 void platform_files_window_action(int close);
 int platform_photos_ready(void);
 int platform_photos_open(void);
@@ -156,6 +159,11 @@ int platform_archive_state(void);
 void platform_archive_window_action(int close);
 int platform_screenshot_ready(void);
 int platform_screenshot_open(void);
+#ifdef MAYOS_INSTALLED_X11
+int platform_notice_post(const char *text, int driver);
+int platform_notice_center(void);
+int platform_notice_configured(void);
+#endif
 enum PlatformSystemApp { SYSTEM_APP_PDF, SYSTEM_APP_CLOCK, SYSTEM_APP_PAINT, SYSTEM_APP_PLAYER, SYSTEM_APP_PORTABLE, SYSTEM_APP_DEVICES, SYSTEM_APP_COUNT };
 int platform_system_app_open(enum PlatformSystemApp app);
 int platform_system_app_ready(enum PlatformSystemApp app);
