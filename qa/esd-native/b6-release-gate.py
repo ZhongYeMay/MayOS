@@ -14,6 +14,29 @@ def sha(path):
 def run(*args):
     return subprocess.run(args,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90).stdout
 
+def check_thunar_factories(stock,derived):
+    """Independent stock→factory proof: only the non-forcing normal Files location may differ."""
+    from xml.etree import ElementTree as ET
+    require(len(stock)==24189 and hashlib.sha256(stock).hexdigest()=="dc4906ce83e6130a4f622871039a80d872d3b3bc72030bc887f2fbe73bbfd38f",
+            "signed trixie Openbox factory bytes changed")
+    require(len(stock)<len(derived)<=len(stock)+512 and b"<!DOCTYPE" not in derived, "invalid MayOS Openbox rc")
+    ns="{http://openbox.org/3.4/rc}"
+    a,b=map(ET.fromstring,(stock,derived))
+    aa,bb=(x.findall(ns+"applications") for x in (a,b))
+    require(a.tag==b.tag==ns+"openbox_config" and len(aa)==len(bb)==1 and len(aa[0])==0
+            and len(bb[0])==1, "unexpected enabled Openbox rules")
+    app=bb[0][0];pos=app.find(ns+"position")
+    require(app.tag==ns+"application" and app.attrib=={"class":"Thunar","role":"Thunar-*","type":"normal"}
+            and len(app)==1 and pos is not None and pos.attrib=={"force":"no"} and len(pos)==2
+            and [(e.tag,e.text,e.attrib,len(e)) for e in pos]==[(ns+"x","center",{},0),(ns+"y","center",{},0)],
+            "wrong MayOS Files-only position rule")
+    bb[0].remove(app)
+    def semantic(node):
+        return (node.tag,sorted(node.attrib.items()),(node.text or "").strip(),
+                (node.tail or "").strip(),tuple(semantic(c) for c in node))
+    require(semantic(a)==semantic(b), "stock Openbox theme, bindings or other policy changed")
+
+
 def root_feature_check(source,image):
     src=source/"linux/installed"
     paths={"desktop-session":"/usr/lib/mayos/desktop-session","input-profile":"/usr/lib/mayos/input-profile",
@@ -35,7 +58,19 @@ def root_feature_check(source,image):
                 re.search(rb"Size:\s+[1-9][0-9]*",info),"missing packaged command: "+binary)
     mime=run("debugfs","-R","cat /etc/xdg/mayos-mimeapps.list",str(image))
     require(b"inode/directory=thunar.desktop;" in mime,"wrong default association")
-    print("B6 installed root: 13 exact product files, Thunar + Pinyin + notifications and MIME verified",flush=True)
+    # Prove the installed payload carries real Debian Thunar 4.20.2, not the
+    # separate Noble 4.18.8 host comparator, both authenticated independently.
+    pkg=[row.splitlines() for row in run("debugfs","-R","cat /var/lib/dpkg/status",str(image)).split(b"\n\n")
+         if row.startswith(b"Package: thunar\n")]
+    require(len(pkg)==1 and all(line in pkg[0] for line in (b"Status: install ok installed",
+            b"Version: 4.20.2-1+deb13u1",b"Architecture: amd64")),"wrong installed Debian Thunar package")
+    thunar=run("debugfs","-R","cat /usr/bin/thunar",str(image))
+    require(len(thunar)==1014656 and hashlib.sha256(thunar).hexdigest()=="bdebd7b2475fc8f8ea9cfd5ad3f3961ea26f919ab0baf212fdba7e04669dfa87",
+            "incorrect signed Debian Thunar ELF")
+    stock_rc=run("debugfs","-R","cat /etc/xdg/openbox/rc.xml",str(image))
+    default_rc=run("debugfs","-R","cat /usr/lib/mayos/openbox-config/openbox/rc.xml",str(image))
+    check_thunar_factories(stock_rc,default_rc)
+    print("B6 installed root: exact product files and stock Openbox theme/bindings with a single non-forcing Files placement rule verified.",flush=True)
 
 def check_medium(source,iso):
     require(iso.name=="MayOS-B6.iso" and stat.S_ISREG(iso.lstat().st_mode),"not the named real ISO")

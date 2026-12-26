@@ -6,17 +6,19 @@ root=$(realpath -e -- "$1")
 [ "$root" != / ] && [ -f "$root/etc/debian_version" ] || exit 2
 src=$(dirname "$(realpath -e -- "$0")")
 # These are the only staged paths written here. Reject redirected overlays.
-for item in etc etc/xdg etc/xdg/Thunar etc/xdg/Thunar/uca.xml etc/xdg/mayos-mimeapps.list \
+for item in etc etc/xdg etc/xdg/openbox etc/xdg/openbox/rc.xml etc/xdg/Thunar etc/xdg/Thunar/uca.xml etc/xdg/mayos-mimeapps.list \
             usr usr/bin usr/bin/mayos-files usr/share usr/share/applications \
             usr/share/applications/org.mayos.Files.desktop usr/lib usr/lib/mayos \
-            usr/lib/mayos/thunar-place usr/lib/mayos/file-manager.kind; do
+            usr/lib/mayos/thunar-place usr/lib/mayos/file-manager.kind \
+            usr/lib/mayos/openbox-config usr/lib/mayos/openbox-config/openbox \
+            usr/lib/mayos/openbox-config/openbox/rc.xml; do
     [ ! -L "$root/$item" ] || { echo "MayOS: refusing redirected staging path $item" >&2; exit 1; }
 done
 case "$2" in
   thunar)
     # Query only this staged root's Debian database. Executables merely copied
     # from elsewhere are not a successful bootstrap; GVfs provides the trash backend.
-    for pkg in thunar thunar-data gvfs gvfs-daemons dbus-user-session; do
+    for pkg in thunar thunar-data gvfs gvfs-daemons dbus-user-session openbox; do
         state=$(LC_ALL=C dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) || state=
         [ "$state" = installed ] ||
             { echo "MayOS: required staged package $pkg is not installed" >&2; exit 1; }
@@ -28,6 +30,22 @@ case "$2" in
         { echo 'MayOS: stock Files requires a fresh root, not a mixed-manager overlay' >&2; exit 1; }
     grep -Fxq 'inode/directory=org.mayos.Files.desktop;' "$src/mayos-mimeapps.list" ||
         { echo 'MayOS: review changed source folder association' >&2; exit 1; }
+    # Keep the signed distro rc unmodified. Reject previous overlays and
+    # generate our private factory config before writing the Files selection.
+    [ -f "$root/etc/xdg/openbox/rc.xml" ] &&
+        [ "$(stat -c '%u:%g:%a:%h' -- "$root/etc/xdg/openbox/rc.xml")" = 0:0:644:1 ] &&
+        [ ! -e "$root/usr/lib/mayos/openbox-config" ] ||
+        { echo 'MayOS: fresh stock Openbox configuration required' >&2; exit 1; }
+    # The staged dpkg conffile hash identifies an unmodified vendor default.
+    # This is a freshness check, not a substitute for the signed apt input.
+    stock_md5=$(LC_ALL=C dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${Conffiles}\n' openbox |
+        awk '$1 == "/etc/xdg/openbox/rc.xml" && NF == 2 { print $2 }')
+    [ "${#stock_md5}" = 32 ] &&
+        [ "$(md5sum -- "$root/etc/xdg/openbox/rc.xml" | cut -d ' ' -f 1)" = "$stock_md5" ] ||
+        { echo 'MayOS: Openbox stock conffile was modified' >&2; exit 1; }
+    install -d -m 0755 "$root/usr/lib/mayos/openbox-config/openbox"
+    /usr/bin/python3 -I "$src/openbox-thunar-config.py" "$root/etc/xdg/openbox/rc.xml" \
+        "$root/usr/lib/mayos/openbox-config/openbox/rc.xml"
     install -D -m 0755 "$src/thunar-place" "$root/usr/lib/mayos/thunar-place"
     # Factory policy only. Do not edit the installed user's own Thunar/uca.xml.
     install -D -m 0644 "$src/thunar-uca.xml" "$root/etc/xdg/Thunar/uca.xml"

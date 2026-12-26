@@ -3,6 +3,7 @@
  * Instead, present just the bar and its open popup above the focused client.
  * These windows never enter the WM client list and never accept X focus. */
 #include <X11/cursorfont.h>
+#include <limits.h>
 #ifdef MAYOS_MENU_SHAPE
 #include <X11/extensions/shape.h>
 static int menu_shape, menu_shape_event;
@@ -15,6 +16,11 @@ static Cursor menu_arrow;
 static NativeMenu native_menu;
 static Window menu_owner, menu_grab;
 static Atom menu_state, menu_horz, menu_vert, menu_allowed, menu_min, menu_max_h, menu_max_v;
+static Atom menu_frame_extents, menu_window_type, menu_type_normal, menu_window_role;
+enum { MENU_FRAME_LIMIT = 256 };
+/* Only for the active, ordinary stock Thunar window; never used by the
+ * fullscreen layout or any other application's existing client clipping. */
+static int menu_frame_valid, menu_frame_bounds[4];
 static int menu_origin_x, menu_origin_y, menu_client_left, menu_client_top;
 static int menu_client_right, menu_client_bottom;
 static int menu_revealed, menu_clear_buttons;
@@ -34,6 +40,10 @@ static void x11_menu_init(void) {
     menu_min = XInternAtom(x_display, "_NET_WM_ACTION_MINIMIZE", False);
     menu_max_h = XInternAtom(x_display, "_NET_WM_ACTION_MAXIMIZE_HORZ", False);
     menu_max_v = XInternAtom(x_display, "_NET_WM_ACTION_MAXIMIZE_VERT", False);
+    menu_frame_extents = XInternAtom(x_display, "_NET_FRAME_EXTENTS", False);
+    menu_window_type = XInternAtom(x_display, "_NET_WM_WINDOW_TYPE", False);
+    menu_type_normal = XInternAtom(x_display, "_NET_WM_WINDOW_TYPE_NORMAL", False);
+    menu_window_role = XInternAtom(x_display, "WM_WINDOW_ROLE", False);
     menu_arrow = XCreateFontCursor(x_display, XC_left_ptr);
     XSetWindowAttributes options = {
         .override_redirect = True, .save_under = True, .cursor = menu_arrow,
@@ -128,10 +138,14 @@ static void x11_menu_popup(int x, int y, int width, int height) {
 static void x11_menu_bar(int bar_end, int open) {
     int left = x11_menu_edge(0, 0), top = x11_menu_edge(0, 1);
     int bottom = x11_menu_edge(32, 1), right = x11_menu_edge(bar_end, 0);
-    int x1 = menu_client_left > left ? menu_client_left : left;
-    int y1 = menu_client_top > top ? menu_client_top : top + 1;
-    int x2 = menu_client_right < right ? menu_client_right : right;
-    int y2 = menu_client_bottom < bottom ? menu_client_bottom : bottom;
+    int client_left = menu_frame_valid ? menu_frame_bounds[0] : menu_client_left;
+    int client_top = menu_frame_valid ? menu_frame_bounds[1] : menu_client_top;
+    int client_right = menu_frame_valid ? menu_frame_bounds[2] : menu_client_right;
+    int client_bottom = menu_frame_valid ? menu_frame_bounds[3] : menu_client_bottom;
+    int x1 = client_left > left ? client_left : left;
+    int y1 = client_top > top ? client_top : top + 1;
+    int x2 = client_right < right ? client_right : right;
+    int y2 = client_bottom < bottom ? client_bottom : bottom;
     int collapsed = !native_menu.fullscreen && !menu_revealed && !open && x1 < x2 && y1 < y2;
 #ifdef MAYOS_MENU_SHAPE
     /* A partially overlapping title bar must not turn the *visible* menu
@@ -303,6 +317,144 @@ static void x11_menu_actions(void) {
         fullscreen_layout(menu_owner, native_menu.fullscreen ? x11_menu_edge(32, 1) : 0);
 }
 
+/* The _NET_FRAME_EXTENTS property has CARDINAL[4] order left/right/top/bottom.
+ * Do not accept unbounded values or overflow. All rectangle edges are in the
+ * same desktop coordinates as the client (not assumed to start at root 0,0). */
+static int x11_menu_expand_frame(const int client[4], const unsigned long edge[4], int out[4]) {
+    if (client[0] >= client[2] || client[1] >= client[3]) return 0;
+    for (int i = 0; i < 4; ++i)
+        if (edge[i] > MENU_FRAME_LIMIT) return 0;
+    long long rect[] = {(long long)client[0] - (long long)edge[0],
+                        (long long)client[1] - (long long)edge[2],
+                        (long long)client[2] + (long long)edge[1],
+                        (long long)client[3] + (long long)edge[3]};
+    for (int i = 0; i < 4; ++i)
+        if (rect[i] < INT_MIN || rect[i] > INT_MAX) return 0;
+    for (int i = 0; i < 4; ++i) out[i] = (int)rect[i];
+    return 1;
+}
+
+static int x11_menu_stock_files_owner(void) {
+    return menu_owner && menu_owner == x_files && native_menu.app == NATIVE_FILES &&
+           !native_menu.dialog && platform_files_thunar_places();
+}
+
+static int x11_menu_thunar_role(const unsigned char *data, unsigned long count) {
+    if (!data || count < 10 || count > 28 || memcmp(data, "Thunar-", 7)) return 0;
+    unsigned long i = 7;
+    while (i < count && data[i] >= '0' && data[i] <= '9') ++i;
+    if (i == 7 || i - 7 > 10 || i == count || data[i++] != '-') return 0;
+    unsigned long start = i;
+    while (i < count && data[i] >= '0' && data[i] <= '9') ++i;
+    return i == count && i > start && i - start <= 10;
+}
+
+static int x11_menu_stock_thunar(void) {
+    if (!x11_menu_stock_files_owner() || native_menu.fullscreen) return 0;
+    Window parent;
+    if (XGetTransientForHint(x_display, menu_owner, &parent)) return 0;
+    Atom type;
+    int format;
+    unsigned long count, tail;
+    unsigned char *data = NULL;
+    int normal = XGetWindowProperty(x_display, menu_owner, menu_window_type, 0, 1, False, XA_ATOM,
+                    &type, &format, &count, &tail, &data) == Success &&
+                 type == XA_ATOM && format == 32 && count == 1 && !tail && data &&
+                 ((Atom *)data)[0] == menu_type_normal;
+    if (data) XFree(data);
+    if (!normal) return 0;
+    /* Stock Thunar creates each real file-manager main window with its unique
+     * role Thunar-<time>-<random>. Do not match arbitrary dialogs/tools. */
+    data = NULL;
+    int valid = XGetWindowProperty(x_display, menu_owner, menu_window_role, 0, 8, False, XA_STRING,
+                    &type, &format, &count, &tail, &data) == Success &&
+                type == XA_STRING && format == 8 && !tail && x11_menu_thunar_role(data, count);
+    if (data) XFree(data);
+    return valid;
+}
+
+/* If Openbox has not supplied a valid extents property (or its old values
+ * disagree after a decoration change), look at the bounded reparenting frame
+ * itself. Never accept an unrelated root/window or a huge ancestor. */
+static int x11_menu_actual_frame(const int client[4], int out[4]) {
+    Window root = DefaultRootWindow(x_display), frame = menu_owner;
+    int found = 0;
+    for (int depth = 0; depth < 8; ++depth) {
+        Window top, parent, *children = NULL;
+        unsigned count;
+        Status ok = XQueryTree(x_display, frame, &top, &parent, &children, &count);
+        if (children) XFree(children);
+        if (!ok || top != root || parent == None || parent == frame) return 0;
+        if (parent == root) { found = frame != menu_owner; break; }
+        if (parent == x_window) return 0;
+        frame = parent;
+    }
+    if (!found) return 0;
+    XWindowAttributes attr;
+    Window child;
+    int x, y;
+    if (!XGetWindowAttributes(x_display, frame, &attr) || attr.map_state != IsViewable ||
+        !XTranslateCoordinates(x_display, frame, x_window, 0, 0, &x, &y, &child)) return 0;
+    long long delta[] = {(long long)client[0] - x + attr.border_width,
+                         (long long)x + attr.width + attr.border_width - client[2],
+                         (long long)client[1] - y + attr.border_width,
+                         (long long)y + attr.height + attr.border_width - client[3]};
+    unsigned long edge[4];
+    for (int i = 0; i < 4; ++i) {
+        if (delta[i] < 0 || delta[i] > MENU_FRAME_LIMIT) return 0;
+        edge[i] = (unsigned long)delta[i];
+    }
+    return x11_menu_expand_frame(client, edge, out);
+}
+
+static void x11_menu_update_frame(void) {
+    menu_frame_valid = 0;
+    if (!x11_menu_stock_thunar()) return;
+    /* Re-read current stock-client geometry rather than reuse a queued
+     * ConfigureNotify or another focused window's old coordinates. */
+    XWindowAttributes attr;
+    Window child;
+    int left, top;
+    if (!XTranslateCoordinates(x_display, menu_owner, x_window, 0, 0, &left, &top, &child) ||
+        !XGetWindowAttributes(x_display, menu_owner, &attr) ||
+        attr.width <= 0 || attr.height <= 0 ||
+        left > INT_MAX - attr.width || top > INT_MAX - attr.height) {
+        /* No verified geometry yet: leave only top-edge reveal. */
+        menu_frame_bounds[0] = menu_frame_bounds[1] = 0;
+        menu_frame_bounds[2] = x_width;
+        menu_frame_bounds[3] = x_height;
+        menu_frame_valid = 1;
+        return;
+    }
+    const int client[] = {left, top, left + attr.width, top + attr.height};
+    Atom type;
+    int format;
+    unsigned long count, tail;
+    unsigned char *data = NULL;
+    int from_property[4], from_frame[4];
+    int prop = XGetWindowProperty(x_display, menu_owner, menu_frame_extents, 0, 4, False, XA_CARDINAL,
+                    &type, &format, &count, &tail, &data) == Success &&
+               type == XA_CARDINAL && format == 32 && count == 4 && !tail && data &&
+               x11_menu_expand_frame(client, (unsigned long *)data, from_property);
+    if (data) XFree(data);
+    int actual = x11_menu_actual_frame(client, from_frame);
+    if (prop && (!actual || !memcmp(from_property, from_frame, sizeof from_frame))) {
+        memcpy(menu_frame_bounds, from_property, sizeof from_property);
+        menu_frame_valid = 1;
+    } else if (actual) {
+        memcpy(menu_frame_bounds, from_frame, sizeof from_frame);
+        menu_frame_valid = 1;
+    } else {
+        /* There is not yet verifiable chrome, e.g. during reparenting. Do not
+         * paint a potentially overlapping title; once Configure/Property
+         * arrives the normal precise frame clipping resumes. Top-edge reveal
+         * still works. These are only a temporary conservative exclusion. */
+        const unsigned long guard[4] = {MENU_FRAME_LIMIT, MENU_FRAME_LIMIT,
+                                        MENU_FRAME_LIMIT, MENU_FRAME_LIMIT};
+        menu_frame_valid = x11_menu_expand_frame(client, guard, menu_frame_bounds);
+    }
+}
+
 static void x11_menu_position(const XConfigureEvent *event) {
     Window child;
     int left, top;
@@ -314,6 +466,7 @@ static void x11_menu_position(const XConfigureEvent *event) {
     menu_client_top = top;
     menu_client_right = left + (event ? event->width : attr.width);
     menu_client_bottom = top + (event ? event->height : attr.height);
+    x11_menu_update_frame();
     if (native_menu.fullscreen && !native_menu.dialog &&
         (fullscreen_supported_app() || native_menu.app == NATIVE_FIREFOX))
         fullscreen_layout(menu_owner, x11_menu_edge(32, 1));
@@ -338,6 +491,7 @@ static void x11_menu_refresh(void) {
             XSelectInput(x_display, menu_owner, mask);
         }
         menu_owner = target;
+        menu_frame_valid = 0;
         native_menu = (NativeMenu){0};
         if (!target) return;
         XSelectInput(x_display, target, PropertyChangeMask | StructureNotifyMask);
@@ -379,5 +533,6 @@ static void x11_menu_refresh(void) {
         if (data) XFree(data);
     }
     x11_menu_actions();
+    x11_menu_update_frame();
     fullscreen_bind(fullscreen_supported_app() ? target : None);
 }

@@ -658,6 +658,13 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
                 (event.xproperty.atom == menu_protocols || event.xproperty.atom == menu_state ||
                  event.xproperty.atom == menu_allowed)) {
                 x11_menu_actions();
+                x11_menu_update_frame();
+                repaint = 1; break;
+            }
+            if (event.xproperty.window == menu_owner && x11_menu_stock_files_owner() &&
+                (event.xproperty.atom == menu_frame_extents || event.xproperty.atom == menu_window_type ||
+                 event.xproperty.atom == menu_window_role)) {
+                x11_menu_update_frame();
                 repaint = 1; break;
             }
             if (event.xproperty.window == DefaultRootWindow(x_display) &&
@@ -672,6 +679,12 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
                         x11_read_dock_state(i);
                         repaint = 1; break;
                     }
+            }
+            break;
+        case ReparentNotify:
+            if (event.xreparent.window == menu_owner && x11_menu_stock_files_owner()) {
+                x11_menu_update_frame();
+                repaint = 1;
             }
             break;
         case ConfigureNotify:

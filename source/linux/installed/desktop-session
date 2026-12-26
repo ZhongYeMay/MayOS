@@ -90,7 +90,18 @@ if [ -x /usr/bin/fcitx5 ] && [ -x /usr/bin/fcitx5-remote ] &&
         done
     fi
 fi
-openbox --sm-disable &
+# Scope MayOS's Files placement default to the WM child. Openbox checks the
+# user's own XDG_CONFIG_HOME/openbox/rc.xml first; other apps keep their
+# original XDG paths. Explicit custom XDG_CONFIG_DIRS are likewise respected.
+if [ "$MAYOS_FILE_MANAGER" = thunar ] &&
+   { [ -z "${XDG_CONFIG_DIRS:-}" ] || [ "$XDG_CONFIG_DIRS" = /etc/xdg ]; } &&
+   [ -f /usr/lib/mayos/openbox-config/openbox/rc.xml ] &&
+   [ ! -L /usr/lib/mayos/openbox-config/openbox/rc.xml ] &&
+   [ -r /usr/lib/mayos/openbox-config/openbox/rc.xml ]; then
+    XDG_CONFIG_DIRS="/usr/lib/mayos/openbox-config:${XDG_CONFIG_DIRS:-/etc/xdg}" openbox --sm-disable &
+else
+    openbox --sm-disable &
+fi
 manager=$!
 # Keep one interpreter and one user-bus connection for the entire handshake.
 # Re-importing Python/GIO inside fresh 0.5s deadlines can miss even a healthy

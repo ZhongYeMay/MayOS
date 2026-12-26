@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == b9b8da5fefd5a11c19505a1d050c50a44f8c95391cbb8c7ecd5e6776a104d64a ]] || die 'wrong QA source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 944ebedf4fb0a65f12d0fe79c531587eeac02b80b0d281be31643389beca89e9 ]] || die 'wrong QA source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
@@ -45,10 +45,10 @@ host_tools=(build-essential pkg-config rustc python3-pil fonts-noto-cjk fonts-de
   libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev libxml2-dev libssl-dev
   qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
   perl libdpkg-perl distro-info-data python3-pyte
-  xvfb xauth python3-gi gir1.2-gtk-3.0 libnotify-bin dbus-daemon x11-utils openbox xdotool)
+  xvfb xauth python3-gi gir1.2-gtk-3.0 libnotify-bin dbus-daemon x11-utils openbox xdotool thunar)
 sudo -n apt-get "${apt_args[@]}" update
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}"
-for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract Xvfb xvfb-run xauth dbus-run-session notify-send xwininfo xprop openbox xdotool; do
+for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract Xvfb xvfb-run xauth dbus-run-session notify-send xwininfo xprop openbox xdotool thunar; do
   command -v "$p" >/dev/null || die "missing signed host input $p"
 done
 dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' "${host_tools[@]}" > "$work/records/ubuntu-tools.tsv"
@@ -192,6 +192,47 @@ mkdir -m 0700 -- "$notice_qa" "$notice_qa/home" "$notice_qa/runtime" "$notice_qa
     PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory \
     /usr/bin/timeout --kill-after=3 105 /usr/bin/xvfb-run -a -n 89 -s '-screen 0 1920x1080x24 -nolisten tcp' \
     /usr/bin/dbus-run-session -- /usr/bin/python3 -I -B "$qa/real-center-stack.py" "$desktop" "$src/linux/installed/notifications.py"
+
+# Isolate the Files frame change from the previous production source (the
+# separate historic notification comparison above is deliberately not reused).
+# Both programs control a new disposable user bus/display and real Openbox /
+# Thunar. The host Thunar is the signed Ubuntu package, not the Debian guest.
+files_ab=$work/thunar-window-baseline
+mkdir -m 0700 -- "$files_ab"
+cp -a -- "$src" "$files_ab/source"
+for header in focus_menu.h x11.h; do
+  git -C "$repo" show "dc7f091ba2097eac8c947b389917edce138806c2:source/linux/installed/$header" > "$files_ab/source/linux/installed/$header"
+done
+printf '%s  %s\n' \
+  6f5b852dca0073f9ead56cbedcb01491057f24d95925fa0da9386db9ca052b30 "$files_ab/source/linux/installed/focus_menu.h" \
+  d77a5a55a133619cc2de55bc9a94e5cee9ed4b3b7ea4ad58a933b74514088ed6 "$files_ab/source/linux/installed/x11.h" | sha256sum -c --status -
+make -C "$files_ab/source" -j2 PYTHON=/usr/bin/python3 MAYOS_PUBLIC_QA_NO_EASTER_ART=1 linux-installed-desktop
+files_old=$files_ab/source/build/linux/mayos-desktop-installed
+[[ -x "$files_old" && ! -L "$files_old" && ! -e "$files_ab/source/build/cat_image.h" ]] || die 'incorrect Files baseline ELF'
+if cmp -s -- "$files_old" "$desktop"; then die 'no compiled Files frame change'; fi
+# Refuse a different stock executable: signed Noble 4.18.8 uses a GObject
+# role property (not gtk_window_set_role). Actual runtime role and PID are
+# separately required. Its result is not evidence of installed trixie 4.20.2.
+[[ $(dpkg-query -W -f='${Status} ${Version} ${Architecture}' thunar) == 'install ok installed 4.18.8-1build3 amd64' ]] || die 'unexpected Noble stock Thunar version'
+printf '%s  %s\n' '1ddbb6dc8455c86a8f25a242f894cd708fed763093fe546ae4ed3b5744ba377b' /usr/bin/thunar | sha256sum -c --status -
+files_rc=/etc/xdg/openbox/rc.xml
+[[ -f "$files_rc" && ! -L "$files_rc" && "$(stat -c '%u:%g:%a:%h' -- "$files_rc")" == 0:0:644:1 ]] || die 'missing packaged stock Openbox rc'
+# No separate desktop or test display is started in the user's installed guest; the
+# two servers below are ephemeral private Xvfb instances in this disposable CI VM.
+for variant in baseline revised; do
+  if [[ $variant == baseline ]]; then
+    flags=(--baseline); elf=$files_old; number=91
+  else
+    flags=(); elf=$desktop; number=92
+  fi
+  private=$work/thunar-window-session-$variant
+  mkdir -m 0700 -- "$private" "$private/home" "$private/runtime" "$private/temp"
+  /usr/bin/env -i HOME="$private/home" XDG_RUNTIME_DIR="$private/runtime" TMPDIR="$private/temp" \
+    PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory \
+    /usr/bin/timeout --kill-after=3 105 /usr/bin/xvfb-run -a -n "$number" -s '-screen 0 1920x1080x24 -nolisten tcp' \
+    /usr/bin/dbus-run-session -- /usr/bin/python3 -I -B "$qa/real-thunar-window.py" "${flags[@]}" \
+    "$elf" "$files_rc" "$src/linux/installed/openbox-thunar-config.py" "$src/linux/installed/thunar-place"
+done
 
 release=$(cat "$src/VERSION")
 [[ $release == 0.5.4 ]] || die 'unreviewed source version'
