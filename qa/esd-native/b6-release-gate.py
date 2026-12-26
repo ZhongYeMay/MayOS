@@ -168,16 +168,97 @@ def boot_release(q,serial):
     print("Release GRUB: unchanged graphical entry, exact two volatile directives and original initrd verified before boot.",flush=True)
     q.key("ctrl","x")
 
+def notification_flags(t):
+    # Keep the original four-semantics, one-language, single-frame predicate.
+    return (tuple(v in t for v in ("通知中心","勿扰","提示音","按应用")),
+            tuple(v in t for v in ("notificationcenter","donotdisturb","sound","appsettings")))
+
+def native_bell_panel(im,words,compact):
+    # Only inspect fixed chrome (never the notification body). A generic title,
+    # or a quiet fallback without the explicit second control, cannot be clicked.
+    if im.size!=(1920,1080):return "other"
+    def px(x,y):return im.getpixel((round(x*1.5),round(y*1.5)))[:3]
+    palettes=(((16,16,19),(53,53,60),(24,24,27)),
+              ((255,255,255),(217,217,221),(240,240,242)))
+    chrome=next(((fill,line,btn) for fill,line,btn in palettes
+                 if px(951,112)==px(1040,102)==px(992,240)==fill and
+                 px(980,101)==line and px(1040,245)==btn),None)
+    if not chrome:return "other"
+    def label(r):
+        cut=im.crop(tuple(round(v*1.5) for v in r))
+        return compact(words(cut.resize((cut.width*2,cut.height*2)),lang="chi_sim+eng",psm="7"))
+    fill,line,btn=chrome
+    if label((959,62,1090,96))!="通知中心":return "other"
+    if px(1107,251)==px(1238,262)==btn and px(1210,273)==line:
+        left=label((961,244,1099,274))
+        right=label((1106,247,1236,272))
+        if ((left in ("标为已读","驱动设置") and right=="打开通知中心") or
+            (left in ("markread","driversettings") and right=="opencenter")):
+            return "undelivered-open"
+    elif (px(1107,251)==px(1238,262)==px(1210,273)==fill and
+          label((965,180,1245,216))=="应用和系统提示会显示在此处"):
+        return "quiet"
+    return "unclassified"
+
+def notice_focus_hint(im,words,compact):
+    # Existing top bar copies the actual focused external WM_CLASS, not a file
+    # title. Only fixed known results exit this helper; never use it for acceptance.
+    if im is None:return "unavailable"
+    try:menu=compact(words(im,(8,4,870,44),lang="chi_sim+eng",psm="7"))
+    except (OSError,ValueError,subprocess.SubprocessError):return "unavailable"
+    if "mayosnotificationcenter" in menu:return "center-label"
+    if "shell" in menu and ("terminal" in menu or "终端" in menu):return "terminal-label"
+    return "other-or-unreadable"
+
+def notice_service_error(frame):
+    # Non-acceptance telemetry: only a bounded exact, fixed product error in the
+    # disposable installed VM's serial record. No text, PID or exception escapes.
+    if frame.name!="frame.png" or frame.parent.name!="vm-B":return "unavailable"
+    try:
+        fd=os.open(frame.with_name("guest.uart"),os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
+        with os.fdopen(fd,"rb") as stream:
+            info=os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size>=4*1024*1024:return "unavailable"
+            data=stream.read(4*1024*1024)
+        if len(data)>=4*1024*1024:return "unavailable"
+    except OSError:return "unavailable"
+    record=re.compile(rb"(?:(?:\[ {0,4}[0-9]{1,10}\.[0-9]{6}\] )?start-desktop\[[1-9][0-9]{0,9}\]: )?"
+                      rb"MayOS: notification service unavailable \((?:Error|RuntimeError|OSError|ValueError|ImportError|ModuleNotFoundError|FileNotFoundError|PermissionError)\)")
+    return "seen" if any(record.fullmatch(s.removesuffix(b"\r")) for s in data.split(b"\n")[:-1]) else "not-seen"
+
 def gui_features(q,frame,helpers):
     wait_frame,at,words,compact=helpers
-    # Click the real shell's top-right bell, not a background command or DBus
-    # back door: 964 + 2*34 + glyph center, y=16 logical pixels.
+    # Click the real bell. gui.c can first show undelivered local notices; the
+    # only legitimate onward action is its explicitly labelled Open center.
     at(q,1041,16)
-    def center(im):
-        t=compact(words(im,lang="chi_sim+eng",psm="11"))
-        return (("通知中心" in t and "勿扰" in t and "提示音" in t and "按应用" in t) or
-                ("notificationcenter" in t and "donotdisturb" in t and "sound" in t and "appsettings" in t))
-    wait_frame(q,frame,center,seconds=65,gate="b6-notification-center")
+    route="not-clicked";panel="other";flags=None;last_image=None
+    def recognize(im,allow_intermediate):
+        nonlocal panel,flags,last_image
+        last_image=im
+        flags=notification_flags(compact(words(im,lang="chi_sim+eng",psm="11")))
+        if any(all(group) for group in flags):
+            panel="center"
+            return True
+        panel=native_bell_panel(im,words,compact)
+        return allow_intermediate and panel=="undelivered-open"
+    gate="b6-notification-center"
+    try:
+        wait_frame(q,frame,lambda im:recognize(im,True),seconds=65,gate=gate)
+        if panel=="undelivered-open":
+            route="clicked-once"
+            at(q,1170,260)  # within STATUS_PANEL_X+158,244,138x34; not Mark read
+            wait_frame(q,frame,lambda im:recognize(im,False),seconds=65,gate=gate)
+        require(panel=="center" and flags and any(all(group) for group in flags),
+                "actual B6 notification center controls were not visible")
+    except ValueError as exc:
+        if str(exc)=="genuine 1080p frame did not positively match the intended native control: "+gate:
+            bit=lambda group: "".join("1" if value else "0" for value in group)
+            zh,en=(bit(group) for group in flags) if flags is not None else ("none","none")
+            print("Notification center final diagnostic (non-acceptance; title,dnd,sound,app): zh="+zh+
+                  " en="+en+" native-panel="+panel+" open-control="+route+
+                  " active-menu="+notice_focus_hint(last_image,words,compact)+
+                  " service-error="+notice_service_error(frame),flush=True)
+        raise
     q.key("esc")
     print("Installed B6: genuine notification center and per-app control identified on screen.",flush=True)
 
