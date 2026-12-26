@@ -65,9 +65,34 @@ def check_medium(source,iso):
                 require(z.read(n)==(source/"linux/installed"/n).read_bytes(),"different rescue content")
     print("Release medium: production menu, normal graphical default and offline recovery bytes verified.",flush=True)
 
+def editor_rows(screen):
+    """Actual GRUB viewport only. Reassemble verified soft wraps, preserving commands."""
+    # Get the actual top and bottom from the same fixed rectangle. Do not
+    # ignore an unknown instruction because its text contains a literal pipe.
+    edges=[]
+    for y,line in enumerate(screen.display):
+        m=re.fullmatch(r"( *)[+┌└╭╰]([-─━]{60,})[+┐┘╮╯] *",line)
+        if m:edges.append((y,len(m[1]),len(m[1])+len(m[2])+1))
+    if len(edges)!=2 or edges[0][1:]!=edges[1][1:]:return [],None
+    (top,left,right),(bottom,_,_)=edges
+    rows=[];pending="";start=None
+    for y in range(top+1,bottom):
+        line=screen.display[y]
+        if line[left] not in "|│┃¦" or line[right] not in "|│┃¦":return [],None
+        piece=line[left+1:right]
+        if start is None:start=y
+        if piece.endswith(chr(92)):
+            pending+=piece[:-1]
+        else:
+            rows.append((start,y," ".join((pending+piece.rstrip(" ")).split())))
+            start=None;pending=""
+    if start is not None:return [],None
+    return rows,(left,right)
+
 def boot_release(q,serial):
-    # Normal GRUB graphical menu, not the GRUB command line. Only edit its
-    # selected Linux entry in RAM. Never output raw terminal/OCR or any input.
+    # A QEMU keyboard acknowledgement confirms delivery to the device, not that
+    # graphical GRUB has finished repainting its independent serial frontend.
+    # Every move requires an exact, ordered command list read from that frontend.
     import pyte
     def view():
         st=serial.lstat()
@@ -77,34 +102,39 @@ def boot_release(q,serial):
         s=pyte.Screen(80,24)
         pyte.Stream(s).feed(b.decode("utf-8",errors="replace"))
         return s
-    def text(s):
-        return "\n".join(s.display)
     until=time.monotonic()+125
     while time.monotonic()<until:
-        s=view(); v=text(s)
+        s=view();v="\n".join(s.display)
         if "Install MayOS Linux64 (graphical)" in v and "Booting " not in v:break
         time.sleep(.08)
     else: raise ValueError("normal release GRUB menu not found")
     q.key("e")
+    header="setparams 'Install MayOS Linux64 (graphical)'"
     kernel="linux /boot/mayos-linux quiet loglevel=3 console=tty0 mayos.iso=gui"
-    def target():
-        s=view()
-        ix=[i for i,line in enumerate(s.display) if kernel in line]
-        return s, ix[0] if len(ix)==1 else None
-    until=time.monotonic()+12
-    while time.monotonic()<until:
-        s,i=target()
-        if i is not None and "/boot/mayos-installer-initrd" in text(s):break
-        time.sleep(.10)
-    else: raise ValueError("cannot prove selected graphical release entry")
-    for _ in range(12):
-        s,i=target()
-        require(i is not None,"normal boot command no longer visible")
-        if s.cursor.y==i: break
-        q.key("down" if s.cursor.y<i else "up")
-    else: raise ValueError("cannot position inside the release entry")
-    # End-append a bounded non-sensitive stage-report flag. Home then inserts
-    # exactly one display directive. No guest login, shell or disk is involved.
+    initrd="initrd /boot/mayos-installer-initrd"
+    prior=[header,kernel,initrd]
+    def state(want,gate,predicate=lambda s,rows,border:True):
+        until=time.monotonic()+12
+        while time.monotonic()<until:
+            s=view();rows,border=editor_rows(s)
+            if (border is not None and [c for _,_,c in rows if c]==want and
+                predicate(s,rows,border)):
+                return s,rows,border
+            time.sleep(.12)
+        raise ValueError("release GRUB editor did not prove "+gate+"; no boot authorized")
+    def kth(rows,command):
+        matches=[(a,b) for a,b,c in rows if c==command]
+        require(len(matches)==1,"ambiguous validated GRUB command")
+        return matches[0]
+    def kernel_focus(want):
+        s,rows,border=state(want,"original ordered commands")
+        for _ in range(12):
+            a,b=kth(rows,kernel)
+            if a<=s.cursor.y<=b:return
+            old_y=s.cursor.y
+            q.key("down" if old_y<a else "up")
+            s,rows,border=state(want,"one cursor move",lambda s,rows,edge:s.cursor.y!=old_y)
+        raise ValueError("release GRUB kernel focus not proven")
     def put(t):
         require(t in (" $t","set t=mayos.install_log=serial","set gfxpayload=1920x1080x32"),"unexpected edit")
         for k in t:
@@ -115,27 +145,27 @@ def boot_release(q,serial):
             elif k=="=":q.key("equal")
             elif k=="$":q.key("shift","4")
             else:raise ValueError("unexpected edit key")
-    # Set two short local variables so the kernel line does not gain another
-    # 24 characters and wrap differently between graphical and serial terminals.
-    q.key("home");put("set gfxpayload=1920x1080x32");q.key("ret")
-    put("set t=mayos.install_log=serial");q.key("ret")
-    s,i=target()
-    require(i is not None and s.cursor.y==i and "set gfxpayload=1920x1080x32" in text(s)
-            and "set t=mayos.install_log=serial" in text(s),"cannot confirm the two temporary menu directives")
-    q.key("end");put(" $t")
-    s=view();v=text(s)
-    # Accept a normal 80-column GRUB editor's harmless soft-wrap only when the
-    # same full kernel command and the actual initrd remain present.
-    rows=[]
-    for line in s.display:
-        core=line.strip()
-        if core and core[0] in "│┃¦|":core=core[1:]
-        if core and core[-1] in "│┃¦|":core=core[:-1]
-        core=core.strip().rstrip(chr(92)).strip()
-        rows.append("".join(core.split()))
-    flat="".join(rows)
-    require("".join((kernel+" $t").split()) in flat and "set t=mayos.install_log=serial" in v
-            and "/boot/mayos-installer-initrd" in v,"normal kernel/trace option/real initrd changed")
+    for directive in ("set gfxpayload=1920x1080x32","set t=mayos.install_log=serial"):
+        kernel_focus(prior);q.key("home")
+        state(prior,"kernel line beginning",lambda s,r,b:s.cursor.y==kth(r,kernel)[0] and s.cursor.x==b[0]+1)
+        # GNU GRUB open_line (Ctrl+O) inserts a fresh line ABOVE the kernel and
+        # keeps the cursor in that blank line. Never interleave directive bytes
+        # with a live kernel command; verify the new line first, then type.
+        q.key("ctrl","o")
+        state(prior,"new isolated editor line",lambda s,r,b:
+            s.cursor.y+1==kth(r,kernel)[0] and s.cursor.x==b[0]+1 and
+            any(a==z==s.cursor.y and not c for a,z,c in r))
+        put(directive)
+        prior=prior[:-2]+[directive,kernel,initrd]
+        state(prior,"separate "+("display" if "gfxpayload" in directive else "progress")+" directive",
+              lambda s,r,b:s.cursor.y==kth(r,directive)[1])
+    kernel_focus(prior);q.key("end")
+    state(prior,"kernel line end",lambda s,r,b:s.cursor.y==kth(r,kernel)[1] and
+          s.display[s.cursor.y][b[0]+1:s.cursor.x].rstrip().endswith("mayos.iso=gui"))
+    put(" $t")
+    expected=[header,"set gfxpayload=1920x1080x32","set t=mayos.install_log=serial",kernel+" $t",initrd]
+    state(expected,"exact complete script",lambda s,r,b:kth(r,expected[-2])[0]<=s.cursor.y<=kth(r,expected[-2])[1])
+    print("Release GRUB: unchanged graphical entry, exact two volatile directives and original initrd verified before boot.",flush=True)
     q.key("ctrl","x")
 
 def gui_features(q,frame,helpers):
