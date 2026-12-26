@@ -13,8 +13,22 @@ export MAYOS_FILE_MANAGER
 # key hooks, credential dialogs or external input services are involved.
 manager= daemon= notifications=
 unset MAYOS_NOTIFICATIONS_PID
+stop_notifications() {
+    [ -n "$notifications" ] || return 0
+    # Only the child launched by this session, never an existing bus owner.
+    if kill -0 "$notifications" 2>/dev/null; then
+        kill "$notifications" 2>/dev/null || :
+        for attempt in $(seq 1 10); do
+            kill -0 "$notifications" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$notifications" 2>/dev/null; then kill -KILL "$notifications" 2>/dev/null || :; fi
+    fi
+    wait "$notifications" 2>/dev/null || :
+    notifications=
+}
 finish() {
-    if [ -n "$notifications" ]; then kill "$notifications" 2>/dev/null || :; wait "$notifications" 2>/dev/null || :; fi
+    stop_notifications
     if [ -n "$daemon" ]; then kill "$daemon" 2>/dev/null || :; fi
     if [ -n "$manager" ]; then kill "$manager" 2>/dev/null || :; fi
 }
@@ -23,9 +37,21 @@ case ${LC_ALL:-${LC_CTYPE:-${LANG:-C}}} in
     C|POSIX) unset LC_ALL; export LC_CTYPE=C.UTF-8 ;;
 esac
 
-# Adopt the real login bus independently of input-method availability.
-if [ "$(id -u)" != 0 ] && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "/run/user/$(id -u)/bus" ]; then
-    export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+# With a systemd login the owned socket can appear after PAM returns. Adopt
+# only the actual local user's existing bus; never start or replace one here.
+uid=$(id -u)
+if [ "$uid" != 0 ] && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    session_dir=/run/user/$uid
+    for attempt in $(seq 1 25); do
+        if [ -d "$session_dir" ] && [ ! -L "$session_dir" ] &&
+           [ -S "$session_dir/bus" ] && [ ! -L "$session_dir/bus" ] &&
+           [ "$(stat -c '%u' -- "$session_dir" 2>/dev/null || :)" = "$uid" ] &&
+           [ "$(stat -c '%u' -- "$session_dir/bus" 2>/dev/null || :)" = "$uid" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$session_dir/bus"
+            break
+        fi
+        sleep 0.12
+    done
 fi
 # Readiness is a result for this login, not a persistent user preference.
 unset MAYOS_XIM_SESSION
@@ -66,20 +92,30 @@ if [ -x /usr/bin/fcitx5 ] && [ -x /usr/bin/fcitx5-remote ] &&
 fi
 openbox --sm-disable &
 manager=$!
-# Do not start a second bus or replace another user's notification service.
-if [ "$(id -u)" != 0 ] && [ -n "${DISPLAY:-}" ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] &&
-   [ -x /usr/lib/mayos/mayos-notifications ]; then
+# Keep one interpreter and one user-bus connection for the entire handshake.
+# Re-importing Python/GIO inside fresh 0.5s deadlines can miss even a healthy
+# provider on a slow cold login. Failed binding never prevents desktop startup.
+if [ "$uid" = 0 ]; then notice_state=privileged
+elif [ -z "${DISPLAY:-}" ]; then notice_state=no-display
+elif [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then notice_state=no-bus
+elif [ ! -x /usr/lib/mayos/mayos-notifications ]; then notice_state=not-installed
+else
     /usr/lib/mayos/mayos-notifications &
     notifications=$!
-    for attempt in $(seq 1 8); do
-        if ! kill -0 "$notifications" 2>/dev/null; then wait "$notifications" 2>/dev/null || :; notifications=; break; fi
-        # --ping uses NO_AUTO_START and reports success only if our custom
-        # interface was registered on the existing user bus.
-        if timeout 0.5 /usr/lib/mayos/mayos-notifications --ping >/dev/null 2>&1; then
-            export MAYOS_NOTIFICATIONS_PID=$notifications
-            break
-        fi
-        sleep 0.1
-    done
+    if timeout --kill-after=1 25 /usr/lib/mayos/mayos-notifications --wait-ready "$notifications"; then
+        export MAYOS_NOTIFICATIONS_PID=$notifications
+        notice_state=ready
+    else
+        case $? in
+            4) notice_state=child-exited ;;
+            5) notice_state=other-owner ;;
+            6|124|137) notice_state=timed-out ;;
+            7) notice_state=bus-unavailable ;;
+            *) notice_state=unavailable ;;
+        esac
+        stop_notifications
+    fi
 fi
+# Fixed diagnostic vocabulary only: never log a PID, address, or notification.
+printf 'MayOS: notification session: %s\n' "$notice_state" >&2
 /usr/bin/mayos-desktop

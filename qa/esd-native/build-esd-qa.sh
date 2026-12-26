@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == caaef0baa9ee413041abc60dd63ea36e942dedf77771d055364b229cbb043fc6 ]] || die 'wrong QA source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == b2a714a0de721de5346979255fd90da40b09d52529a64478bb922a946283aab1 ]] || die 'wrong QA source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
@@ -44,14 +44,25 @@ host_tools=(build-essential pkg-config rustc python3-pil fonts-noto-cjk fonts-de
   dosfstools mtools xorriso libx11-dev libxext-dev libxrandr-dev libxft-dev libcurl4-openssl-dev
   libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev libxml2-dev libssl-dev
   qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
-  perl libdpkg-perl distro-info-data python3-pyte)
+  perl libdpkg-perl distro-info-data python3-pyte
+  xvfb xauth python3-gi gir1.2-gtk-3.0 libnotify-bin dbus-daemon x11-utils)
 sudo -n apt-get "${apt_args[@]}" update
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}"
-for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract; do
+for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract Xvfb xvfb-run xauth dbus-run-session notify-send xwininfo xprop; do
   command -v "$p" >/dev/null || die "missing signed host input $p"
 done
 dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' "${host_tools[@]}" > "$work/records/ubuntu-tools.tsv"
 pkg-config --exists x11 xext xrandr xft libcurl libjpeg json-c libpng libwebp libarchive
+
+# Real user-bus, real GTK, synthetic QA content. This blocks the build on failure.
+# Use fresh disposable HOME/XDG/TMP, Xvfb without TCP, and a dedicated D-Bus
+# session; do not touch a runner account's desktop, service names or settings.
+notice_qa=$work/notification-preflight
+mkdir -m 0700 -- "$notice_qa" "$notice_qa/home" "$notice_qa/runtime" "$notice_qa/temp"
+/usr/bin/env -i HOME="$notice_qa/home" XDG_RUNTIME_DIR="$notice_qa/runtime" TMPDIR="$notice_qa/temp" \
+    PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory \
+    /usr/bin/timeout --kill-after=3 105 /usr/bin/xvfb-run -a -n 88 -s '-screen 0 1920x1080x24 -nolisten tcp' \
+    /usr/bin/dbus-run-session -- /usr/bin/python3 -I -B "$qa/real-notification-session.py" "$src/linux/installed/notifications.py"
 
 d=$work/debian
 /usr/bin/python3 -I -B "$qa/signed-inputs.py" prepare "$d"

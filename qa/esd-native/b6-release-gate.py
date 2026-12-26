@@ -224,7 +224,15 @@ def notice_service_error(frame):
     except OSError:return "unavailable"
     record=re.compile(rb"(?:(?:\[ {0,4}[0-9]{1,10}\.[0-9]{6}\] )?start-desktop\[[1-9][0-9]{0,9}\]: )?"
                       rb"MayOS: notification service unavailable \((?:Error|RuntimeError|OSError|ValueError|ImportError|ModuleNotFoundError|FileNotFoundError|PermissionError)\)")
-    return "seen" if any(record.fullmatch(s.removesuffix(b"\r")) for s in data.split(b"\n")[:-1]) else "not-seen"
+    fixed=re.compile(rb"(?:(?:\[ {0,4}[0-9]{1,10}\.[0-9]{6}\] )?start-desktop\[[1-9][0-9]{0,9}\]: )?"
+                     rb"MayOS: notification session: (ready|privileged|no-display|no-bus|not-installed|child-exited|other-owner|timed-out|bus-unavailable|unavailable)")
+    observed="not-seen";last="not-seen"
+    for raw in data.split(b"\n")[:-1]:
+        line=raw.removesuffix(b"\r")
+        if record.fullmatch(line):observed="seen"
+        state=fixed.fullmatch(line)
+        if state:last=state[1].decode("ascii")  # fixed enum only, never guest text
+    return observed+" session="+last
 
 def gui_features(q,frame,helpers):
     wait_frame,at,words,compact=helpers

@@ -729,13 +729,68 @@ class DesktopView:
         self.rows_version=None
         self.schedule()
 
+# Readiness is an identity check, not just "someone answers on this name".
+# Return fixed exit states for the session launcher. No other provider is
+# activated, replaced, signalled, or asked to handle a MayOS request.
+READY_EXITED, READY_FOREIGN, READY_TIMEOUT, READY_BUS = 4, 5, 6, 7
+def wait_ready(conn, pid, *, seconds=18):
+    bus='org.freedesktop.DBus'
+    path='/org/freedesktop/DBus'
+    end=time.monotonic()+seconds
+    def call(dest, obj, interface, method, params, typ):
+        left=int((end-time.monotonic())*1000)
+        if left<=0:
+            raise TimeoutError
+        return conn.call_sync(dest,obj,interface,method,params,
+                              GLib.VariantType.new(typ),Gio.DBusCallFlags.NO_AUTO_START,
+                              min(left,1250),None)
+    def owner():
+        return call(bus,path,bus,'GetNameOwner',GLib.Variant('(s)',(BUS,)),'(s)').unpack()[0]
+    while time.monotonic()<end:
+        if conn.is_closed():
+            return READY_BUS
+        try:
+            os.kill(pid,0)  # only a liveness test; never deliver a signal
+        except ProcessLookupError:
+            return READY_EXITED
+        except PermissionError:
+            return READY_FOREIGN
+        try:
+            name=owner()
+            if not Gio.dbus_is_unique_name(name):
+                return READY_BUS
+            peer=GLib.Variant('(s)',(name,))
+            actual=call(bus,path,bus,'GetConnectionUnixProcessID',peer,'(u)').unpack()[0]
+            uid=call(bus,path,bus,'GetConnectionUnixUser',peer,'(u)').unpack()[0]
+            if actual!=pid or uid!=os.getuid():
+                return READY_FOREIGN
+            # Pin the Ping to this exact connection, not to a mutable alias.
+            call(name,PATH,CENTER,'Ping',None,'()')
+            if owner()==name:
+                return 0
+        except TimeoutError:
+            break
+        except GLib.Error:
+            # Cold daemon, unowned name, or a just-disconnected connection.
+            # Only this single client retries, within the same total deadline.
+            if conn.is_closed():
+                return READY_BUS
+        time.sleep(min(.15,max(0,end-time.monotonic())))
+    return READY_TIMEOUT
+
 def main(args):
-    if args not in ([], ['--center'], ['--ping']):
+    waiting=len(args)==2 and args[0]=='--wait-ready'
+    if waiting:
+        if not re.fullmatch(r'[1-9][0-9]{0,9}',args[1]) or not 1<int(args[1])<=2147483647:
+            return 2
+    elif args not in ([], ['--center'], ['--ping']):
         return 2
-    if not os.getuid() or not os.geteuid() or not os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
-        return 1  # do not open the system bus or autolaunch an extra one
+    if not os.getuid() or os.getuid()!=os.geteuid() or not os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+        return READY_BUS if waiting else 1  # never open the system bus or autolaunch another one
     try:
         conn=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+        if waiting:
+            return wait_ready(conn,int(args[1]))
         if args:
             conn.call_sync(BUS,PATH,CENTER,'Show' if args==['--center'] else 'Ping',None,
                            GLib.VariantType.new('()'),Gio.DBusCallFlags.NO_AUTO_START,1500,None)
@@ -776,6 +831,8 @@ def main(args):
             sound.child.wait()
         return 0
     except (GLib.Error, RuntimeError, OSError, ValueError, ImportError) as exc:
+        if waiting:
+            return READY_BUS
         # No notification body or user application content is ever logged.
         print('MayOS: notification service unavailable ('+type(exc).__name__+')',file=sys.stderr)
         return 1
