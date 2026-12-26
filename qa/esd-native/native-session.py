@@ -376,7 +376,8 @@ def compact(s):
 FRAME_GATES = frozenset(("installer-welcome-frame", "installer-owned-disk-row",
                          "installer-permission-phrase", "installed-oobe-welcome",
                          "installed-system-menu", "installed-about",
-                         "installed-native-terminal", "installed-fastfetch", "b6-notification-center", "b6-updates-control", "b6-update-and-backup", "b6-thunar", "b6-thunar-home"))
+                         "installed-native-terminal", "installed-fastfetch", "b6-notification-center", "b6-updates-control", "b6-update-and-backup",
+                         "b6-thunar-system-menu", "b6-thunar-launcher", "b6-thunar", "b6-thunar-home", "b6-terminal-return-visible", "b6-terminal-return"))
 
 def wait_frame(q,path,check,seconds=50,*,gate):
     need(gate in FRAME_GATES,"unknown fixed native frame gate")
@@ -766,6 +767,85 @@ def terminal_focus_state(serial,cursor):
     if cursor and data[cursor-1:cursor]!=b"\n":return "unavailable"
     return "seen" if any(terminal_focus_record(line) for _,line in installed_lines(data,cursor)) else "missing"
 
+def return_to_mayshell(q,frame):
+    """One source-verified physical focus click after the external Files close."""
+    from PIL import Image
+    edge=lambda v:(3*v+1)//2
+    bg=(9,9,10)
+    state="not-run"
+    def flat(im,box,want=bg):
+        colors=im.crop(tuple(edge(v) for v in box)).getcolors(maxcolors=2)
+        return colors is not None and len(colors)==1 and colors[0][1]==want
+    def visible_terminal(im):
+        # Reuse genuine fixed MayShell footer, prompt, completely blank
+        # command line and its initial kernel row (unchanged after Fastfetch).
+        # The approved prior Fastfetch run used rows 4–10 only; the lower
+        # content band and side margins must again be truly unobscured.
+        if im is None or getattr(im,"size",None)!=FRAME:return "no-frame"
+        if not terminal_frame_checks(im,ready=True):return "terminal-predicate"
+        if not (flat(im,(306,448,976,521))
+                and flat(im,(297,230,305,530))
+                and flat(im,(979,230,987,530))):
+            return "terminal-occluded"
+        return "visible"
+    def before(im):
+        nonlocal state
+        state=visible_terminal(im)
+        if state!="visible":return False
+        # gui.c: terminal x290,y136,w700,h448. Footer is y555+, left
+        # caption ends before x580 and right help begins x771. Body click
+        # at x690,y570 has no tab, title or action and no input characters.
+        if not flat(im,(678,565,704,578)):
+            state="unsafe-focus-patch"
+            return False
+        state="clickable"
+        return True
+    def exact_label(im,box,want,langs):
+        cut=im.crop(tuple(edge(v) for v in box))
+        for factor in (1,2):
+            qimg=cut if factor==1 else cut.resize((cut.width*2,cut.height*2),Image.Resampling.NEAREST)
+            for lang in langs:
+                if compact(words(qimg,lang=lang,psm="7"))==want:return True
+        return False
+    def after(im):
+        nonlocal state
+        state=visible_terminal(im)
+        if state!="visible":return False
+        # Default branded top bar places native app text x103 and independent
+        # Shell menu next to it (zh x159, en x191). Shell only exists for
+        # internal Terminal focus with no external X11 owner. Exact separate
+        # labels plus actual MayShell again; arbitrary top-bar text is not enough.
+        # Do not re-test the click patch now: the real pointer is sitting there,
+        # clear of the prompt, lower band, margins, footer OCR and menu crops.
+        if not flat(im,(0,3,5,28),(5,5,6)):
+            state="active-bar-pixels"
+            return False
+        if not (flat(im,(92,31,244,32),(23,23,25))
+                or flat(im,(92,31,244,32),(136,206,209))):
+            state="active-bar-rail"
+            return False
+        try:
+            for title,title_box,shell_box,langs in (
+                ("终端",(98,3,142,29),(153,3,205,29),("chi_sim+eng","chi_sim")),
+                ("terminal",(98,3,174,29),(185,3,238,29),("eng",)),
+            ):
+                if exact_label(im,title_box,title,langs) and exact_label(im,shell_box,"shell",("eng",)):
+                    state="active-mayshell"
+                    return True
+        except (OSError,ValueError,sp.SubprocessError):
+            state="active-menu-ocr"
+            return False
+        state="not-active-mayshell"
+        return False
+    try:
+        wait_frame(q,frame,before,seconds=45,gate="b6-terminal-return-visible")
+        q.click(edge(690),edge(570))
+        wait_frame(q,frame,after,seconds=45,gate="b6-terminal-return")
+    except ValueError:
+        print("MayShell return diagnostic (non-acceptance): "+state,flush=True)
+        raise
+    return "verified-mayshell-return"
+
 def desktop(q,s,frame):
     cursor=0
     for step in ("welcome","account","review","saved"):
@@ -823,12 +903,15 @@ def desktop(q,s,frame):
     result={"native_oobe":True,"installed_no_iso":True,"about":True,"fastfetch_native_mayshell_f1":True,
             "captures":{n:{"sha256":sha(outdir/n),"width":1920,"height":1080,"origin":"QMP screendump PNG"} for n in (ABOUT,FAST)}}
     RELEASE_GATE["gui_features"](q,frame,(wait_frame,at,words,compact))
-    q.key("f1")
-    RELEASE_GATE["gui_thunar"](q,frame,(wait_frame,words,compact))
-    q.key("f1")
+    RELEASE_GATE["gui_thunar"](q,frame,(wait_frame,words))
+    # Alt+F4 in an external app does not synchronously restore keyboard focus.
+    # Never type a power command into an unverified window or input field.
+    need(return_to_mayshell(q,frame)=="verified-mayshell-return","native MayShell did not regain focus")
     result.update(b6_notification_center=True,b6_update_backup_ui=True,b6_thunar_home=True)
+    power_cursor=terminal_snapshot_cursor(s)
+    need(type(power_cursor) is int and power_cursor>=cursor,"no valid pre-shutdown guest serial boundary")
     q.type("shutdown");q.key("ret")
-    wait_installed_serial(s,"MayOS Linux desktop: requesting power off via logind",cursor,30)
+    wait_installed_serial(s,"MayOS Linux desktop: requesting power off via logind",power_cursor,30)
     return result
 
 def main(argv):

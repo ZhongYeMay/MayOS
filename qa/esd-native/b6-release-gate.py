@@ -321,17 +321,38 @@ def notice_service_error(frame,cursor=None):
         for role,values in seen.items())
 
 NOTICE_FAILURE_NAME="MayOS-B6-FAILED-notification-center-1080p.png"
+THUNAR_FAILURE_NAME="MayOS-B6-FAILED-thunar-1080p.png"
 
 def keep_failed_notice_frame(q,frame,image):
-    """Last authentic frame, only for the failed post-Fastfetch bell in the isolated VM.
-    This optional diagnostic cannot accept a gate or stage a release artifact.
-    """
+    return _keep_failed_visual(q,frame,image,"notice")
+
+def keep_failed_thunar_frame(q,frame,image):
+    return _keep_failed_visual(q,frame,image,"thunar")
+
+def _keep_failed_visual(q,frame,image,kind):
+    """At most one unedited, bounded failure-only frame from the isolated installed VM."""
     from PIL import Image
-    import io, struct
+    import fcntl, io, struct
     ctx=getattr(q,"diag",{})
     if (not isinstance(ctx,dict) or ctx.get("phase")!="installed" or ctx.get("stage")!="guest"
-            or ctx.get("active_gate")!="b6-notification-center" or ctx.get("operation")!="screendump"
-            or ctx.get("last_gate") not in ("installed-fastfetch","b6-notification-center")):
+            or ctx.get("operation")!="screendump"):
+        return False
+    if kind=="notice":
+        if (ctx.get("active_gate")!="b6-notification-center" or
+                ctx.get("last_gate") not in ("installed-fastfetch","b6-notification-center")
+                or ctx.get("b6_thunar_launch") is not None):
+            return False
+        dirname,name="notification-diagnostic",NOTICE_FAILURE_NAME
+    elif kind=="thunar":
+        # This token is only held after a real frame identified the launcher and
+        # its Files tile, followed by an acknowledged physical click on that tile.
+        # A menu, unrelated screen, discarded frame or pre-launch failure is not retained.
+        if (ctx.get("b6_thunar_launch")!="verified-tile-click" or
+                (ctx.get("active_gate"),ctx.get("last_gate")) not in (
+                    ("b6-thunar","b6-thunar-launcher"),("b6-thunar-home","b6-thunar"))):
+            return False
+        dirname,name="thunar-diagnostic",THUNAR_FAILURE_NAME
+    else:
         return False
     required={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS",
               "GITHUB_REF":"refs/heads/ci/mayos-esd-native-qa","GITHUB_RUN_ATTEMPT":"1",
@@ -380,16 +401,23 @@ def keep_failed_notice_frame(q,frame,image):
             im.verify()
         with Image.open(io.BytesIO(raw)) as im:
             if im.convert("RGB").tobytes()!=image.tobytes():return False
-        # Dedicated new private directory, no glob/overwrites. The public
-        # artifact step only names the final file, never the temporary one.
-        dest=work/"notification-diagnostic"
-        dest.mkdir(mode=0o700)
-        with os.fdopen(os.open(dest/".pending",os.O_WRONLY|os.O_CLOEXEC|os.O_NOFOLLOW|
-                               os.O_CREAT|os.O_EXCL,0o600),"wb") as out:
-            out.write(raw);out.flush();os.fsync(out.fileno())
-        os.link(dest/".pending",dest/NOTICE_FAILURE_NAME,follow_symlinks=False)
-        (dest/".pending").unlink()
-        return True
+        # Lock the existing isolated work directory while reserving either of the
+        # two mutually exclusive destinations. Never overwrite or follow a symlink.
+        parent=os.open(work,os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC|os.O_NOFOLLOW)
+        try:
+            fcntl.flock(parent,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if any(os.path.lexists(work/d) for d in ("notification-diagnostic","thunar-diagnostic")):
+                return False
+            dest=work/dirname
+            dest.mkdir(mode=0o700)
+            with os.fdopen(os.open(dest/".pending",os.O_WRONLY|os.O_CLOEXEC|os.O_NOFOLLOW|
+                                   os.O_CREAT|os.O_EXCL,0o600),"wb") as out:
+                out.write(raw);out.flush();os.fsync(out.fileno())
+            os.link(dest/".pending",dest/name,follow_symlinks=False)
+            (dest/".pending").unlink()
+            return True
+        finally:
+            os.close(parent)
     except (OSError,ValueError,IndexError,SyntaxError,struct.error,Image.DecompressionBombError):
         return False
 
@@ -542,21 +570,44 @@ def from_about(q,frame,api):
     print("Installed B6: native About → Updates shows the real patch verifier and backup entry.",flush=True)
 
 def gui_thunar(q,frame,helpers):
-    wait_frame,words,compact=helpers
-    # The shell maps a physical Super key to its launcher; ASCII 'files'
-    # resolves the stock Debian file manager regardless of display language.
-    q.key("meta_l");q.type("files");q.key("ret")
-    def files_window(im):
-        t=compact(words(im,lang="chi_sim+eng",psm="11"))
-        return (("thunar" in t or "filemanager" in t or "文件管理器" in t)
-                and (("edit" in t and "view" in t and ("bookmarks" in t or "places" in t)) or
-                     ("编辑" in t and "查看" in t and ("书签" in t or "位置" in t))))
-    wait_frame(q,frame,files_window,seconds=80,gate="b6-thunar")
-    q.key("ctrl","l")
-    def location(im):
-        t=compact(words(im,lang="eng",psm="11"))
-        return "/home/mayos" in t
-    wait_frame(q,frame,location,seconds=30,gate="b6-thunar-home")
+    import runpy
+    wait_frame,words=helpers
+    launch=runpy.run_path(str(Path(__file__).with_name("thunar-launch.py")))["launch_thunar"]
+    vision=runpy.run_path(str(Path(__file__).with_name("thunar-visual.py")))
+    # Do not send a window-local Super shortcut or blind search text to a
+    # just-hidden external GTK client. Use the real MayOS menu and Files tile.
+    launched=launch(q,frame,wait_frame,words)
+    require(launched=="verified-tile-click" and q.diag.get("last_gate")=="b6-thunar-launcher" and
+            q.diag.get("active_gate")=="none","native Files launcher was not visually verified")
+    q.diag["b6_thunar_launch"]="verified-tile-click"
+    try:
+        def verify(gate,seconds,prior=None,home=None):
+            last_image=None;last_states=();binding=None
+            def observed(im):
+                nonlocal last_image,last_states,binding
+                last_image=im
+                matched,last_states,binding=vision["thunar_visual"](im,words,prior=prior,expected_home=home)
+                return matched and binding is not None
+            try:
+                wait_frame(q,frame,observed,seconds=seconds,gate=gate)
+            except ValueError as exc:
+                if str(exc)=="genuine 1080p frame did not positively match the intended native control: "+gate:
+                    kept=keep_failed_thunar_frame(q,frame,last_image)
+                    # Only enumerated geometry/OCR checks, never raw window titles,
+                    # filenames, guest UART/paths, text, pixels or screen coordinates.
+                    states=tuple(v for v in last_states if v in vision["THUNAR_STATES"])[:12]
+                    print("Thunar final diagnostic (non-acceptance): gate="+gate+
+                          " verified-launch=clicked evidence="+(",".join(states) or "none")+
+                          " failure-frame="+("retained" if kept else "not-retained"),flush=True)
+                raise
+            return binding
+        # Both checks independently bind title, six ordered menus and GTK
+        # address-bar geometry. Stage two must describe the very same window.
+        binding=verify("b6-thunar",80)
+        q.key("ctrl","l")
+        verify("b6-thunar-home",50,binding,"/home/mayos")
+    finally:
+        q.diag.pop("b6_thunar_launch",None)
     q.key("esc");q.key("alt","f4")
     print("Installed B6: native launcher opened the real default file manager at the guest home.",flush=True)
 
