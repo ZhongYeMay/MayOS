@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#060910">
-<meta name="description" content="下载 MayOS 0.5.4 Linux64 正式版，核对 SHA-256。另提供仅适用于 Hardware Preview 5 的独立驱动光盘和历史镜像。">
+<meta name="description" content="下载 MayOS 0.5.4 Linux64 ESD R1 正式安装镜像，核对 SHA-256；保留旧版升级镜像和独立 HP5 驱动盘。">
 <title>下载 · MayOS</title>
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer>
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="MayOS">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="下载 · MayOS">
-<meta property="og:description" content="下载 MayOS 0.5.4 Linux64 正式版，核对 SHA-256。另提供仅适用于 Hardware Preview 5 的独立驱动光盘和历史镜像。">
+<meta property="og:description" content="下载 MayOS 0.5.4 Linux64 ESD R1 正式安装镜像，核对 SHA-256；保留旧版升级镜像和独立 HP5 驱动盘。">
 <meta property="og:url" content="https://zhongyemay.github.io/MayOS/download.html">
 <meta property="og:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-wordmark.png">
 <meta property="og:image:type" content="image/png">
@@ -23,7 +23,7 @@
 <meta property="og:image:alt" content="黑色背景上的白色 MayOS 字标">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="下载 · MayOS">
-<meta name="twitter:description" content="下载 MayOS 0.5.4 Linux64 正式版，核对 SHA-256。另提供仅适用于 Hardware Preview 5 的独立驱动光盘和历史镜像。">
+<meta name="twitter:description" content="下载 MayOS 0.5.4 Linux64 ESD R1 正式安装镜像，核对 SHA-256；保留旧版升级镜像和独立 HP5 驱动盘。">
 <meta name="twitter:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-wordmark.png">
 <meta name="twitter:image:alt" content="黑色背景上的白色 MayOS 字标">
 
@@ -55,8 +55,8 @@
 <section class="page-hero container">
   <p class="eyebrow">MayOS · x86_64</p>
   <h1>下载中心</h1>
-  <p class="lead">首次安装或从 Linux64 Beta 6 升级，都选 0.5.4 正式版。无需下载驱动光盘。</p>
-  <div class="actions"><a class="btn blue" href="#linux64-stable">获取 0.5.4 正式版</a><a class="btn secondary" href="linux64-installed.html#beta5-app-development">选择安装方式</a><a class="link" href="requirements.html">核对硬件要求 ↗</a></div>
+  <p class="lead">首次安装请选择 ESD R1，无需下载 HP5 驱动盘。旧版 0.5.4 离线升级镜像仍在本页归档。</p>
+  <div class="actions"><a class="btn blue" href="#linux64-stable">获取 ESD R1 正式版</a><a class="btn secondary" href="linux64-installed.html#beta5-app-development">选择安装方式</a><a class="link" href="requirements.html">核对硬件要求 ↗</a></div>
   <nav class="page-jumps" aria-label="下载中心页内导航">
     <a href="#linux64-release">Linux64 正式版</a>
     <a href="#driver-disc">预览版驱动光盘</a>
@@ -69,13 +69,21 @@
 <section class="container download-channel" aria-labelledby="linux64-release">
  <h2 id="linux64-release">Linux64 正式版</h2>
  <article class="download-panel release-download" id="linux64-stable">
-  <p class="eyebrow">正式版 · 2026-12-13</p>
-  <h2>MayOS 0.5.4 · Linux64 离线安装</h2>
-  <p>这张系统盘可离线安装。中文字体和播放器已内置；视频解码组件、Firefox ESR 和 PDF 渲染组件需<a class="link" href="linux64-installed.html#optional-apps">联网另装</a>。</p>
-  <div class="specs"><span class="chip">210.3 MiB</span><span class="chip">Linux x86_64</span><span class="chip">UEFI 安装</span><span class="chip">BIOS / UEFI 硬盘启动</span></div>
-  <div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso">下载 0.5.4 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256">SHA-256 校验文件</a><a class="link" href="linux64-installed.html#low-memory-install">全新安装</a><a class="link" href="linux64-installed.html#offline-upgrade">离线升级</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4">发布说明</a></div>
-  <p><strong>SHA-256</strong> <code id="linux64-stable-digest">b51592d20df83034114a0d56ad41344a52be7efbd92dd0c97302f818e32966e8</code> <button hidden type="button" class="copy" data-copy="linux64-stable-digest" aria-label="复制正式版系统盘 SHA-256 校验值">复制校验值</button><span role="status" class="copy-status"></span></p>
-  <p>建议先在 QEMU 中测试，分配至少 512 MiB 内存和 5 GiB 空白虚拟硬盘。安装前请备份，不能从 0.5.2 双内核版直接升级。<a class="link" href="requirements.html#linux64-stable">硬件限制 ↗</a></p>
+  <p class="eyebrow">正式版 · 2026-12-26</p>
+  <h2>MayOS 0.5.4 · Linux64 ESD R1</h2>
+  <p>ESD 压缩的 Linux64 x86_64 离线全新安装镜像，版本仍为 0.5.4（发布标签 <code>v0.5.4+esd.1</code>）。无需下载驱动盘。</p>
+  <div class="specs"><span class="chip">383.23 MiB</span><span class="chip">Linux x86_64</span><span class="chip">ESD</span><span class="chip">UEFI 安装实测</span></div>
+  <div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4%2Besd.1/MayOS-B6.iso">下载 ESD R1 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4%2Besd.1/MayOS-B6.iso.sha256">SHA-256 校验文件</a><a class="link" href="linux64-installed.html#low-memory-install">全新安装</a><a class="link" href="#linux64-original-stable">旧版升级镜像</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4%2Besd.1">发布说明</a></div>
+  <p><strong>SHA-256</strong> <code id="linux64-stable-digest">ebc13a12b135afe0834462569615888e19d10556a33303d62cad75be780706cf</code> <button hidden type="button" class="copy" data-copy="linux64-stable-digest" aria-label="复制正式版系统盘 SHA-256 校验值">复制校验值</button><span role="status" class="copy-status"></span></p>
+  <p>已通过 QEMU UEFI 全新安装、移除 ISO 后硬盘启动及关机验收（3 GiB 内存、32 GiB 空白虚拟硬盘）。这不是最低配置；原地升级、实体机兼容性和完整驱动尚未通过本次实测。安装前请备份。<a class="link" href="requirements.html#linux64-stable">实测配置与限制 ↗</a> · <a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/51967604827">整机验收记录 ↗</a></p>
+ </article>
+ <article class="download-panel release-download" id="linux64-original-stable">
+  <p class="eyebrow">历史正式版 · 2026-12-13</p>
+  <h2>MayOS 0.5.4 原版离线安装与升级 ISO</h2>
+  <p>原版安装和从 Beta 6 离线升级的历史验收仍可查阅。该镜像与 ESD R1 不同，请使用各自的校验文件。</p>
+  <div class="specs"><span class="chip">210.3 MiB</span><span class="chip">Linux x86_64</span></div>
+  <div class="actions"><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso">下载原版 0.5.4 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256">原版 SHA-256 校验文件</a><a class="link" href="linux64-installed.html#offline-upgrade">历史离线升级步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/releases/tag/v0.5.4">原版 Release</a></div>
+  <p><strong>SHA-256</strong> <code id="linux64-original-digest">b51592d20df83034114a0d56ad41344a52be7efbd92dd0c97302f818e32966e8</code> <button hidden type="button" class="copy" data-copy="linux64-original-digest" aria-label="复制原版系统盘 SHA-256 校验值">复制校验值</button><span role="status" class="copy-status"></span></p>
  </article>
 </section>
 <section class="container download-channel" aria-labelledby="driver-disc">
@@ -83,7 +91,7 @@
  <article class="download-panel release-download">
   <p class="eyebrow">硬件预览版 · 非启动盘</p>
   <h2>Hardware Preview 5 驱动光盘</h2>
-  <p><strong>不适用于 0.5.4 正式版。</strong>只有已安装 Linux64 Hardware Preview 5 且内核版本与下方完全一致时才可使用。配套基础镜像尚未公开下载。</p>
+  <p><strong>不适用于原版 0.5.4 或 ESD R1；ESD R1 未验证兼容。</strong>只有已安装 Linux64 Hardware Preview 5 且内核版本与下方完全一致时才可使用。配套基础镜像尚未公开下载。</p>
   <div class="specs"><span class="chip">308 MiB</span><span class="chip">Linux x86_64</span><span class="chip">内核 <code>6.12.121+deb13-amd64</code></span><span class="chip">仅在 QEMU UEFI 下验证</span></div>
   <p>这是驱动数据盘，不能启动、安装或升级系统。不确定版本？请先<a class="link" href="linux64-installed.html#driver-disc">核对驱动盘兼容性</a>。</p>
   <div class="actions">

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#060910">
-<meta name="description" content="下载 MayOS 0.5.4 Linux64 正式版，了解空白硬盘安装、从 Beta 6 离线升级、试启动回退和可选应用。">
+<meta name="description" content="下载 MayOS Linux64 0.5.4 ESD R1 正式安装镜像，了解全新安装与原版 0.5.4 的历史升级指南。">
 <title>Linux64 硬盘版 · MayOS</title>
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer>
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="MayOS">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="MayOS Linux64 硬盘版">
-<meta property="og:description" content="下载 MayOS 0.5.4 Linux64 正式版，了解空白硬盘安装、从 Beta 6 离线升级、试启动回退和可选应用。">
+<meta property="og:description" content="下载 MayOS Linux64 0.5.4 ESD R1 正式安装镜像，了解全新安装与原版 0.5.4 的历史升级指南。">
 <meta property="og:url" content="https://zhongyemay.github.io/MayOS/linux64-installed.html">
 <meta property="og:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-linux64-1200x600.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -23,7 +23,7 @@
 <meta property="og:image:alt" content="MayOS Linux64 桌面实测，显示布拉格必应壁纸和新版 Dock">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="MayOS Linux64 硬盘版">
-<meta name="twitter:description" content="下载 MayOS 0.5.4 Linux64 正式版，了解空白硬盘安装、从 Beta 6 离线升级、试启动回退和可选应用。">
+<meta name="twitter:description" content="下载 MayOS Linux64 0.5.4 ESD R1 正式安装镜像，了解全新安装与原版 0.5.4 的历史升级指南。">
 <meta name="twitter:image" content="https://zhongyemay.github.io/MayOS/media/mayos-share-linux64-1200x600.jpg">
 <meta name="twitter:image:alt" content="MayOS Linux64 桌面实测，显示布拉格必应壁纸和新版 Dock">
 
@@ -53,11 +53,11 @@
 </header>
 <main id="main" tabindex="-1">
 <section class="page-hero container">
-  <p class="eyebrow">0.5.4 · Linux64 正式版</p>
+  <p class="eyebrow">0.5.4 · Linux64 正式版 · ESD R1</p>
   <h1>安装与升级</h1>
-  <p class="lead">先备份重要文件，再根据当前系统选择全新安装或离线升级。两种方式都使用 0.5.4 正式版 ISO。</p>
-  <p><a class="link" href="linux64-screenshots.html#linux64-stable">查看桌面、设置和时钟实测</a></p>
-<div class="specs"><span class="chip">x86_64 · UEFI 安装</span><span class="chip">Linux 7.3.1</span><span class="chip">Firefox ESR 按需安装</span><span class="chip">A/B 原地升级</span></div>
+  <p class="lead">先备份重要文件。ESD R1 已完成空白硬盘安装和冷启动实测；从 Beta 6 离线升级请参照原版 0.5.4 的历史指南。</p>
+  <p><a class="link" href="linux64-screenshots.html#linux64-stable">查看历史桌面、设置和时钟实测</a></p>
+<div class="specs"><span class="chip">x86_64 · UEFI 安装实测</span><span class="chip">Linux 6.12.122+deb13-amd64</span><span class="chip">ESD R1</span><span class="chip">383.23 MiB</span></div>
 <div class="actions"><a class="link" href="download.html#linux64-stable">下载正式版与校验值 ↗</a><a class="link" href="requirements.html#linux64-stable">完整配置 ↗</a></div>
   <nav class="page-jumps" aria-label="安装与升级页内导航">
     <a href="#beta5-app-development">选择方式</a>
@@ -76,12 +76,12 @@
 <div class="resource-grid">
   <section class="resource-card">
     <h3>第一次安装</h3>
-    <p>在 QEMU 中新建一块空白硬盘。安装器会使用整块盘，不支持和现有系统共用分区。</p>
+    <p>请选择 ESD R1，在 QEMU 中新建空白硬盘。安装器使用整块盘，不能与现有系统共用分区。</p>
     <a class="link" href="#low-memory-install">全新安装步骤 ↓</a>
   </section>
   <section class="resource-card">
     <h3>已有 Linux64 Beta 6</h3>
-    <p>确认磁盘使用 A/B 双系统槽。升级写入备用槽，保留旧系统和用户分区。</p>
+    <p>请使用原版 0.5.4 的历史升级镜像，并确认磁盘使用 A/B 双系统槽。ESD R1 的原地升级尚未实测。</p>
     <a class="link" href="#offline-upgrade">升级与回退步骤 ↓</a>
   </section>
   <section class="resource-card">
@@ -92,27 +92,29 @@
 </div>
 <h3>启动前核对系统镜像</h3>
 <p>下载 ISO 和同名校验文件，在两者所在目录运行以下命令。只有结果为 <code>OK</code> 才继续。</p>
+<pre><code>sha256sum -c MayOS-B6.iso.sha256</code></pre>
+<p>若使用原版 0.5.4 的历史升级镜像，请改用其对应校验文件：</p>
 <pre><code>sha256sum -c MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256</code></pre>
-<div class="actions"><a class="btn secondary" href="linux64-screenshots.html#linux64-stable">桌面截图</a><a class="link" href="changelog.html#linux64-stable">更新日志</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/49048330708">整机验收记录</a></div>
+<div class="actions"><a class="btn secondary" href="linux64-screenshots.html#linux64-stable">历史桌面截图</a><a class="link" href="changelog.html#linux64-stable">原版历史更新日志</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/51967604827">ESD R1 整机验收记录</a></div>
 </article>
 <article class="panel" id="low-memory-install">
 <h2>全新安装到空白硬盘</h2>
-<p>建议为安装环境分配 512 MiB 内存，使用 x86_64 UEFI（OVMF）启动 ISO。安装后，QEMU 实测可用 256 MiB（UEFI）或 128 MiB（BIOS）从硬盘进入桌面。64 MiB（BIOS）仅用于文本测试，正常关机仍有限制。</p>
+<p>本次 ESD R1 使用 QEMU 的 x86_64 UEFI（OVMF）、3 GiB 内存和 32 GiB 空白虚拟硬盘完成安装与冷启动。这是实测配置，并非最低要求。原版低内存测试数据仅供历史参考。</p>
 <p>早期版本实测：<a class="link" href="media/linux64-local-task-manager-128m.png">128 MiB 任务管理器截图</a> · <a class="link" href="media/linux64-local-console-64m.png">64 MiB 文本登录截图</a></p>
-<p>请使用单独的空白硬盘（建议 5 GiB 或更大、512 字节逻辑扇区），不要选择存有资料的磁盘。将 ISO 挂载到虚拟光驱后启动。进入菜单后选择 <strong>Install MayOS Linux64</strong>，按安装器显示的磁盘名确认目标并设置本地密码。</p>
-<p>看到 <code>Installation complete.</code> 后关机，断开 ISO 或 U 盘，再从目标硬盘开机。用户名是 <code>mayos</code>，密码在安装时设定。</p>
-<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso">下载硬盘安装 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256">SHA-256 校验文件</a></div>
+<p>请使用单独的空白硬盘（本次实测为 32 GiB、512 字节逻辑扇区），不要选择存有资料的磁盘。将 ISO 挂载到虚拟光驱后启动。进入菜单后选择 <strong>Install MayOS Linux64 (graphical)</strong>，在图形安装器中选择空白目标盘，核对 A/B 分区与个人文件空间，并设置本地管理员密码。确认设备无误且无需保留原数据后，再确认写入。</p>
+<p>看到「安装完成」且目标磁盘已通过写入校验后，选择「关机」，断开 ISO 或 U 盘，再从目标硬盘开机。用户名是 <code>mayos</code>，密码在安装时设定（至少 10 个字符）。</p>
+<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4%2Besd.1/MayOS-B6.iso">下载 ESD R1 安装 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4%2Besd.1/MayOS-B6.iso.sha256">SHA-256 校验文件</a></div>
 </article>
 <article class="download-panel release-download" id="offline-upgrade">
-<h2>从 Linux64 Beta 6 离线升级至 0.5.4</h2>
-<p>只适用于已有 MayOS Linux64 A/B 分区的硬盘。升级会写入备用系统槽，两个系统共用用户数据分区。回退不能撤销对用户文件的修改，请先备份。</p>
+<h2>历史指南：从 Linux64 Beta 6 离线升级至原版 0.5.4</h2>
+<p>以下仅适用于原版 0.5.4 历史升级镜像及已有 MayOS Linux64 A/B 分区的硬盘。此流程未在 ESD R1 上重新验收，不能据此认定其可原地升级。升级会写入备用系统槽，两个系统共用用户数据分区。回退不能撤销对用户文件的修改，请先备份。</p>
 <ol>
 <li>从 UEFI 启动升级 ISO，在菜单选择 <strong>Upgrade installed MayOS Linux64</strong>。</li>
 <li>选择已安装 MayOS 的磁盘，核对新旧版本和备用槽，按提示确认。用户数据分区继续沿用。</li>
 <li>校验完成后断开 ISO，再从硬盘启动。进入新版后运行 <code>sudo mayos-linux-update confirm</code> 确认。</li>
 <li>试启动未经确认就重启时，会回到已确认的旧系统。要再次试用，可在旧系统运行 <code>sudo mayos-linux-update discard</code>，然后重新从 ISO 升级。</li>
 </ol>
-<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso">下载离线升级 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256">SHA-256 校验文件</a></div>
+<div class="actions"><a class="btn blue" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso">下载原版离线升级 ISO</a><a class="btn secondary" href="https://github.com/ZhongYeMay/MayOS/releases/download/v0.5.4/MayOS-0.5.4-Linux64-Offline-Installer-x86_64.iso.sha256">SHA-256 校验文件</a></div>
 </article>
 <article class="panel" id="optional-apps">
 <h2>按需安装应用组件</h2>
@@ -126,7 +128,7 @@
 </article>
 <article class="panel" id="driver-disc">
 <h2>为 Hardware Preview 5 安装驱动</h2>
-<p><strong>如果你使用的是 0.5.4 正式版，请跳过本节。</strong>这张数据盘仅供已安装的 Linux64 Hardware Preview 5 使用，配套基础镜像尚未公开下载。</p>
+<p><strong>原版 0.5.4 和 ESD R1 用户请跳过本节；ESD R1 未验证兼容此驱动盘。</strong>这张数据盘仅供已安装的 Linux64 Hardware Preview 5 使用，配套基础镜像尚未公开下载。</p>
 <h3>先核对版本</h3>
 <p>系统必须是 Hardware Preview 5，架构为 <code>x86_64</code>，内核版本为 <code>6.12.121+deb13-amd64</code>。精简版和旧硬件预览版均不适用。任一项不符或无法确认时，请勿安装。</p>
 <p>以下步骤只在 QEMU 的 UEFI 虚拟机中验证。请先核对<a class="link" href="download.html#driver-disc">驱动盘的 SHA-256</a>，不要使用正式版系统盘的校验值。</p>

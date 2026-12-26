@@ -124,11 +124,28 @@ linux_iso = f"MayOS-{LINUX_STABLE}-Linux64-Offline-Installer-x86_64.iso"
 linux_url = f"https://github.com/ZhongYeMay/MayOS/releases/download/v{LINUX_STABLE}/{linux_iso}"
 linux_notes = f"https://github.com/ZhongYeMay/MayOS/releases/tag/v{LINUX_STABLE}"
 download = docs["download.html"][1]
-assert f'id="primary-iso" href="{linux_url}"' in home
+# The R1 install release is independent of the unchanged historical update catalog.
+r1_tag = "v0.5.4%2Besd.1"
+r1_iso = "MayOS-B6.iso"
+r1_url = f"https://github.com/ZhongYeMay/MayOS/releases/download/{r1_tag}/{r1_iso}"
+r1_notes = f"https://github.com/ZhongYeMay/MayOS/releases/tag/{r1_tag}"
+r1_digest = "ebc13a12b135afe0834462569615888e19d10556a33303d62cad75be780706cf"
+r1_run = "https://github.com/ZhongYeMay/MayOS/actions/runs/51967604827"
+assert f'id="primary-iso" href="{r1_url}"' in home
 assert 'href="requirements.html#linux64-stable"' in home
 for page in ("index.html", "download.html", "linux64-installed.html"):
     links = docs[page][0].urls
-    assert linux_url in links and linux_url + ".sha256" in links, (page, "Linux64 ISO or checksum missing")
+    assert r1_url in links and r1_url + ".sha256" in links, (page, "R1 ISO or checksum missing")
+    assert "383.23 MiB" in docs[page][1]
+    if page != "index.html":
+        assert linux_url in links and linux_url + ".sha256" in links, (page, "historical Linux64 ISO or checksum missing")
+assert r1_notes in docs["download.html"][0].urls
+assert f'id="linux64-stable-digest">{r1_digest}</code>' in download
+assert f"sha256sum -c {r1_iso}.sha256" in docs["linux64-installed.html"][1]
+for page in ("index.html", "download.html", "linux64-installed.html", "requirements.html"):
+    assert r1_run in docs[page][0].urls
+    assert "3 GiB" in docs[page][1] and "32 GiB" in docs[page][1]
+assert 'id="linux64-original-stable"' in download
 for page in ("changelog.html", "download.html", "requirements.html", "linux64-screenshots.html"):
     assert "linux64-stable" in docs[page][0].ids
 assert linux_notes in docs["changelog.html"][0].urls and linux_notes in docs["download.html"][0].urls
@@ -232,10 +249,9 @@ stable = history["releases"][0]
 assert stable["prerelease"] is False and stable["assets_count"] == 2
 assert stable["iso_name"] == linux_iso and stable["url"] == linux_notes
 assert re.fullmatch("[0-9a-f]{64}", stable["iso_sha256"])
-assert f'id="linux64-stable-digest">{stable["iso_sha256"]}</code>' in download
+assert f'id="linux64-original-digest">{stable["iso_sha256"]}</code>' in download
 assert stable["iso_bytes"] > 0 and stable["published_at"][:10] in download
-for page in (home, download):
-    assert f'{stable["iso_bytes"] / 1048576:.1f} MiB' in page
+assert f'{stable["iso_bytes"] / 1048576:.1f} MiB' in download
 dual = history["releases"][tags.index(f"v{OFFICIAL}")]
 assert dual["prerelease"] is False and dual["assets_count"] == 4
 assert history["releases"][tags.index("v0.5.4-beta.6")]["prerelease"] is True
@@ -250,7 +266,7 @@ for entry in history["releases"]:
     assert entry["url"] == "https://github.com/ZhongYeMay/MayOS/releases/tag/" + entry["tag"]
     assert isinstance(entry["prerelease"], bool)
     assert isinstance(entry["body"], str)
-print("PASS: all published release notes present, including prereleases; safe navigation")
+print("PASS: unchanged historical release notes snapshot, including prereleases; safe navigation")
 
 from build_latest_feed import latest_feed
 

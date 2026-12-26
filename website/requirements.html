@@ -53,10 +53,10 @@
 </header>
 <main id="main" tabindex="-1">
 <section class="page-hero container">
-  <p class="eyebrow">0.5.4 · Linux64 正式版</p>
+  <p class="eyebrow">0.5.4 · Linux64 正式版 · ESD R1</p>
   <h1>硬件要求</h1>
-  <p class="lead">先核对目标硬盘和启动方式，再按用途分配内存。以下结果来自 QEMU，不代表实体电脑兼容性。</p>
-  <div class="actions"><a class="btn release-primary" href="download.html#linux64-stable">下载 0.5.4</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
+  <p class="lead">先核对目标硬盘和启动方式，再按用途分配内存。ESD R1 与原版 0.5.4 实测配置分别列出；均不代表实体电脑兼容性。</p>
+  <div class="actions"><a class="btn release-primary" href="download.html#linux64-stable">下载 ESD R1</a><a class="btn secondary" href="linux64-installed.html">安装与升级指南</a></div>
 
   <nav class="page-jumps" aria-label="硬件要求页内导航">
     <a href="#linux64-stable">0.5.4 配置</a>
@@ -69,14 +69,24 @@
 </section>
 <section class="container" aria-label="硬件兼容性">
 <article class="download-panel" id="linux64-stable">
-<h2>Linux64 0.5.4 · 安装与硬盘启动</h2>
+<h2>Linux64 0.5.4 · ESD R1 实测配置</h2>
+<div class="resource-grid">
+  <article class="resource-card"><h3>处理器与固件</h3><p>x86_64，QEMU UEFI x64（OVMF）；已核对 BIOS 与 UEFI ISO 启动目录。实体机请先确认兼容性。</p></article>
+  <article class="resource-card"><h3>目标硬盘</h3><p>32 GiB 空白虚拟硬盘，已实测全新安装及移除 ISO 后启动。</p></article>
+  <article class="resource-card"><h3>内存与显示</h3><p>3 GiB 虚拟机内存；1920×1080 桌面操作实测。</p></article>
+</div>
+<p>上述为 ESD R1 通过验收的配置，不是最低要求。低内存、原地升级、实体机 Wi-Fi、音频和完整驱动尚未在本次验收中逐项证实。HP5 驱动盘不能用于本次镜像。</p>
+<div class="actions"><a class="btn secondary" href="linux64-installed.html#low-memory-install">全新安装步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/51967604827">ESD R1 整机验收记录 ↗</a></div>
+</article>
+<article class="download-panel" id="linux64-original-requirements">
+<h2>历史实测：原版 Linux64 0.5.4 · 安装与硬盘启动</h2>
 <div class="resource-grid">
   <article class="resource-card"><h3>处理器与固件</h3><p>使用 x86_64 64 位处理器。QEMU 全新安装和离线升级使用 UEFI x64（OVMF）；从硬盘启动已验证传统 BIOS 和 UEFI x64。使用 UEFI 时关闭 Secure Boot。</p></article>
   <article class="resource-card"><h3>目标硬盘</h3><p>建议为全新安装准备至少 <strong>5 GiB</strong> 的空白独立硬盘，这是实测虚拟盘容量。安装器最低接受 4163 MiB（约 4.07 GiB）、512 字节逻辑扇区的整盘，并拒绝已有数据的目标盘。离线升级使用已有 MayOS Linux64 A/B 分区。</p></article>
   <article class="resource-card"><h3>显示与设备</h3><p>建议先用 QEMU 标准 VGA 显卡、VirtIO 虚拟磁盘和有线网络。虚拟机实测不表示其他显卡、网卡或存储控制器也能正常使用。</p></article>
 </div>
 <div class="table-wrap" tabindex="0" role="region" aria-label="内存配置表"><table class="hardware-table">
-  <caption>0.5.4 内存配置与 QEMU 实测</caption>
+  <caption>原版 0.5.4 内存配置与历史 QEMU 实测</caption>
   <thead><tr><th scope="col">内存</th><th scope="col">用途</th><th scope="col">实测配置</th></tr></thead>
   <tbody>
     <tr><th scope="row">512 MiB</th><td>从 ISO 安装和升级</td><td>QEMU UEFI x64</td></tr>
@@ -85,9 +95,9 @@
     <tr><th scope="row">64 MiB</th><td>文本登录和写入文件，正常关机仍有限制</td><td>QEMU 传统 BIOS</td></tr>
   </tbody>
 </table></div>
-<p>这些数字是不同启动方式的实测值，不是所有应用的最低要求。先断开 ISO 再降低虚拟机内存，运行浏览器或视频播放器请预留更多内存。</p>
+<p>这些是原版 0.5.4 不同启动方式的历史实测值，不是 ESD R1 或所有应用的最低要求。先断开 ISO 再降低虚拟机内存，运行浏览器或视频播放器请预留更多内存。</p>
 <p id="stable-limits"><strong>硬件限制：</strong>本版未验证实体机 Wi-Fi、音频及完整驱动兼容性。基础镜像不含通用无线固件包，不能保证开箱即用。建议先在虚拟机体验，不要直接替换日用系统。</p>
-<div class="actions"><a class="btn secondary" href="linux64-installed.html#low-memory-install">硬盘安装步骤</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/49048330708">整机验收记录 ↗</a></div>
+<div class="actions"><a class="btn secondary" href="download.html#linux64-original-stable">原版镜像归档</a><a class="link" href="https://github.com/ZhongYeMay/MayOS/actions/runs/49048330708">历史整机验收记录 ↗</a></div>
 </article>
 <h2 class="hardware-history">其他版本与早期硬件测试</h2>
 <article class="download-panel" id="linux64-beta6">
