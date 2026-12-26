@@ -182,26 +182,81 @@ def gui_features(q,frame,helpers):
     print("Installed B6: genuine notification center and per-app control identified on screen.",flush=True)
 
 
+def about_update_rects():
+    # Exact 824x436 Settings window at (228,128), as rendered by
+    # client_window(), settings(), pref_about() and pref_button() in MayOS.
+    # Title bar uses rounded 36px/scale. The original native About gate
+    # already requires all four release/architecture/kernel/session rows.
+    # Enumerate only the supported 100..150% title metrics.
+    boxes=set()
+    for scale in range(100,151):
+        recovered=36-(3600+scale//2)//scale
+        extra=recovered
+        pane_y=128-recovered+36+12+extra//9+42+extra//16
+        # left=452, width=576, then the 159x28 button at the right.
+        y=pane_y+(80+extra//7)+12+extra//10+5*(36+extra//11)+13
+        boxes.add((869,y,159,28))
+    return tuple(sorted(boxes))
+
+def update_button_fill_colors():
+    # pref_card_color(), palette(), pref_button() and the normal hover blend.
+    def mix(base,ink,alpha):
+        return tuple((a*(255-alpha)+b*alpha)//255 for a,b in zip(base,ink))
+    colors=set()
+    for card,ink,a in (((28,28,32),(245,245,246),18),
+                       ((243,243,246),(25,25,28),24)):
+        fill=mix(card,ink,a)
+        colors.update((fill,mix(fill,ink,26)))
+    return frozenset(colors)
+
+def about_update_target(im,words,compact,region):
+    if im.size!=(1920,1080):return None,"frame"
+    # The genuine 1280x720 surface is sampled by floor-nearest to 1920x1080.
+    # Check both interior strips through every row of the exact native
+    # 28px-high rectangle. They lie outside the centered label/rounded edges.
+    # A stray matching sidebar label or guessed coordinate cannot pass.
+    def edge(v):return (3*v+1)//2
+    def strip(x,y,w,h):
+        area=(edge(x),edge(y),edge(x+w),edge(y+h))
+        colors=im.crop(area).getcolors(maxcolors=2)
+        return colors[0][1] if colors is not None and len(colors)==1 else None
+    verified=[]
+    colors=update_button_fill_colors()
+    for x,y,w,h in about_update_rects():
+        a=strip(x+10,y,8,h)
+        b=strip(x+w-18,y,8,h)
+        if a is None or a!=b or a not in colors:continue
+        # Confirm both exact horizontal edges in the straight center band,
+        # including the neighboring non-button pixels. A shifted painted
+        # rectangle with the right label must not produce a valid hit.
+        if (strip(x,y+10,2,5)!=a or strip(x+w-2,y+10,2,5)!=a or
+            strip(x-1,y+10,1,5)==a or strip(x+w,y+10,1,5)==a):continue
+        verified.append((x,y,w,h))
+    if len(verified)!=1:return None,"shape"
+    x,y,w,h=verified[0]
+    # Sparse-page OCR of the earlier broad crop cannot segment this small
+    # isolated label, even though the exact native painter registered it.
+    # Focus single-line OCR on the actual painted control; original pixels
+    # still determine the positive label, not a generated/template image.
+    label=compact(words(im,region(x+10,y+3,x+w-10,y+h-3),lang="chi_sim+eng",psm="7"))
+    if label not in {"系统更新","updates"}:return None,"label"
+    return (round((x+w//2)*1.5),round((y+h//2)*1.5)),"match"
+
 def from_about(q,frame,api):
     wait_frame,words,compact,region=api
-    box=region(755,475,1050,668)
-    def button(im,area,labels):
-        groups={}
-        for row in words(im,area,lang="chi_sim+eng",psm="11",tsv=True).splitlines()[1:]:
-            c=row.split("\t")
-            if len(c)==12 and c[0]=="5" and c[11].strip():
-                groups.setdefault(tuple(c[1:5]),[]).append((c[11],*(int(x) for x in c[6:10])))
-        matches=[]
-        for rs in groups.values():
-            a=compact("".join(r[0] for r in rs))
-            if a not in labels:continue
-            x0=min(z[1] for z in rs);y0=min(z[2] for z in rs)
-            x1=max(z[1]+z[3] for z in rs);y1=max(z[2]+z[4] for z in rs)
-            matches.append((area[0]+(x0+x1)//2,area[1]+(y0+y1)//2))
-        return matches[0] if len(matches)==1 else None
-    allowed={"系统更新","updates"}
-    image=wait_frame(q,frame,lambda im:button(im,box,allowed) is not None,gate="b6-updates-control")
-    q.click(*button(image,box,allowed))
+    target=None;status="no-frame"
+    def match(im):
+        nonlocal target,status
+        target,status=about_update_target(im,words,compact,region)
+        return target is not None
+    try:
+        wait_frame(q,frame,match,gate="b6-updates-control")
+    except ValueError as exc:
+        if str(exc)=="genuine 1080p frame did not positively match the intended native control: b6-updates-control":
+            print("Native B6 About update diagnostic (non-acceptance): "+status,flush=True)
+        raise
+    require(target is not None,"no positively verified About action")
+    q.click(*target)
     def overview(im):
         c=compact(words(im,region(410,100,1060,525),lang="chi_sim+eng",psm="11"))
         return (("校验功能补丁" in c and "备份与恢复" in c) or
