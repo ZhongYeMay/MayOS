@@ -60,6 +60,9 @@ static Atom x_close, x_clients, x_active, x_request_close, x_appearance;
  * identity and document selection: never dispatch menu actions to it. */
 static Window x_focused_dialog_owner;
 static Window x_firefox, x_photos, x_files, x_archive, x_focused;
+/* Actual _NET_ACTIVE_WINDOW must also occur in the WM's managed client list.
+ * A third-party app or its dialog need not have a Dock slot (or WM_CLASS). */
+static int x_focused_external;
 static int firefox_ready;
 static unsigned int x_width, x_height;
 static pid_t firefox_children[8];
@@ -244,10 +247,12 @@ static void x11_refresh_apps(void) {
     x_firefox = None;
     for (unsigned i = 0; i < app_count; i++) *managed[i].slot = None;
     Window *clients = x11_windows(x_clients, &count);
+    x_focused_external = 0;
     Window *stack = NULL;
     unsigned long layers = 0;
     while (count > 0) {
         Window window = clients[--count];
+        if (window != x_window && window == x_focused) x_focused_external = 1;
         XClassHint hint;
         if (!XGetClassHint(x_display, window, &hint)) continue;
         int firefox = hint.res_class && (!strcasecmp(hint.res_class, "firefox") ||
@@ -317,16 +322,20 @@ static long x11_menu_event_mask(Window window) {
  * standalone apps; promote it only for embedded UI and popups. */
 void platform_desktop_layer(int foreground) {
     static int below;
-    int want_below = 0;
     if (!x_display) return;
-    if (!foreground && !x_firefox)
+    /* An embedded document can keep its internal selection while a real
+     * managed external client is focused. Never promote the wallpaper over
+     * that client on a repaint. An actual desktop click restores the WM
+     * focus and the original launcher/panel behavior below. */
+    int want_below = x_focused_external;
+    if (!want_below && !foreground && !x_firefox)
         for (unsigned i = 0; i < X_DOCK_COUNT; i++)
             if (x_dock[i].window && !x_dock[i].minimized) want_below = 1;
     if (below == want_below) return;
     below = want_below;
     x11_window_message(x_window, XInternAtom(x_display, "_NET_WM_STATE", False),
                        below, XInternAtom(x_display, "_NET_WM_STATE_BELOW", False), 0);
-    if (foreground) x11_window_message(x_window, x_active, 2, CurrentTime, x_focused);
+    if (foreground && !x_focused_external) x11_window_message(x_window, x_active, 2, CurrentTime, x_focused);
 }
 
 static void x11_set_icon(void) {

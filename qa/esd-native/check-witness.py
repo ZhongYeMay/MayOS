@@ -11,7 +11,7 @@ import struct
 import subprocess as sp
 import sys
 
-SOURCE="47d5e6ba9546ab043e67198bf32dff7618e7eeaa164e077baa6ae899db41b432"
+SOURCE="b9b8da5fefd5a11c19505a1d050c50a44f8c95391cbb8c7ecd5e6776a104d64a"
 VARIANT="B6-stock-linux-esd"
 ABOUT="MayOS-QA-About-1080p.png"
 FAST="MayOS-QA-Terminal-fastfetch-1080p.png"

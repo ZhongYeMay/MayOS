@@ -320,18 +320,109 @@ def notice_service_error(frame,cursor=None):
         " "+role.decode("ascii")+"="+(",".join(v.decode("ascii") for v in values) or "not-seen")
         for role,values in seen.items())
 
+NOTICE_FAILURE_NAME="MayOS-B6-FAILED-notification-center-1080p.png"
+
+def keep_failed_notice_frame(q,frame,image):
+    """Last authentic frame, only for the failed post-Fastfetch bell in the isolated VM.
+    This optional diagnostic cannot accept a gate or stage a release artifact.
+    """
+    from PIL import Image
+    import io, struct
+    ctx=getattr(q,"diag",{})
+    if (not isinstance(ctx,dict) or ctx.get("phase")!="installed" or ctx.get("stage")!="guest"
+            or ctx.get("active_gate")!="b6-notification-center" or ctx.get("operation")!="screendump"
+            or ctx.get("last_gate") not in ("installed-fastfetch","b6-notification-center")):
+        return False
+    required={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS",
+              "GITHUB_REF":"refs/heads/ci/mayos-esd-native-qa","GITHUB_RUN_ATTEMPT":"1",
+              "RUNNER_ENVIRONMENT":"github-hosted","MAYOS_QA_BOTH_PHASES":"approved",
+              "MAYOS_PUBLIC_QA_NO_EASTER_ART":"1"}
+    if any(os.environ.get(k)!=v for k,v in required.items()) or not os.environ.get("RUNNER_TEMP"):
+        return False
+    if (not isinstance(frame,Path) or image is None or image.size!=(1920,1080)
+            or image.mode!="RGB"):
+        return False
+    try:
+        temp=Path(os.environ["RUNNER_TEMP"])
+        work=temp/"mayos-native-qa";vm=work/"vm-B"
+        if (not temp.is_absolute() or frame!=vm/"frame.png" or vm.resolve(strict=True)!=vm
+                or vm.stat().st_uid!=os.getuid() or vm.stat().st_mode&0o077
+                or work.stat().st_uid!=os.getuid() or work.stat().st_mode&0o077):
+            return False
+        # Recheck the exact raw PNG against the pixels used by the failed
+        # visual predicate. No reconstructed, resized, later, or edited frame.
+        with os.fdopen(os.open(frame,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK),"rb") as f:
+            st=os.fstat(f.fileno())
+            if not (stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_nlink==1
+                    and 32<=st.st_size<=12*(1<<20)):
+                return False
+            raw=f.read(st.st_size+1)
+            if len(raw)!=st.st_size:return False
+        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):return False
+        # Only canonical pixel chunks or bounded numeric display metadata.
+        # In particular no profile/text, file attachment, or post-IEND bytes.
+        i=8;chunks=0;kind=None
+        while i+12<=len(raw):
+            n=int.from_bytes(raw[i:i+4],"big");kind=raw[i+4:i+8]
+            if kind not in (b"IHDR",b"IDAT",b"IEND",b"sRGB",b"sBIT",b"pHYs",b"gAMA") or i+12+n>len(raw):return False
+            if ((chunks==0)!=(kind==b"IHDR") or (kind==b"IHDR" and (n!=13
+                 or int.from_bytes(raw[i+8:i+12],"big")!=1920 or int.from_bytes(raw[i+12:i+16],"big")!=1080))
+                    or (kind not in (b"IHDR",b"IDAT",b"IEND") and n>12)):
+                return False
+            chunks+=1;i+=12+n
+            if kind==b"IEND":
+                if n or i!=len(raw):return False
+                break
+        if i!=len(raw) or kind!=b"IEND":return False
+        with Image.open(io.BytesIO(raw)) as im:
+            if im.format!="PNG" or im.size!=(1920,1080) or im.mode not in ("RGB","RGBA"):
+                return False
+            im.verify()
+        with Image.open(io.BytesIO(raw)) as im:
+            if im.convert("RGB").tobytes()!=image.tobytes():return False
+        # Dedicated new private directory, no glob/overwrites. The public
+        # artifact step only names the final file, never the temporary one.
+        dest=work/"notification-diagnostic"
+        dest.mkdir(mode=0o700)
+        with os.fdopen(os.open(dest/".pending",os.O_WRONLY|os.O_CLOEXEC|os.O_NOFOLLOW|
+                               os.O_CREAT|os.O_EXCL,0o600),"wb") as out:
+            out.write(raw);out.flush();os.fsync(out.fileno())
+        os.link(dest/".pending",dest/NOTICE_FAILURE_NAME,follow_symlinks=False)
+        (dest/".pending").unlink()
+        return True
+    except (OSError,ValueError,IndexError,SyntaxError,struct.error,Image.DecompressionBombError):
+        return False
+
+
+def notice_owned_show(evidence):
+    # Corroborate the *same* physical bell attempt with the existing bounded
+    # product markers. They may never stand in for visible controls. Previous
+    # attempts, pre-bell bytes, a wrong owner and method errors cannot qualify.
+    fields=evidence.split()
+    if not fields or fields[0]!="not-seen":return False
+    parts={k:tuple(v.split(",")) for k,v in (x.split("=",1) for x in fields[1:] if "=" in x)}
+    view=parts.get("show-window",())
+    return (parts.get("session")==("ready",) and parts.get("show-client")==("sent","ok")
+            and parts.get("show-server")==("entered","returned")
+            and "mapped" in view and "focused" in view and parts.get("daemon")==("not-seen",))
+
+def center_pixels(im,words):
+    import runpy
+    return runpy.run_path(str(Path(__file__).with_name("center-visual.py")))["center_visual"](im,words)
+
 def gui_features(q,frame,helpers):
     wait_frame,at,words,compact=helpers
     # Click the real bell. gui.c can first show undelivered local notices; the
     # only legitimate onward action is its explicitly labelled Open center.
     serial_cursor=notice_cursor(frame)  # pre-click historical session / complete UART boundary
     at(q,1041,16)
-    route="not-clicked";panel="other";flags=None;last_image=None
+    route="not-clicked";panel="other";last_image=None;visual=("not-run",);qualified=False
     def recognize(im,allow_intermediate):
-        nonlocal panel,flags,last_image
+        nonlocal panel,last_image,visual,qualified
         last_image=im
-        flags=notification_flags(compact(words(im,lang="chi_sim+eng",psm="11")))
-        if any(all(group) for group in flags):
+        matched,visual=center_pixels(im,words)
+        qualified=matched and notice_owned_show(notice_service_error(frame,serial_cursor))
+        if qualified:
             panel="center"
             return True
         panel=native_bell_panel(im,words,compact)
@@ -343,14 +434,20 @@ def gui_features(q,frame,helpers):
             route="clicked-once"
             at(q,1170,260)  # within STATUS_PANEL_X+158,244,138x34; not Mark read
             wait_frame(q,frame,lambda im:recognize(im,False),seconds=65,gate=gate)
-        require(panel=="center" and flags and any(all(group) for group in flags),
+        require(panel=="center" and qualified,
                 "actual B6 notification center controls were not visible")
     except ValueError as exc:
         if str(exc)=="genuine 1080p frame did not positively match the intended native control: "+gate:
+            kept=keep_failed_notice_frame(q,frame,last_image)
+            flags=None
+            if last_image is not None:
+                try:flags=notification_flags(compact(words(last_image,lang="chi_sim+eng",psm="11")))
+                except (OSError,ValueError,subprocess.SubprocessError):pass
             bit=lambda group: "".join("1" if value else "0" for value in group)
             zh,en=(bit(group) for group in flags) if flags is not None else ("none","none")
             print("Notification center final diagnostic (non-acceptance; title,dnd,sound,app): zh="+zh+
-                  " en="+en+" native-panel="+panel+" open-control="+route+
+                  " en="+en+" source-bounded="+",".join(visual)+" failure-frame="+("retained" if kept else "not-retained")+
+                  " native-panel="+panel+" open-control="+route+
                   " active-menu="+notice_focus_hint(last_image,words,compact)+
                   " service-error="+notice_service_error(frame,serial_cursor),flush=True)
         raise

@@ -27,7 +27,7 @@ qa=$repo/qa/esd-native
    $src != / && -d $src && ! -L $src && -d $qa && ! -L $qa ]] || die 'only a fresh owned run directory'
 grep -qx 'VERSION_ID="24.04"' /etc/os-release || die 'standard Ubuntu 24.04 runner expected'
 [[ $(df -PB1 "$temp" | awk 'NR==2 {print $4}') -ge 12000000000 ]] || die 'insufficient scratch for the 32 GiB sparse test'
-[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == 47d5e6ba9546ab043e67198bf32dff7618e7eeaa164e077baa6ae899db41b432 ]] || die 'wrong QA source lock'
+[[ ${MAYOS_QA_SOURCE_LOCK_SHA256-} == b9b8da5fefd5a11c19505a1d050c50a44f8c95391cbb8c7ecd5e6776a104d64a ]] || die 'wrong QA source lock'
 /usr/bin/python3 -I -B "$qa/verify-source.py" "$repo" "$MAYOS_QA_SOURCE_LOCK_SHA256"
 
 # Standard signed Noble tooling in this job's disposable VM only.
@@ -45,10 +45,10 @@ host_tools=(build-essential pkg-config rustc python3-pil fonts-noto-cjk fonts-de
   libjpeg-dev libjson-c-dev libpng-dev libwebp-dev libarchive-dev libxml2-dev libssl-dev
   qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
   perl libdpkg-perl distro-info-data python3-pyte
-  xvfb xauth python3-gi gir1.2-gtk-3.0 libnotify-bin dbus-daemon x11-utils)
+  xvfb xauth python3-gi gir1.2-gtk-3.0 libnotify-bin dbus-daemon x11-utils openbox xdotool)
 sudo -n apt-get "${apt_args[@]}" update
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}"
-for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract Xvfb xvfb-run xauth dbus-run-session notify-send xwininfo xprop; do
+for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract Xvfb xvfb-run xauth dbus-run-session notify-send xwininfo xprop openbox xdotool; do
   command -v "$p" >/dev/null || die "missing signed host input $p"
 done
 dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' "${host_tools[@]}" > "$work/records/ubuntu-tools.tsv"
@@ -164,6 +164,35 @@ make -C "$src" -j2 PYTHON=/usr/bin/python3 MAYOS_PUBLIC_QA_NO_EASTER_ART=1 \
   linux-installed-desktop linux-installed-apps
 desktop=$src/build/linux/mayos-desktop-installed
 [[ -x $desktop && ! -e $src/build/cat_image.h ]] || die 'incorrect no-Easter build'
+# Exercise the newly built unmodified ELF with an actual standalone GTK center
+# and Openbox. An ordinary user and a new private bus/display/home are required.
+# Isolate the stacking variable only. Compile the same source with the parent's
+# exact, hash-checked x11.h, in a disposable copy. This ELF is never installed
+# or part of any image. Its standalone result is an observation, not acceptance.
+baseline_scope=$work/notification-stack-baseline
+mkdir -m 0700 -- "$baseline_scope"
+cp -a -- "$src" "$baseline_scope/source"
+baseline_header="$baseline_scope/source/linux/installed/x11.h"
+git -C "$repo" show 'bd7616bf772efb389ed3eb560977c275eb0fccd5:source/linux/installed/x11.h' > "$baseline_header"
+printf '%s  %s\n' 93c8c951295278cba624e3bb5fb8ba871a9fe46957cbef6e28dcd7c2959ae8f1 "$baseline_header" | sha256sum -c --status -
+make -C "$baseline_scope/source" -j2 PYTHON=/usr/bin/python3 MAYOS_PUBLIC_QA_NO_EASTER_ART=1 linux-installed-desktop
+baseline_desktop=$baseline_scope/source/build/linux/mayos-desktop-installed
+[[ -x "$baseline_desktop" && ! -L "$baseline_desktop" && ! -e "$baseline_scope/source/build/cat_image.h" ]] || die 'incorrect isolated baseline ELF'
+if cmp -s -- "$baseline_desktop" "$desktop"; then die 'unchanged old and new desktop binary'; fi
+notice_qa=$baseline_scope/session
+mkdir -m 0700 -- "$notice_qa" "$notice_qa/home" "$notice_qa/runtime" "$notice_qa/temp"
+/usr/bin/env -i HOME="$notice_qa/home" XDG_RUNTIME_DIR="$notice_qa/runtime" TMPDIR="$notice_qa/temp" \
+    PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory \
+    /usr/bin/timeout --kill-after=3 105 /usr/bin/xvfb-run -a -n 90 -s '-screen 0 1920x1080x24 -nolisten tcp' \
+    /usr/bin/dbus-run-session -- /usr/bin/python3 -I -B "$qa/real-center-stack.py" --baseline "$baseline_desktop" "$src/linux/installed/notifications.py"
+
+notice_qa=$work/notification-stack-preflight
+mkdir -m 0700 -- "$notice_qa" "$notice_qa/home" "$notice_qa/runtime" "$notice_qa/temp"
+/usr/bin/env -i HOME="$notice_qa/home" XDG_RUNTIME_DIR="$notice_qa/runtime" TMPDIR="$notice_qa/temp" \
+    PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory \
+    /usr/bin/timeout --kill-after=3 105 /usr/bin/xvfb-run -a -n 89 -s '-screen 0 1920x1080x24 -nolisten tcp' \
+    /usr/bin/dbus-run-session -- /usr/bin/python3 -I -B "$qa/real-center-stack.py" "$desktop" "$src/linux/installed/notifications.py"
+
 release=$(cat "$src/VERSION")
 [[ $release == 0.5.4 ]] || die 'unreviewed source version'
 root=$work/debian-root

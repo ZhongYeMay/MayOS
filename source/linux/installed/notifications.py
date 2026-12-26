@@ -492,6 +492,18 @@ def geometry(x, y, width, height):
     panel = max(100, min(362, width - 2*gap))
     return x + max(0,width-panel-gap), y + min(top,height//4), panel
 
+def center_placement(x,y,width,height):
+    # GDK workarea coordinates (including non-zero or negative monitor
+    # origins), not the shell's internal 1280x720 coordinate system.
+    # The custom status strip/Dock need not publish WM struts. Reserve
+    # space for their edges on first open; never pin the window there.
+    width,height=max(1,width),max(1,height)
+    gap=min(12,width//12)
+    top,bottom=min(48,height//8),min(80,height//6)
+    usable=max(1,height-top-bottom)
+    w,h=max(1,min(426,width-2*gap)),max(1,min(500,usable))
+    return (x+(width-w)//2,y+top+(usable-h)//2,w,h)
+
 def tr(zh, en):
     lang = os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG','C')
     return en if lang.lower().startswith('en') else zh
@@ -509,6 +521,7 @@ class DesktopView:
         self.display = Gdk.Display.get_default()
         self.pending, self.rows_version = False, None
         self.popups, self.center = {}, None
+        self.center_resume = None
         self.last_anchor = None
         self.hub.changed = self.schedule
         self.mon = self.display.get_primary_monitor() or self.display.get_monitor(0)
@@ -728,6 +741,23 @@ class DesktopView:
             self.center_events.add(state)
             center_record('show-window',state)
         return False
+    def hide_center(self,w):
+        if w.get_mapped():
+            self.center_resume=tuple(w.get_position())
+        w.hide()
+        return True
+    def restore_center_position(self,w,saved):
+        # Preserve a user move (including to a second monitor) across hide/
+        # reopen. If its display disappeared, keep the title reachable.
+        x,y=saved
+        for i in range(self.display.get_n_monitors()):
+            r=self.display.get_monitor(i).get_workarea()
+            if r.x<=x+24<r.x+r.width and r.y<=y+12<r.y+r.height:
+                w.move(x,y)
+                return
+        r=self.mon.get_workarea()
+        x,y,_,_=center_placement(r.x,r.y,r.width,r.height)
+        w.move(x,y)
     def make_center(self):
         Gtk=self.Gtk
         w=Gtk.Window(title=tr('通知中心','Notification center'))
@@ -735,12 +765,15 @@ class DesktopView:
         # first-open exception must not turn a later request into a blank shell.
         try:
             w.set_wmclass('mayos-notifications','MayOSNotificationCenter')
-            w.set_default_size(426,500)
+            r=self.mon.get_workarea()
+            x,y,width,height=center_placement(r.x,r.y,r.width,r.height)
+            w.set_default_size(width,height)
+            w.move(x,y)
             w.add_events(self.Gdk.EventMask.VISIBILITY_NOTIFY_MASK)
             for name in ('map-event','focus-in-event','visibility-notify-event'):
                 w.connect(name,self.center_event,name)
-            w.connect('delete-event',lambda window,*_: (window.hide() or True))
-            w.connect('key-press-event',lambda window,event: (window.hide() or True)
+            w.connect('delete-event',lambda window,*_: self.hide_center(window))
+            w.connect('key-press-event',lambda window,event: self.hide_center(window)
                       if event.keyval==self.Gdk.KEY_Escape else False)
             layout=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
             layout.set_border_width(12)
@@ -778,6 +811,10 @@ class DesktopView:
             self.make_center()
         w=self.center
         try:
+            saved=getattr(self,'center_resume',None)
+            if saved is not None and not w.get_visible():
+                self.restore_center_position(w,saved)
+            self.center_resume=None
             w.show_all()
             w.present()
             if not (w.get_visible() and w.get_mapped()):
