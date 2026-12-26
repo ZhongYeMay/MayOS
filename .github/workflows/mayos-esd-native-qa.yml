@@ -1,4 +1,4 @@
-# B6: one leased push from the seventh B6 attempt carries the exact reviewed source tree and its workflow-only child.
+# B6: one leased push from the eighth B6 attempt carries the exact reviewed source tree and its workflow-only child.
 name: "MayOS B6 Linux64 ESD: native release-candidate acceptance"
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'bd7616bf772efb389ed3eb560977c275eb0fccd5' &&
+          github.event.before == 'aa1467a8aa148d409cfe96d8570195cab3ec3bf8' &&
           github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 3
+          fetch-depth: 5
           persist-credentials: false
           submodules: false
           lfs: false
@@ -47,8 +47,8 @@ jobs:
             /.github/workflows/mayos-esd-native-qa.yml
       - name: Verify only the approved workflow changed and recheck the helper and source lock
         env:
-          MAYOS_QA_EXPECTED_BEFORE: bd7616bf772efb389ed3eb560977c275eb0fccd5
-          MAYOS_QA_EXPECTED_STAGE_TREE: 55a44ac8f307f2714a47fa107db44517d586d37b
+          MAYOS_QA_EXPECTED_BEFORE: aa1467a8aa148d409cfe96d8570195cab3ec3bf8
+          MAYOS_QA_EXPECTED_STAGE_TREE: e0dce4a79840b9ada44e50af8feddd04c6b22e51
         run: |
           set -euo pipefail
           [[ "$MAYOS_QA_EXPECTED_BEFORE" =~ ^[0-9a-f]{40}$ && "$MAYOS_QA_EXPECTED_STAGE_TREE" =~ ^[0-9a-f]{40}$ ]]
@@ -66,8 +66,8 @@ jobs:
           printf '%s  %s\n' 'b1a14c2dead37e0b1f3d00d2b569d65bc2c51b2affc4f742d4f7a87b60d648a3' 'qa/esd-native/check-witness.py' | sha256sum -c -
           printf '%s  %s\n' '6a98fb42be09e60b940ccab2ebeb1d67ee7931f08921f4d4f52f8e2a19fa8fed' 'qa/esd-native/b6-release-gate.py' | sha256sum -c -
           printf '%s  %s\n' '30fe5c2f9fa2833b213dee76c924342fd28f2050d1a3fbca6394292b3e6acaaa' 'qa/esd-native/real-notification-session.py' | sha256sum -c -
-          printf '%s  %s\n' '5135174e7d5a30d76fe600917c966925e560c4098315c057c3a6711d11b32855' 'qa/esd-native/center-visual.py' | sha256sum -c -
-          printf '%s  %s\n' '702e4fa85b8a733af6eb61ee20673225b2d6fb200695a8c18051f93895543c0d' 'qa/esd-native/real-center-stack.py' | sha256sum -c -
+          printf '%s  %s\n' '58a50d977501bdea7c78993c10ca332ebdf1de57fa8e52a51bcdbe0d84427fe1' 'qa/esd-native/center-visual.py' | sha256sum -c -
+          printf '%s  %s\n' '840f7089421662b4892ede5b41074fe24acb91b7e743732f1eae25296c160333' 'qa/esd-native/real-center-stack.py' | sha256sum -c -
           [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-native-qa" && ! -L "$RUNNER_TEMP/mayos-native-qa" ]]
           /usr/bin/python3 -I -B qa/esd-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
       - name: Validate the isolated notification session, then build signed-input B6 and check firmware/recovery
