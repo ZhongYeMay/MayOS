@@ -698,7 +698,7 @@ class Portable:
                 if int(char, 16) & (8 >> bit):
                     x = (i % 4 * 4 + bit) * 11 // 4
                     y = i // 4 * 11 // 4
-                    self.icon.create_rectangle(x, y, x+3, y+3, fill=self.skin.colors.accent, outline="")
+                    self.icon.create_rectangle(x, y, x+3, y+3, fill=self.skin.colors.selection_ink, outline="")
 
     def describe(self, check=False):
         self.inspect_timer = None
@@ -835,7 +835,7 @@ class Portable:
         box.pack(fill="both", expand=True, padx=INSET, pady=SPACE)
         text = skin.paint(tk.Text(box, wrap="word", font=BODY, borderwidth=0, highlightthickness=1,
                                   padx=10, pady=8, spacing3=6, takefocus=True), bg="surface", fg="ink",
-                          selectbackground="selection", selectforeground="ink",
+                          selectbackground="selection", selectforeground="selection_ink",
                           highlightbackground="border", highlightcolor="accent")
         scroll = skin.scrollbar(box, text.yview)
         scroll.pack(side="right", fill="y")

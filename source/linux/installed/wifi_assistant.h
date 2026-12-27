@@ -175,7 +175,7 @@ static void wa_render(PrefPane p) {
     pref_button(x+w-105,top,105,S("重新检测","Refresh"),PREF_ASSIST,WA_REFRESH,0);
     int h=68+p.extra/10,cy=y+h/2;
     pref_card(x,y,w,h);
-    soft_roundrect(x+13,cy-20,40,40,11,pref_selected());
+    ui_rect(x+13,cy-20,40,40,11,pref_selected());
     symbol(x+21,cy-12,8,24,pref_tint());
     pref_fit(x+65,cy-22,w-76,wa_title(d),ink);
     pref_fit(x+65,cy+3,w-76,wa_hint(d),muted);

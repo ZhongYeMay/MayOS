@@ -408,7 +408,7 @@ run-uefi: dual
 test-uefi: dual
 	OVMF_CODE="$(OVMF_CODE)" OVMF_VARS="$(OVMF_VARS)" QEMU64="$(QEMU64)" $(PYTHON) scripts/uefi_smoke.py
 clean:
-	rm -rf build/iso build/dual-iso build/*.o build/*.elf build/*.iso build/*.a build/rust_manifest_tests build/update_stage_codec_test build/config-flags.txt build/release_pubkey.h build/tls_x509_fixture.h build/tls_wire_seed.h build/time_pubkey.h build/tls_system_roots.h build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/material_icons.h build/linux_icons.h build/installer_icons.h build/summer_art.h build/summer_art.bin build/summer_story.h
+	rm -rf build/iso build/dual-iso build/*.o build/*.elf build/*.iso build/*.a build/rust_manifest_tests build/update_stage_codec_test build/config-flags.txt build/release_pubkey.h build/tls_x509_fixture.h build/tls_wire_seed.h build/time_pubkey.h build/tls_system_roots.h build/font.h build/ime_data.h build/cat_image.h build/boot_logo.h build/material_icons.h build/linux_icons.h build/linux_classic_icons.h build/installer_icons.h build/installer_classic_icons.h build/summer_art.h build/summer_art.bin build/summer_story.h
 
 build/net.o build/net_stream.o build/gui.o: kernel/net_stream.h kernel/net_stream_io.h
 
@@ -585,3 +585,6 @@ test-linux-pty-failure: build/linux-pty-failure-test
 	./build/linux-pty-failure-test
 build/linux-pty-failure-test: linux/installed/linux_pty.c tests/linux_pty_failure_test.c linux/installed/linux_pty.h | build
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wl,--wrap=posix_openpt linux/installed/linux_pty.c tests/linux_pty_failure_test.c -o $@
+
+# Private Classic candidate atlas and target dependencies.
+include assets/classic/rules.mk

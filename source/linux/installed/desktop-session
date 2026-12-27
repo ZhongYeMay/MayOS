@@ -90,11 +90,10 @@ if [ -x /usr/bin/fcitx5 ] && [ -x /usr/bin/fcitx5-remote ] &&
         done
     fi
 fi
-# Scope MayOS's Files placement default to the WM child. Openbox checks the
+# Scope MayOS's factory Classic frame and Files placement defaults to the WM child. Openbox checks the
 # user's own XDG_CONFIG_HOME/openbox/rc.xml first; other apps keep their
 # original XDG paths. Explicit custom XDG_CONFIG_DIRS are likewise respected.
-if [ "$MAYOS_FILE_MANAGER" = thunar ] &&
-   { [ -z "${XDG_CONFIG_DIRS:-}" ] || [ "$XDG_CONFIG_DIRS" = /etc/xdg ]; } &&
+if { [ -z "${XDG_CONFIG_DIRS:-}" ] || [ "$XDG_CONFIG_DIRS" = /etc/xdg ]; } &&
    [ -f /usr/lib/mayos/openbox-config/openbox/rc.xml ] &&
    [ ! -L /usr/lib/mayos/openbox-config/openbox/rc.xml ] &&
    [ -r /usr/lib/mayos/openbox-config/openbox/rc.xml ]; then

@@ -48,6 +48,7 @@ def matching_pages(path, total, query):
 class Reader:
     def __init__(self, root):
         self.root = root
+        self.skin = root.mayos_classic_controls
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.path = None
         self.total = 0
@@ -88,6 +89,8 @@ class Reader:
         content.columnconfigure(0, weight=1)
         content.rowconfigure(0, weight=1)
         self.canvas = tk.Canvas(content, bg=CANVAS, highlightthickness=0)
+        self.skin.paint(self.canvas,bg="surface")
+        self.skin.refreshers.append(self.paint)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         for orient, row, column, method, sticky in [
             ("vertical", 0, 1, self.canvas.yview, "ns"),
@@ -191,7 +194,7 @@ class Reader:
             self.canvas.configure(scrollregion=(0, 0, width, self.picture.height() + 32))
         else:
             self.canvas.create_text(viewport // 2, self.canvas.winfo_height() // 2,
-                                    text="Open a PDF", fill=MUTED, font=("DejaVu Sans", compact(17)))
+                                    text="Open a PDF", fill=self.skin.colors.muted, font=("DejaVu Sans", compact(17)))
 
     def show(self, data, page):
         self.picture = tk.PhotoImage(data=data, format="PPM")
