@@ -12,6 +12,7 @@ assert "loadfont /boot/grub/fonts/mayos-menu.pf2" in menu
 assert "set theme=/boot/grub/themes/mayos/theme.txt" in menu
 theme = (root / "boot/grub/themes/mayos/theme.txt").read_text(encoding="utf-8")
 assert 'id = "__timeout__"' in theme
-assert 'desktop-image-scale-method: "padding"' in theme
+assert 'desktop-image-scale-method: "stretch"' in theme
 assert (root / "assets/mayos-wordmark.png").is_file()
-print("PASS: branded GRUB theme contract for BIOS, UEFI and both kernels")
+assert '@MAY_CLASSIC_ON_SELECTION@' in theme and '@MAY_CLASSIC_DESKTOP@' in theme
+print("PASS: classic branded GRUB theme contract for BIOS, UEFI and both kernels")
