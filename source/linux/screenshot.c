@@ -1,10 +1,11 @@
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include "screenshot_png.h"
-#include "linux_icons.h"
-#include "../kernel/design_palette.h"
+#include "linux_classic_icons.h"
+#include "native_classic_palette.h"
 #include <X11/cursorfont.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +33,17 @@ enum CaptureAction { REGION, FULL, COPY, SAVE, CANCEL, ACTION_COUNT };
 static const char *const captions[] = {"Region", "Full screen", "Copy PNG", "Save PNG", "Cancel"};
 static Cursor crosshair;
 static MayText typography;
-static int hovered = -1;
+static int hovered = -1, high_contrast;
+static int screenshot_setting(const char *name,int index,int count) {
+    Atom type,atom=XInternAtom(d,name,False);int fmt;unsigned long n,left;
+    unsigned char *data=NULL;
+    int ok=XGetWindowProperty(d,DefaultRootWindow(d),atom,0,count,False,XA_CARDINAL,
+                  &type,&fmt,&n,&left,&data)==Success && type==XA_CARDINAL && fmt==32 &&
+                  n==(unsigned long)count && !left && data && ((unsigned long*)data)[0]==1 &&
+                  ((unsigned long*)data)[1]<=1 && ((unsigned long*)data)[index]==1;
+    if(data)XFree(data);
+    return ok;
+}
 static const char *output;
 static char default_output[PATH_MAX];
 static char status[160] = "Drag an area, or capture the full screen.";
@@ -57,21 +68,24 @@ static CaptureRect selection(void) {
 
 static void fill(int x, int y, int width, int height, unsigned hex) {
     if (width <= 0 || height <= 0) return;
+    hex=native_classic_color(hex,high_contrast);
     XSetForeground(d, gc, color(hex >> 16, (hex >> 8) & 255, hex & 255));
     XFillRectangle(d, win, gc, x, y, (unsigned)width, (unsigned)height);
 }
 
-static void round_box(int x, int y, int width, int height, int radius, unsigned hex) {
-    fill(x + radius, y, width - radius * 2, height, hex);
-    fill(x, y + radius, width, height - radius * 2, hex);
-    XSetForeground(d, gc, color(hex >> 16, (hex >> 8) & 255, hex & 255));
-    for (int i = 0; i < 4; i++)
-        XFillArc(d, win, gc, x + (i & 1 ? width - radius * 2 : 0),
-                 y + (i & 2 ? height - radius * 2 : 0),
-                 (unsigned)(radius * 2), (unsigned)(radius * 2), 0, 360 * 64);
+static void round_box(int x,int y,int width,int height,int radius,unsigned hex) {
+    (void)radius;
+    fill(x,y,width,height,hex);
+    if(width>4 && height>4 && hex!=MAY_DARK_LINE) {
+        fill(x,y,width,1,0xffffff);
+        fill(x,y,1,height,0xffffff);
+        fill(x,y+height-1,width,1,high_contrast?0xffffff:0x404040);
+        fill(x+width-1,y,1,height,high_contrast?0xffffff:0x404040);
+    }
 }
 
 static void label(int x, int y, int width, const char *text, unsigned hex, XftFont *font) {
+    hex=native_classic_color(hex,high_contrast);
     text_paint(&typography, font, x, y, width, text,
                color(hex >> 16, (hex >> 8) & 255, hex & 255));
 }
@@ -98,18 +112,25 @@ static void draw(void) {
         int left = bar_left(), span = bar_width(), step = button_width();
         round_box(left, 8, span, 74, 12, MAY_DARK_LINE);
         round_box(left + 1, 9, span - 2, 72, 11, MAY_DARK_PANEL);
-        for (int y = 0; y < 18; y++)
-            for (int x = 0; x < 18; x++)
-                if (linux_icons[LINUX_ICON_SCREENSHOT][y * LINUX_ICON_SIZE / 18 * LINUX_ICON_SIZE +
-                                                       x * LINUX_ICON_SIZE / 18] > 110)
-                    fill(left + 9 + x, 13 + y, 1, 1, MAY_DARK_INK);
+        for (int y=0; y<18; ++y) for (int x=0; x<18; ++x) {
+            int at=((2*y+1)*LINUX_ICON_SIZE/36)*LINUX_ICON_SIZE+(2*x+1)*LINUX_ICON_SIZE/36;
+            uint32_t pix=linux_classic_icon_rgba[LINUX_ICON_SCREENSHOT][at];
+            if (high_contrast) {
+                if (linux_classic_icon_alpha[LINUX_ICON_SCREENSHOT][at])
+                    fill(left+9+x,13+y,1,1,MAY_DARK_INK);
+            } else if (pix>>24) {
+                /* Artistic pixels bypass semantic UI color remapping. */
+                XSetForeground(d,gc,color((pix>>16)&255,(pix>>8)&255,pix&255));
+                XDrawPoint(d,win,gc,left+9+x,13+y);
+            }
+        }
         label(left + 34, 27, span - 50, "MayOS Screenshot", MAY_DARK_INK, typography.normal);
         for (int i = 0; i < ACTION_COUNT; i++) {
             int x = left + 9 + step * i;
             int available = (i != SAVE && i != COPY) || selected;
             unsigned fill_color = i == SAVE && selected ? MAY_DARK_ACTION :
                                   i == hovered && available ? MAY_DARK_SELECTION : MAY_DARK_SURFACE;
-            unsigned ink = i == SAVE && selected ? MAY_DARK_ON_ACTION : available ? MAY_DARK_INK : MAY_DARK_MUTED;
+            unsigned ink = fill_color == MAY_DARK_ACTION || fill_color == MAY_DARK_SELECTION ? MAY_DARK_ON_ACTION : available ? MAY_DARK_INK : MAY_DARK_MUTED;
             const char *caption = captions[i];
             if (sw < 420 && i == FULL) caption = "Full";
             if (sw < 420 && i == COPY) caption = "Copy";
@@ -258,6 +279,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     d = XOpenDisplay(NULL);
+    if(d)high_contrast=screenshot_setting("_MAYOS_NATIVE_APPEARANCE",2,3);
     if (!d) {
         fputs("Cannot open X11 display\n", stderr);
         return 1;
