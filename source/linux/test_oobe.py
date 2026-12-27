@@ -77,8 +77,8 @@ def exercise(root):
         check("network", "05-Network")
         keys("r", "Return")
         check("appearance", "06-Appearance")
-        keys("Left", "Down", "Right", "Down", "Left")
-        check("appearance", "06b-Light")
+        keys("Left")  # Brand only; every wallpaper shares the classic theme.
+        check("appearance", "06b-Brand-Off")
         keys("Return")
         check("pointer", "07-Pointer")
         click(927, 264)
@@ -97,7 +97,7 @@ def exercise(root):
         blocker.rmdir()
         keys("Return")
         check("saved", "10-Saved")
-        assert prefs(p) == (0, 1, 5, 2, 0, 0x101), prefs(p)
+        assert prefs(p) == (1, 0, 5, 2, 0, 0x101), prefs(p)
         assert record(p) == b"MAYTIME1\n0851"
         assert len(list(p.glob("desktop-state-*.bin"))) == 2
         keys("Return")

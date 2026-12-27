@@ -588,7 +588,7 @@ class SummarySheet(Sheet):
                                relief="flat", borderwidth=0, highlightthickness=0,
                                exportselection=False, state="disabled")
         skin.paint(self.preview, bg="surface", fg="ink", selectbackground="selection",
-                   selectforeground="ink")
+                   selectforeground="selection_ink")
         bar = skin.scrollbar(body, self.preview.yview)
         self.preview.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
