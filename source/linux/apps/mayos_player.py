@@ -13,6 +13,7 @@ from mayos_ui import CANVAS, ACCENT, INK, MUTED, SURFACE, BODY_FONT, EDGE, HEADE
 class Player:
     def __init__(self, root, *, silent=False):
         self.root, self.silent = root, silent
+        self.skin = root.mayos_classic_controls
         self.playback = None
         self.dragging = self.paused = self.eof = self.video = False
         self.time = self.duration = 0
@@ -22,10 +23,6 @@ class Player:
         self.status = tk.StringVar(value="Open a local MP3, FLAC or MP4 file.")
         self.elapsed = tk.StringVar(value="00:00 / 00:00")
 
-        ttk.Style(root).configure("Player.Horizontal.TScale", background=ACCENT,
-                                  troughcolor=SURFACE, bordercolor=SURFACE,
-                                  lightcolor=ACCENT, darkcolor=ACCENT,
-                                  sliderlength=compact(18), gripcount=0)
         header = ttk.Frame(root, padding=HEADER)
         header.pack(fill="x")
         self.caption = tk.StringVar(value="Local media")
@@ -39,6 +36,8 @@ class Player:
 
         self.canvas = tk.Canvas(root, background=CANVAS, highlightthickness=0,
                                 width=200, height=100)
+        self.skin.paint(self.canvas,bg="surface")
+        self.skin.refreshers.append(self.paint)
         self.canvas.pack(fill="both", expand=True, padx=EDGE)
         self.canvas.bind("<Configure>", self.paint)
         self.canvas.bind("<Button-1>", self.toggle)
@@ -98,14 +97,14 @@ class Player:
         if not self.title:
             return
         x, y = self.canvas.winfo_width() // 2, self.canvas.winfo_height() // 2
-        self.canvas.create_oval(x-28, y-64, x+28, y-8, fill=SURFACE, outline=ACCENT, width=2)
+        self.canvas.create_oval(x-28, y-64, x+28, y-8, fill=self.skin.colors.bg, outline=self.skin.colors.accent, width=2)
         if self.loaded and not self.paused and not self.eof:
             for dx in (-8, 4):
-                self.canvas.create_rectangle(x+dx, y-46, x+dx+5, y-26, fill=ACCENT, outline="")
+                self.canvas.create_rectangle(x+dx, y-46, x+dx+5, y-26, fill=self.skin.colors.accent, outline="")
         else:
-            self.canvas.create_polygon(x-6, y-48, x-6, y-24, x+12, y-36, fill=ACCENT)
-        self.canvas.create_text(x, y+20, text=self.title, fill=INK, font=("DejaVu Sans", compact(15), "bold"))
-        self.canvas.create_text(x, y+50, text=self.hint, fill=MUTED, font=BODY_FONT)
+            self.canvas.create_polygon(x-6, y-48, x-6, y-24, x+12, y-36, fill=self.skin.colors.accent)
+        self.canvas.create_text(x, y+20, text=self.title, fill=self.skin.colors.ink, font=("DejaVu Sans", compact(15), "bold"))
+        self.canvas.create_text(x, y+50, text=self.hint, fill=self.skin.colors.muted, font=BODY_FONT)
 
     def refresh(self):
         seekable = self.loaded and self.duration

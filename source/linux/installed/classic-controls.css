@@ -1,0 +1,95 @@
+/* Compact shared Classic geometry. User CSS and custom app drawings remain
+ * authoritative. Do not repalette photographs, thumbnails or web content. */
+* { border-radius: 0; transition: none; }
+window, dialog, .background, paned, frame, menubar, toolbar, statusbar,
+.toolbar, actionbar, notebook > header, .sidebar, placessidebar, filechooser {
+    background-color: @theme_bg_color; background-image: none;
+    color: @theme_fg_color; border-color: @borders;
+}
+headerbar, .titlebar {
+    background-image: linear-gradient(to right, @classic_active_start, @classic_active_end);
+    color: #fff; border: 1px solid @classic_edge; box-shadow: none;
+    padding: 2px 4px; min-height: 20px;
+}
+headerbar:backdrop, .titlebar:backdrop {
+    background-image: linear-gradient(to right, @classic_inactive_start, @classic_inactive_end);
+}
+headerbar .title, headerbar .subtitle, .titlebar .title {
+    color: #fff; text-shadow: 1px 1px #000;
+}
+headerbar:backdrop .title, headerbar:backdrop .subtitle, .titlebar:backdrop .title {
+    color: @theme_fg_color; text-shadow: none;
+}
+button, notebook tab, combobox button, spinbutton button, scrollbar slider,
+treeview header button {
+    background-image: linear-gradient(to bottom, @classic_highlight, @classic_raised 15%, @classic_raised);
+    background-color: @theme_bg_color;
+    border: 1px solid; border-color: @classic_highlight @classic_edge @classic_edge @classic_highlight;
+    color: @theme_fg_color; box-shadow: inset -1px -1px @borders;
+    text-shadow: none; -gtk-icon-shadow: none; min-height: 18px; min-width: 18px;
+    padding: 3px 6px;
+}
+button:hover, notebook tab:hover, combobox button:hover, scrollbar slider:hover {
+    background-image: none; background-color: @classic_raised; border-color: @classic_focus;
+}
+button:active, button:checked, notebook tab:checked, scrollbar slider:active {
+    background-image: none; background-color: @theme_bg_color;
+    border-color: @classic_edge @classic_highlight @classic_highlight @classic_edge;
+    box-shadow: inset 1px 1px @borders;
+}
+button:focus, notebook tab:focus, entry:focus, spinbutton:focus, combobox:focus,
+treeview:focus, iconview:focus, check:focus, radio:focus, scale:focus, switch:focus {
+    outline: 1px dashed @classic_focus; outline-offset: -2px; border-color: @classic_focus;
+}
+button.suggested-action, button.suggested-action:checked, button.suggested-action:hover {
+    background-image: none; background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color; box-shadow: none; border-color: @classic_focus;
+}
+button:disabled, label:disabled, entry:disabled, menuitem:disabled {
+    color: @classic_disabled; text-shadow: none;
+}
+button:disabled { background-image: none; background-color: @theme_bg_color; }
+entry, textview, textview text, treeview.view, iconview.view, .view, list, list row, spinbutton, viewport {
+    background-color: @theme_base_color; background-image: none;
+    color: @theme_text_color; border-color: @borders;
+}
+entry, spinbutton { border: 1px solid @borders; box-shadow: inset 1px 1px @classic_edge;
+    min-height: 18px; padding: 3px; caret-color: @theme_text_color; }
+menu, menubar, popover, .menu, tooltip, tooltip.background {
+    background-color: @theme_bg_color; background-image: none;
+    color: @theme_fg_color; border: 1px solid @borders; box-shadow: none; padding: 2px;
+}
+menuitem, menuitem label { color: @theme_fg_color; }
+selection, *:selected, menuitem:hover, menuitem:hover label, row:selected, row:selected label,
+treeview.view:selected, iconview.view:selected {
+    background-color: @theme_selected_bg_color; background-image: none;
+    color: @theme_selected_fg_color; text-shadow: none;
+}
+check, radio {
+    background-image: none; background-color: @theme_base_color; border: 1px solid @borders;
+    box-shadow: inset 1px 1px @classic_edge; color: @theme_text_color;
+    -gtk-icon-shadow: none; min-width: 14px; min-height: 14px;
+}
+radio { border-radius: 8px; } /* radio indicator shape distinguishes single-choice controls */
+check:checked, radio:checked, check:indeterminate {
+    background-color: @theme_base_color; color: @theme_text_color; -gtk-icon-shadow: none;
+}
+check:disabled, radio:disabled { color: @classic_disabled; background-color: @theme_bg_color; }
+switch, scale trough, progressbar trough, levelbar trough {
+    background-color: @theme_bg_color; background-image: none;
+    color: @theme_fg_color; border: 1px solid @borders; box-shadow: inset 1px 1px @classic_edge;
+}
+switch slider, scale slider {
+    background-image: linear-gradient(to bottom, @classic_highlight, @classic_raised);
+    color: @theme_fg_color; border: 1px solid @classic_edge; box-shadow: none;
+}
+switch:checked, progressbar progress, scale highlight, levelbar block.filled {
+    background-image: none; background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color; border-color: @classic_edge;
+}
+scrollbar, scrollbar trough {
+    background-color: @theme_bg_color; background-image: none; border: 1px solid @borders;
+    box-shadow: none; min-width: 12px; min-height: 12px;
+}
+scrollbar slider { padding: 0; min-width: 12px; min-height: 12px; }
+separator, paned > separator { background-color: @borders; background-image: none; }

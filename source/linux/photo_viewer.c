@@ -165,6 +165,9 @@ static void clipped_label(int x, int y, const char *text, unsigned long ink) {
 }
 
 static void draw(void) {
+    panel=from_hex(MAY_DARK_PANEL);fg=from_hex(MAY_DARK_INK);muted=from_hex(MAY_DARK_MUTED);
+    bg=from_hex(MAY_DARK_BACKGROUND);button=from_hex(MAY_DARK_SURFACE);
+
     unsigned actions = MAY_BIT(MAY_CMD_OPEN);
     if (photo.rgba) {
         actions |= MAY_BIT(MAY_CMD_PREVIOUS) | MAY_BIT(MAY_CMD_NEXT) |
@@ -320,6 +323,7 @@ static int handle_event(XEvent *event) {
         }
         break;
     case PropertyNotify:
+        if (chrome_frame_event(&event->xproperty)) { preview_dirty=1; break; }
         if (event->xproperty.atom != chrome_state) return 0;
         chrome_update_state();
         break;

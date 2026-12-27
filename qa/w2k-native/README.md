@@ -1,0 +1,80 @@
+# W2K classic: isolated native QA candidate (review-only)
+This is not a release and has not run as a GitHub Actions job. It is an
+immutable review candidate based on 45b167ff64c5ec60ad4967ec0e0f35551afec974.
+The exact product checkout is a677108d1ec78ef53b0088f3b28de63505404afa,
+669 files, 5,241,496 bytes. All eight artwork slots were not established here:
+the guest uses only the genuine shipped black-and-white MayOS factory wallpaper.
+No production Easter artwork, third-party artwork, public signing credentials,
+user data, passwords, private keys or real hardware are included.
+
+## Proposed one-run scope
+Only after separate explicit approval AND an independent review of the exact
+candidate hashes: one standard GitHub-hosted ubuntu-24.04 runner, max 75 min,
+one new branch ci/mayos-w2k-native-qa3 created with the reviewed two-commit chain.
+No merge, release, website change, actual hardware write, paid runner, retries
+or reruns. Branch absence and visibility, available free minutes, and actual
+repository permission must be checked first. The existing R1 workflows are
+branch-filtered and do not select this new branch. Root/caller applies the
+reviewed stage patch, checks the exact stage tree and single R1 parent, then
+applies only the new workflow patch and verifies the single activation parent.
+Do not use this README as authorization to run anything.
+
+Signed Debian trixie and Noble sources only. Existing R1 signed SDK,
+mmdebstrap companion, official kernel/Fastfetch, real Thunar and stock PAM
+seat proof remain pinned. The actual staged classic GTK/Openbox, native ELF,
+icons, recovery and ESD root are compared with production bytes. The ISO is
+private ephemeral scratch, never uploaded.
+
+The unchanged R1 QEMU phase() starts paused, uses only UEFI firmware, locked
+read-only 32 GiB all-zero sparse base, a disposable qcow2 overlay, no NIC,
+no host shared drive, no physical devices, and readonly verified ISO in A.
+Positive QMP block graph, exact fd permissions and zero-write checks precede
+CPU and disk approval. Normal volatile GRUB boot arguments select 1080p and
+serial markers only for this boot. Actual installer reads real /dev/vda,
+requires typed exact INSTALL vda and visible consent before writing. Fresh
+local temporary account password is random and not retained or shown.
+Actual guest power-off must occur. Verify installed GPT A actual source
+sha256, inactive B zero, home ext4. Boot the sealed installed disk without
+ISO using a second disposable overlay, no network/share. Actual ten-page
+OOBE step-by-step serial sequence; only actual original native scanout.
+Desktop factory, Settings About, Appearance, ordinary Linux Shell prompt,
+fixed harmless notify-send W2KQA, real D-Bus/GTK center controls and owning
+daemon's post-click events. Shutdown by actual native status panel.
+Both phases must exit cleanly; protected source backing and ISO SHA unchanged.
+
+## Evidence and limits
+The output is exactly 17 unedited QMP 1920x1080 PNGs: three installer,
+nine OOBE (exclude account), five installed GUI frames; plus bounded
+acceptance.json. No failure frame/log/ISO/disks/UART/raw filesystem/credentials
+uploaded, no diagnostic after failed gate. Explicit fixed artifact path list,
+one-day retention. On any mismatch stop, no further test automatically.
+OCR is intentionally strict. Static or component tests cannot certify
+unexecuted guest frames, notification delivery, actual GPU, driver, hardware,
+performance, all applications, artwork or ISO publication. The native label/checkbox masks were checked on exact-source 1080p
+component frames, including a genuine ordinary Bash PTY and negative
+controls. Exact four About fields are preserved; old-theme guest frames
+are not proof of classic. A fresh installed-guest GTK/VM remains mandatory;
+font/layout drift or any failure is a rejection, not a pass. Actual fastfetch
+ELF authenticity is checked, but this particular visual scope tests the
+ordinary native Linux Shell prompt (not new Fastfetch rendering).
+
+QA2 checks the first virtio disk row before and after selection, including
+32.0 GiB, /dev/vda and radio state. The full checked INSTALL vda field and
+separate enabled/checked/disk/layout controls are mandatory. Exact active
+and inactive text-caret variants are not alternate commands. The system
+menu and clickable appearance row (not its grouping header), right bell/
+power actions and native shell viewport have independent positive anchors.
+Only the genuinely shown GTK center with its four controls and one full
+W2KQA token in the same pane can pass; native fallback/quiet bell cannot.
+No comparison image is substituted for a captured frame or uploaded.
+
+QA3 local correction: run 52081289481 failed closed in installed phase B
+because the fixed D86/B6 UART allowlist covered only its short OOBE route.
+The W2K-specific serial checker keeps the six old fixed events and adds
+only the source-defined language/time/network/appearance/pointer/updates
+events; it uses the existing canonical journal record grammar, complete/LF
+cursor and bounded no-follow reader. It requires the exact reviewed CI
+context and canonical private owned vm-B UART under the W2K run root.
+The 68 local serial-contract cases exercise source-derived exact ten OOBE
+markers and negatives, not a live VM or native notification receipt.
+No B6 shared helper, guest source, visual condition, or approval scope changes.

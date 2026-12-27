@@ -170,8 +170,8 @@ static void disc_prompt_draw(int x,int y,int w) {
     snprintf(label,sizeof(label),"%s   ·   %s",S("本机管理员密码","Local administrator password"),"mayos");
     pref_fit(x+16,y+13,w-32,label,ink);
     pref_target(x+16,y+43,w-32,38,PREF_DISC,DISC_FIELD);
-    soft_roundrect(x+16,y+43,w-32,38,8,!settings_focus?pref_tint():line);
-    soft_roundrect(x+17,y+44,w-34,36,7,dark?0x101014:0xffffff);
+    ui_rect(x+16,y+43,w-32,38,8,!settings_focus?pref_tint():line);
+    ui_rect(x+17,y+44,w-34,36,7,ui_surface(dark?0x101014:0xffffff,bg));
     int width=(w-64)/APP_CELL;
     size_t length=strlen(disc_password);
     if (width>(int)sizeof(mask)-1) width=sizeof(mask)-1;
@@ -193,7 +193,7 @@ static void disc_render(PrefPane p) {
     const DiscSnapshot *s=&disc_snapshot;
     pref_card(x,y,w,h);
     int mid=y+h/2;
-    soft_roundrect(x+15,mid-23,46,46,12,pref_selected());
+    ui_rect(x+15,mid-23,46,46,12,pref_selected());
     circle(x+38,mid,15,pref_tint());
     circle(x+38,mid,13,pref_selected());
     circle(x+38,mid,6,pref_tint());
@@ -248,8 +248,8 @@ static void disc_render(PrefPane p) {
             snprintf(label,sizeof(label),"%d%%",disc_job.progress);
             pref_right(x+w,y+3,80,label,ink);
             int span=w-82, fill=span*disc_job.progress/100;
-            soft_roundrect(x,y+9,span,7,3,line);
-            if (fill) soft_roundrect(x,y+9,fill,7,3,pref_tint());
+            ui_rect(x,y+9,span,7,3,line);
+            if (fill) ui_rect(x,y+9,fill,7,3,pref_tint());
         }
     } else if (s->state==DISC_INSERTED || disc_installable(s)) {
         int ready=s->state==DISC_READY;
