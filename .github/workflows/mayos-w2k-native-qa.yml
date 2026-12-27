@@ -1,0 +1,108 @@
+# Review candidate: only the first creation push of the reviewed two-commit chain.
+name: "MayOS W2K classic: native 32 GiB QA review"
+on:
+  push:
+    branches:
+      - ci/mayos-w2k-native-qa3
+    paths:
+      - .github/workflows/mayos-w2k-native-qa.yml
+permissions:
+  contents: read
+concurrency:
+  group: mayos-w2k-native-qa-one-qemu
+  cancel-in-progress: false
+jobs:
+  native-qa:
+    if: >-
+      ${{ github.repository == 'ZhongYeMay/MayOS' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/ci/mayos-w2k-native-qa3' &&
+          github.event.created == true &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      MAYOS_PUBLIC_QA_NO_EASTER_ART: '1'
+      MAYOS_QA_BOTH_PHASES: approved
+      MAYOS_QA_SOURCE_LOCK_SHA256: d5044e3e35f37986886f8d752ffcebadaf1cf37dceba4205fe4fc6a1298dd988
+    steps:
+      - name: Check out exact reviewed activation commit (no persisted credentials)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+          submodules: false
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /source/
+            /qa/esd-native/
+            /qa/w2k-native/
+            /.github/workflows/mayos-w2k-native-qa.yml
+      - name: Verify exact product and activation chain, immutable QA helper bytes
+        env:
+          BASE: 45b167ff64c5ec60ad4967ec0e0f35551afec974
+          STAGE_TREE: 9d37eb3e5e1c8b78a9f510c447b77f4360b4dcf3
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          stage=$(git rev-parse HEAD^)
+          [[ "$(git show -s --format=%P HEAD)" == "$stage" ]]
+          [[ "$(git show -s --format=%P "$stage")" == "$BASE" ]]
+          [[ "$(git rev-parse "$stage^{tree}")" == "$STAGE_TREE" ]]
+          [[ "$(git rev-parse "$stage:source")" == a677108d1ec78ef53b0088f3b28de63505404afa ]]
+          [[ "$(git rev-list --count "$BASE..HEAD")" == 2 ]]
+          [[ "$(git diff --name-status HEAD^ HEAD)" == $'A	.github/workflows/mayos-w2k-native-qa.yml' ]]
+          git diff --name-only "$BASE" "$stage" > "$RUNNER_TEMP/w2k-stage-paths"
+          if grep -qvE '^(source/|qa/w2k-native/)' "$RUNNER_TEMP/w2k-stage-paths"; then exit 2; fi
+          printf '%s  %s\n' '9c6e0aa91696b5d709762aeb8e9313bd37a494d7ce17bcba4e7abee9042ae0c0' qa/w2k-native/QA-SHA256SUMS | sha256sum -c --status -
+          (cd qa/w2k-native && sha256sum -c --status QA-SHA256SUMS)
+          printf '%s  %s\n' '2c390018b6642dc3410e29418cfbfacac9fbfad23c54e2a7cf16b82b2da829c6' 'qa/esd-native/b6-release-gate.py' | sha256sum -c --status -
+          printf '%s  %s\n' '58a50d977501bdea7c78993c10ca332ebdf1de57fa8e52a51bcdbe0d84427fe1' 'qa/esd-native/center-visual.py' | sha256sum -c --status -
+          printf '%s  %s\n' 'c10680f09a89ee63d67d7ea5caf4613e4659d77987e04af990a0745898272b79' 'qa/esd-native/check-witness.py' | sha256sum -c --status -
+          printf '%s  %s\n' '7cf6206ddd4ab3e8a92317440bb6984936e8dffd9ba0a52ef31f1f1fb0bd3958' 'qa/esd-native/native-session.py' | sha256sum -c --status -
+          printf '%s  %s\n' 'cd54ff2e8c09133d0bd21638b4730b53d4ee09dcf49349377dfeb9cdb0f928bb' 'qa/esd-native/signed-inputs.py' | sha256sum -c --status -
+          printf '%s  %s\n' 'ac76c501fd0b255106710ed55e31d0379838a78cb926c56db9154e7ba3b162cb' 'qa/esd-native/thunar-visual.py' | sha256sum -c --status -
+          [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-w2k-qa" && ! -L "$RUNNER_TEMP/mayos-w2k-qa" ]]
+          /usr/bin/python3 -I -B qa/w2k-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
+      - name: Build exact signed-input no-Easter classic source and verify staged bytes
+        run: bash qa/w2k-native/build.sh "$RUNNER_TEMP/mayos-w2k-qa"
+      - name: Run one gated 32 GiB offline graphical install and installed-guest QA
+        run: /usr/bin/python3 -I -B qa/w2k-native/native.py "$RUNNER_TEMP/mayos-w2k-qa"
+      - name: Require independent witness, both clean shutdowns and original 1080p images
+        run: /usr/bin/python3 -I -B qa/w2k-native/check.py "$RUNNER_TEMP/mayos-w2k-qa"
+      - name: Retain only independently accepted original native screenshots and narrow receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MayOS-W2K-native-review
+          path: |
+            ${{ runner.temp }}/mayos-w2k-qa/verified/installer-welcome.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/installer-partition.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/installer-confirm.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-welcome.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-language.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-time.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-network.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-appearance.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-pointer.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-updates.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-review.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/oobe-saved.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/desktop.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/about.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/appearance.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/linux-shell.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/notification.png
+            ${{ runner.temp }}/mayos-w2k-qa/verified/acceptance.json
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
