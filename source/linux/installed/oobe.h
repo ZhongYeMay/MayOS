@@ -3,6 +3,7 @@
 #ifndef MAYOS_INSTALLED_OOBE_H
 #define MAYOS_INSTALLED_OOBE_H
 #include "installer_icons.h"
+#include "classic_setup_paint.h"
 
 enum OobePage {
     OB_START, OB_ACCOUNT, OB_LANGUAGE, OB_TIME, OB_NETWORK, OB_APPEARANCE,
@@ -17,7 +18,7 @@ static const struct {
     {"显示语言","选择桌面语言","从进入桌面开始生效。此向导仍使用简体中文。","language",INSTALL_ICON_REGION},
     {"日期与时间","日期与时间","选择顶部时钟的时区和显示格式。","time",INSTALL_ICON_REGION},
     {"网络与隐私","网络与隐私","只查看本机网卡状态，不会测试互联网连接。","network",INSTALL_ICON_NETWORK},
-    {"桌面外观","桌面外观","试试不同的配色和背景，确认后再保存。","appearance",INSTALL_ICON_APPEARANCE},
+    {"桌面外观","桌面外观","所有桌面背景共用经典界面。确认后再保存。","appearance",INSTALL_ICON_APPEARANCE},
     {"指针与窗口","指针与窗口","选择指针大小，或开启高对比度并减少动态效果。","pointer",INSTALL_ICON_DISPLAY},
     {"系统更新","系统更新","设置完成后，是否打开系统更新页面？","updates",INSTALL_ICON_PRIVACY},
     {"核对设置","核对首次设置","保存到这台电脑的个人目录。可返回修改。","review",INSTALL_ICON_ACCOUNT},
@@ -34,11 +35,9 @@ typedef struct {
 } Oobe;
 static const char *const ob_zones[]={"跟随系统","UTC","北京","东京"};
 static const char *const ob_hours[]={"24 小时制","12 小时制"};
-static const char *const ob_themes[]={"浅色","深色"};
 static const char *const ob_sizes[]={"标准","中号","大号"};
 static const char *const ob_switch[]={"关闭","开启"};
 static const char *const ob_update[]={"稍后手动检查","打开系统更新"};
-static const char *const ob_accents[]={"单色","青绿","海蓝","珊瑚","金黄","紫罗兰","Miku"};
 _Static_assert(sizeof(pref_zones)/sizeof(*pref_zones)==sizeof(ob_zones)/sizeof(*ob_zones),
                "Keep first run and Settings clock choices aligned");
 
@@ -57,10 +56,8 @@ static void ob_refresh(Oobe *s) {
 }
 
 static void ob_button(int x,int y,int width,const char *label,int primary) {
-    u32 base=primary ? pref_tint() : blend(pref_card_color(),ink,dark?18:24);
-    int over=inside(mx,my,x,y,width,28);
-    soft_roundrect(x,y,width,28,8,over?blend(base,primary?on_accent:ink,26):base);
-    center_text(x,width,y+5,label,primary?on_accent:ink);
+    setup_button(x,y,width,28,primary,0);
+    center_text(x,width,y+5,label,ink);
 }
 
 static void ob_group(Oobe *s,int y,const char *key,int *selected,
@@ -69,11 +66,8 @@ static void ob_group(Oobe *s,int y,const char *key,int *selected,
     if (s->count >= (int)(sizeof(s->fields)/sizeof(*s->fields))) return;
     int active=s->row==s->count;
     s->fields[s->count++]=(OobeField){selected,n,x,y,w};
-    text(OB_X+16,y+7,key,active?pref_tint():ink);
-    if (active) soft_roundrect(OB_X+6,y+9,3,14,1,pref_tint());
-    /* Same segmented controls as Settings, with local drafts instead of
-     * Settings' immediately-applied preference actions. */
-    pref_group(x,y,w,n,names,*selected,PREF_PAGE);
+    text(OB_X+16,y+7,key,ink);
+    setup_segment(x,y,w,n,names,*selected,active);
 }
 
 static void ob_info(int i,int y,int h,const char *key,const char *value) {
@@ -92,21 +86,19 @@ static void ob_contents(Oobe *s,const ClockFace *now) {
     case OB_START: {
         for (int i=0;i<2;i++) {
             int top=y+83*i, active=i==s->quick;
-            int over=inside(mx,my,x,top,w,73);
-            soft_roundrect(x,top,w,73,13,active?pref_tint():over?muted:line);
-            soft_roundrect(x+2,top+2,w-4,69,11,active?pref_selected():pref_card_color());
-            symbol(x+17,top+23,LINUX_ICON_DIRECT+(i?LINUX_ICON_COMPLETE:LINUX_ICON_SETTINGS),
-                   26,active?pref_tint():muted);
-            text(x+59,top+13,i?"使用推荐设置":"逐项设置",ink);
-            text(x+59,top+40,i?"简体中文、北京时间、深色桌面，不自动检查更新。":
-                 "选择桌面语言、时区、外观、指针和更新偏好。",muted);
-            if (active) pref_check(x+w-30,top+32,pref_tint());
+            setup_list(x,top,w,73);
+            if(active)rect(x+2,top+2,w-4,69,setup_sel());
+            setup_radio(x+18,top+30,active);
+            u32 fg=active?setup_sel_ink():ink;
+            text(x+59,top+13,i?"使用推荐设置":"逐项设置",fg);
+            text(x+59,top+40,i?"简体中文、北京时间、经典桌面，不自动检查更新。":
+                 "选择桌面语言、时区、外观、指针和更新偏好。",fg);
         }
         ob_note(417,"推荐设置只需确认本地账户，再核对设置。");
         break;
     }
     case OB_ACCOUNT:
-        pref_card(x,y,w,4*44);
+        setup_card(x,y,w,4*44);
         ob_info(0,y,44,"登录名","mayos");
         ob_info(1,y,44,"账户类型","本地管理员");
         ob_info(2,y,44,"个人目录","/home/mayos");
@@ -114,72 +106,89 @@ static void ob_contents(Oobe *s,const ClockFace *now) {
         ob_note(432,"桌面会自动登录。执行需要管理员权限的操作时使用安装口令。");
         break;
     case OB_LANGUAGE:
-        language_grid(x,y,w,language_choice,ink,muted);
+        for(int i=0;i<MAY_LOCALE_COUNT;i++){
+            int cell=(w-LANGUAGE_GAP)/2,xx=x+(i%2)*(cell+LANGUAGE_GAP);
+            int yy=y+(i/2)*LANGUAGE_ROW_H,on=i==(int)language_choice;
+            setup_list(xx,yy,cell,LANGUAGE_CELL_H);
+            if(on)rect(xx+2,yy+2,cell-4,LANGUAGE_CELL_H-4,setup_sel());
+            u32 fg=on?setup_sel_ink():ink;
+            text_face(xx+13,yy+4,languages[i].name,fg,(enum MayLocale)i);
+            text(xx+13,yy+24,languages[i].tag,fg);
+        }
         ob_note(455,"语言设置只影响支持翻译的界面，不会更改键盘布局。");
         break;
     case OB_TIME:
-        pref_card(x,y,w,80);
+        setup_card(x,y,w,80);
         symbol(x+18,y+18,LINUX_ICON_DIRECT+LINUX_ICON_CLOCK,44,pref_tint());
         reference_text(x+79,y+6,now->watch,ink,1);
         text(x+80,y+51,now->date,muted);
         pref_right(x+w-17,y+30,150,now->zone,ink);
-        pref_card(x,334,w,102);
+        setup_card(x,334,w,102);
         ob_group(s,344,"顶栏时区",&s->zone,ob_zones,4);
         pref_rule(x,385,w);
         ob_group(s,395,"时钟格式",&s->twelve,ob_hours,2);
         ob_note(454,"仅改变桌面时间的显示方式，不会修改系统时钟。");
         break;
     case OB_NETWORK:
-        pref_card(x,y,w,83);
+        setup_card(x,y,w,83);
         symbol(x+17,y+22,LINUX_ICON_DIRECT+
                (s->address?LINUX_ICON_NETWORK:LINUX_ICON_OFFLINE),38,pref_tint());
         text(x+73,y+17,s->address?"已分配 IP 地址":"尚未检测到 IP 地址",ink);
         text(x+73,y+45,"没有网络也可以继续。",muted);
         ob_button(x+w-114,y+27,98,"重新检测",0);
-        pref_card(x,337,w,88);
+        setup_card(x,337,w,88);
         ob_info(0,337,44,"网络详情中的地址","默认隐藏");
         ob_info(1,337,44,"壁纸来源","仅使用本地背景");
         ob_note(443,"可稍后在「系统设置」中查看网络详情或启用每日壁纸。");
         break;
     case OB_APPEARANCE:
-        pref_card(x,y,w,4*49);
-        ob_group(s,248,"界面外观",&dark,ob_themes,2);
-        pref_rule(x,288,w);
-        ob_group(s,297,"强调色",&accent_choice,ob_accents,7);
-        pref_rule(x,337,w);
-        pref_info(x+16,352,w-32,"桌面背景","MayOS 黑底白字");
-        pref_rule(x,386,w);
-        ob_group(s,395,"MayOS 标识",&show_brand,ob_switch,2);
-        ob_note(452,"切换选项即可预览，桌面缩放保持不变。");
+        setup_card(x,y,w,196);
+        /* Native drawn CRT preview, not a bitmap containing fake settings. */
+        setup_bevel(x+17,y+28,186,126,panel,0);
+        setup_bevel(x+29,y+39,162,99,0,1);
+        linux_wordmark(x+74,y+76,70,0xffffff);
+        setup_bevel(x+85,y+154,50,14,panel,0);
+        setup_bevel(x+69,y+168,82,8,panel,0);
+        int rx=x+225,rw=w-241;
+        text(rx,y+21,"界面外观",ink);
+        setup_list(rx,y+43,rw,28);text(rx+8,y+48,"MayOS 经典（系统统一）",ink);
+        text(rx,y+82,"桌面背景",ink);
+        setup_list(rx,y+104,rw,28);text(rx+8,y+109,"MayOS 黑底白字",ink);
+        text(rx,y+141,"MayOS 标识",ink);
+        /* Single user-controlled preference. Existing arrow and mouse
+         * handling still uses the OobeField descriptor, not screen pixels. */
+        int sy=y+161;
+        s->fields[s->count++]=(OobeField){&show_brand,2,rx,sy,rw};
+        setup_segment(rx,sy,rw,2,ob_switch,show_brand,1);
+        ob_note(452,"可在系统设置中更换桌面背景。界面和缩放保持不变。");
         break;
     case OB_POINTER:
-        pref_card(x,y,w,98);
+        setup_card(x,y,w,98);
         ob_group(s,248,"指针大小",&pointer_size,ob_sizes,3);
         pref_rule(x,288,w);
         ob_group(s,297,"高对比度",&high_contrast,ob_switch,2);
-        pref_card(x,351,w,3*39);
+        setup_card(x,351,w,3*39);
         ob_info(0,351,39,"应用全屏时","隐藏 Dock，保留顶部状态栏");
         ob_info(1,351,39,"左上角菜单","跟随当前焦点应用");
         ob_info(2,351,39,"窗口动画",high_contrast?"减少动态效果":"标准");
         break;
     case OB_UPDATES:
-        pref_card(x,y,w,106);
+        setup_card(x,y,w,106);
         ob_group(s,258,"完成设置后",&s->updates,ob_update,2);
         text(x+16,307,s->updates?"进入桌面时打开更新页面，由你决定是否检查。":
              "进入桌面后，在「系统设置」中选择「系统更新」。",muted);
-        pref_card(x,360,w,88);
+        setup_card(x,360,w,88);
         ob_info(0,360,44,"当前版本","MayOS Linux64  " MAYOS_VERSION);
         ob_info(1,360,44,"自动检查","本次设置不会检查或下载更新");
         ob_note(463,"手动检查时才会访问 GitHub。");
         break;
     case OB_REVIEW:
-        pref_card(x,235,w,6*37);
+        setup_card(x,235,w,6*37);
         ob_info(0,235,37,"本地账户","mayos");
         ob_info(1,235,37,"显示语言",languages[language_choice].name);
         snprintf(value,sizeof(value),"%s  ·  %s",ob_zones[s->zone],ob_hours[s->twelve]);
         ob_info(2,235,37,"日期与时间",value);
-        snprintf(value,sizeof(value),"%s  ·  %s  ·  %s  ·  标识%s",ob_themes[dark],
-                 ob_accents[accent_choice],"黑底白字",ob_switch[show_brand]);
+        snprintf(value,sizeof(value),"MayOS 经典  ·  黑底白字  ·  标识%s",ob_switch[show_brand]);
         ob_info(3,235,37,"桌面外观",value);
         snprintf(value,sizeof(value),"%s指针  ·  高对比度%s",ob_sizes[pointer_size],ob_switch[high_contrast]);
         ob_info(4,235,37,"指针与窗口",value);
@@ -188,7 +197,7 @@ static void ob_contents(Oobe *s,const ClockFace *now) {
         else ob_note(467,"完成后仍可在「系统设置」中更改偏好。");
         break;
     case OB_SAVED:
-        pref_card(x,y,w,3*52);
+        setup_card(x,y,w,3*52);
         ob_info(0,y,52,"系统","MayOS Linux64  " MAYOS_VERSION);
         ob_info(1,y,52,"个人目录","/home/mayos");
         ob_info(2,y,52,"偏好设置","已保存到本机");
@@ -200,48 +209,29 @@ static void ob_contents(Oobe *s,const ClockFace *now) {
 static void ob_draw(Oobe *s) {
     s->count=0;
     pref_count=0;
-    palette();
-    desktop_wallpaper();
+    setup_classic_colors();
+    rect(0,0,W,H,0);
+    if(show_brand)linux_wordmark(W/2-90,37,180,0xffffff);
     const char *days[]={"周日","周一","周二","周三","周四","周五","周六"};
     ClockFace now;
     clock_face(&now,(ClockPrefs){pref_zones[s->zone],s->twelve},time(NULL),days);
-    rect(0,0,W,32,dark?0x050506:0xf9f9fb);
-    rect(0,31,W,1,dark?0x171719:line);
-    if (show_brand) linux_wordmark(17,7,62,ink); else text(17,6,"MayOS",ink);
-    text(103,6,"首次设置",ink);
-    text(W-18-text_width(now.bar),6,now.bar,muted);
-
-    /* Same logical geometry as Settings. This sheet isn't a regular app:
-     * don't show fake minimize/maximize/close buttons or desktop menus. */
     const Window *w=&windows[1];
-    int left=w->x+1, top=w->y+window_bar(1).height;
-    soft_roundrect(w->x,w->y,w->w,w->h,WINDOW_RADIUS,dark?0x5b5c64:0xa6a8b0);
-    soft_roundrect(left,w->y+1,w->w-2,w->h-2,WINDOW_INNER_RADIUS,panel);
-    rect(left+10,top-1,w->w-22,1,line);
-    symbol(left+11,w->y+(top-w->y-14)/2,LINUX_ICON_DIRECT+LINUX_ICON_SETTINGS,14,muted);
-    text(left+33,w->y+(top-w->y-20)/2,"首次设置",ink);
-    u32 corners[2][WINDOW_INNER_RADIUS][WINDOW_INNER_RADIUS];
-    window_bottom_corners(w,corners,0);
-    draw_clip_left=left; draw_clip_top=top; draw_clip_right=w->x+w->w-1;
-    draw_clip_bottom=w->y+w->h-1; draw_clip_active=1;
-    int old_focus=focus;
-    focus=1;
-    rect(left,top,200,draw_clip_bottom-top,dark?0x161619:0xf5f5f8);
-    rect(left+199,top,1,draw_clip_bottom-top,line);
-    text(left+18,top+14,"首次开机",muted);
-    for (int i=0;i<OB_COUNT;i++) {
-        int y=top+43+31*i, selected=i==s->page;
-        int skipped=s->quick && i>OB_ACCOUNT && i<OB_REVIEW;
-        if (selected) soft_roundrect(left+11,y,178,28,8,pref_selected());
-        installer_icon(left+20,y+5,ob_steps[i].icon,18);
-        text(left+47,y+5,ob_steps[i].name,selected?pref_tint():i<s->page&&!skipped?ink:muted);
-        if (i<s->page && !skipped) pref_check(left+164,y+10,muted);
+    int left=w->x+1,top=w->y+22;
+    setup_frame(w,"MayOS 首次运行向导");
+    draw_clip_left=left;draw_clip_top=top;draw_clip_right=w->x+w->w-1;
+    draw_clip_bottom=w->y+w->h-1;draw_clip_active=1;
+    int old_focus=focus;focus=1;
+    int label_y=236;
+    setup_sidebar(w->x,label_y,496,"首次设置步骤");
+    for(int i=0;i<OB_COUNT;i++){
+        int skipped=s->quick&&i>OB_ACCOUNT&&i<OB_REVIEW;
+        setup_step(w->x+14,label_y+28+i*23,ob_steps[i].name,!skipped&&i<s->page,i==s->page,i);
     }
-    installer_icon(OB_X,OB_Y+2,ob_steps[s->page].icon,52);
-    heading_text(OB_X+68,OB_Y,ob_steps[s->page].title,ink);
-    text(OB_X+68,OB_Y+37,ob_steps[s->page].subtitle,muted);
+    installer_icon(OB_X+OB_W-49,OB_Y+2,ob_steps[s->page].icon,44);
+    heading_text(w->x+14,OB_Y,ob_steps[s->page].title,ink);
+    pref_fit(w->x+14,OB_Y+37,w->w-70,ob_steps[s->page].subtitle,ink);
     ob_contents(s,&now);
-    rect(OB_X,OB_FOOT-15,OB_W,1,line);
+    rect(OB_X,OB_FOOT-15,OB_W,1,line);rect(OB_X,OB_FOOT-14,OB_W,1,high_contrast?line:SC_HIGHLIGHT);
     if (s->page!=OB_START && s->page!=OB_SAVED) ob_button(OB_PREV,OB_FOOT,87,"返回",0);
     const char *next=s->page==OB_NETWORK?"跳过联网":s->page==OB_REVIEW?
         (s->error?"重试保存":"完成设置"):s->page==OB_SAVED?"进入桌面":"下一步";
@@ -252,7 +242,6 @@ static void ob_draw(Oobe *s) {
     else if (s->page==OB_NETWORK) ob_note(OB_FOOT+5,"按 R 重新检测");
     focus=old_focus;
     draw_clip_active=0;
-    window_bottom_corners(w,corners,1);
     cursor();
     present(pixels);
 }

@@ -1,6 +1,6 @@
 /* MayOS native X11 chrome. Reuses the installed desktop's palette and icon atlas. */
-#include "../kernel/design_palette.h"
-#include "linux_icons.h"
+#include "native_classic_palette.h"
+#include "linux_classic_icons.h"
 #include <X11/Xatom.h>
 #include <X11/extensions/shape.h>
 #include "menu_protocols.h"
@@ -29,14 +29,25 @@ static int chrome_command(const XClientMessageEvent *event) {
 static int chrome_hover = -1, chrome_focused = 1, chrome_maximized, chrome_fullscreen;
 static Atom chrome_state, chrome_horz, chrome_vert, chrome_full;
 static void chrome_cancel(void);
-static int chrome_height(void) { return chrome_fullscreen ? 0 : CHROME_TITLE; }
+static Atom chrome_frame_preference;
+static int chrome_native_frame, chrome_high_contrast;
+static Atom chrome_appearance;
+static unsigned chrome_color(unsigned value) {
+    return native_classic_color(value, chrome_high_contrast);
+}
+static int chrome_height(void) { return (chrome_fullscreen || chrome_native_frame) ? 0 : CHROME_TITLE; }
 static int chrome_toolbar(void) { return chrome_height() + CHROME_TOOL_TOP - CHROME_TITLE; }
-static unsigned long from_hex(unsigned n) { return rgb((n>>16)&255,(n>>8)&255,n&255); }
+static unsigned long from_hex(unsigned n) { n=chrome_color(n);return rgb((n>>16)&255,(n>>8)&255,n&255); }
 static void rounded(int x,int y,int w,int h,int r,unsigned long c) {
-    if(w<2*r || h<2*r){fill(x,y,w,h,c);return;}
-    fill(x+r,y,w-2*r,h,c);fill(x,y+r,w,h-2*r,c);
-    XSetForeground(d,gc,c);
-    for(int i=0;i<4;i++)XFillArc(d,win,gc,x+(i&1?w-2*r:0),y+(i&2?h-2*r:0),(unsigned)(2*r),(unsigned)(2*r),0,360*64);
+    (void)r;
+    if(w<=0||h<=0)return;
+    fill(x,y,w,h,c);
+    if(w>4&&h>4) {
+        unsigned long highlight=from_hex(0xffffff);
+        unsigned long shadow=from_hex(chrome_high_contrast?0xffffff:0x404040);
+        fill(x,y,w,1,highlight);fill(x,y,1,h,highlight);
+        fill(x,y+h-1,w,1,shadow);fill(x+w-1,y,1,h,shadow);
+    }
 }
 static void chrome_shape(void) {
     int event,error;
@@ -44,7 +55,7 @@ static void chrome_shape(void) {
     /* Openbox mirrors a custom client shape at the frame origin. The
      * full-screen client starts below the menu bar, so an explicit
      * rectangle would wrongly clip its bottom by the same amount. */
-    if (chrome_fullscreen) {
+    if (chrome_fullscreen || chrome_native_frame) {
         XShapeCombineMask(d, win, ShapeBounding, 0, 0, None, ShapeSet);
         return;
     }
@@ -75,18 +86,47 @@ static void chrome_message(Atom type,long a,long b,long c,long e,long f) {
     ev.xclient.data.l[0]=a;ev.xclient.data.l[1]=b;ev.xclient.data.l[2]=c;ev.xclient.data.l[3]=e;ev.xclient.data.l[4]=f;
     XSendEvent(d,DefaultRootWindow(d),False,SubstructureRedirectMask|SubstructureNotifyMask,&ev);XFlush(d);
 }
+/* Classic framing is supplied by the real WM. Do not paint a second caption,
+ * resize the client, or override the owner's chosen Openbox configuration. */
+static int chrome_contrast(void) {
+    Atom type; int format; unsigned long n,left; unsigned char *raw=NULL;
+    int hc=0;
+    if(XGetWindowProperty(d,DefaultRootWindow(d),chrome_appearance,0,3,False,
+        XA_CARDINAL,&type,&format,&n,&left,&raw)==Success &&
+        type==XA_CARDINAL && format==32 && n==3 && !left && raw &&
+        ((unsigned long *)raw)[0]==1 && ((unsigned long *)raw)[1]<=1)hc=((unsigned long *)raw)[2]==1;
+    if(raw)XFree(raw);
+    return hc;
+}
+static void chrome_frame_apply(int native) {
+    Atom motif=XInternAtom(d,"_MOTIF_WM_HINTS",False);
+    unsigned long hints[]={2,0,(unsigned long)native,0,0};
+    chrome_native_frame=native; chrome_cancel(); chrome_hover=-1;
+    XChangeProperty(d,win,motif,motif,32,PropModeReplace,(unsigned char *)hints,5);
+    chrome_shape();
+}
+static int chrome_frame_event(XPropertyEvent *e) {
+    if (e->window!=DefaultRootWindow(d) || (e->atom!=chrome_frame_preference && e->atom!=chrome_appearance)) return 0;
+    chrome_high_contrast=chrome_contrast();
+    return 1;
+}
 static void chrome_init(int app_icon) {
     menu_protocols_init(d);
     chrome_menu(0);
-    Atom motif=XInternAtom(d,"_MOTIF_WM_HINTS",False);unsigned long hints[]={2,0,0,0,0};
-    XChangeProperty(d,win,motif,motif,32,PropModeReplace,(unsigned char *)hints,5);
+    chrome_frame_preference=XInternAtom(d,"_MAYOS_CLASSIC_WINDOWS",False);
+    chrome_appearance=XInternAtom(d,"_MAYOS_NATIVE_APPEARANCE",False);
+    Window root=DefaultRootWindow(d);
+    XWindowAttributes attr;
+    if (XGetWindowAttributes(d,root,&attr))XSelectInput(d,root,attr.your_event_mask|PropertyChangeMask);
+    chrome_high_contrast=chrome_contrast();
+    chrome_frame_apply(1);
     chrome_state=XInternAtom(d,"_NET_WM_STATE",False);
     chrome_full=XInternAtom(d,"_NET_WM_STATE_FULLSCREEN",False);
     chrome_horz=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_HORZ",False);
     chrome_vert=XInternAtom(d,"_NET_WM_STATE_MAXIMIZED_VERT",False);
     unsigned long icon[2 + LINUX_ICON_SIZE * LINUX_ICON_SIZE] = {LINUX_ICON_SIZE, LINUX_ICON_SIZE};
     for (unsigned i = 0; i < LINUX_ICON_SIZE * LINUX_ICON_SIZE; i++)
-        icon[i + 2] = ((unsigned long)linux_icons[app_icon][i] << 24) | 0xffffff;
+        icon[i + 2] = (unsigned long)linux_classic_icon_rgba[app_icon][i];
     Atom net_icon = XInternAtom(d, "_NET_WM_ICON", False);
     XChangeProperty(d, win, net_icon, XA_CARDINAL, 32, PropModeReplace,
                     (const unsigned char *)icon, 2 + LINUX_ICON_SIZE * LINUX_ICON_SIZE);
@@ -97,7 +137,7 @@ static void chrome_init(int app_icon) {
 static void chrome_place(XSizeHints *hints) {
     int screen = DefaultScreen(d);
     int sw = DisplayWidth(d, screen), sh = DisplayHeight(d, screen);
-    int top = sh * 32 / 720, bottom = sh * 640 / 720;
+    int top = sh * 32 / 720, bottom = sh * 677 / 720;
     if (height > bottom - top && bottom - top >= hints->min_height) height = bottom - top;
     if (width > sw && sw >= hints->min_width) width = sw;
     hints->flags |= PPosition;
@@ -110,25 +150,36 @@ static void chrome_place(XSizeHints *hints) {
 
 static int control_x(int index) { return width - chrome_control_offset(index); }
 static int chrome_hit(int x,int y) {
-    if (chrome_fullscreen || y < CHROME_CONTROL_TOP || y >= CHROME_CONTROL_TOP + CHROME_CONTROL) return -1;
+    if (chrome_fullscreen || chrome_native_frame || y < CHROME_CONTROL_TOP || y >= CHROME_CONTROL_TOP + CHROME_CONTROL) return -1;
     for(int i=0;i<3;i++)if(x>=control_x(i)&&x<control_x(i)+CHROME_CONTROL)return i;
     return -1;
 }
 static void chrome_mask(int x,int y,int size,int icon,unsigned base,unsigned ink) {
+    if (size<=0 || (unsigned)icon>=LINUX_ICON_COUNT) return;
+    /* A selected list cell must keep its readable background. Icon pixels
+     * retain app color except high-contrast mode and action glyphs. */
+    int as_glyph=chrome_high_contrast || icon==LINUX_ICON_MINIMIZE || icon==LINUX_ICON_MAXIMIZE ||
+        icon==LINUX_ICON_RESTORE || icon==LINUX_ICON_CLOSE || icon==LINUX_ICON_SEARCH ||
+        icon==LINUX_ICON_BACK || icon==LINUX_ICON_FORWARD || icon==LINUX_ICON_RELOAD;
+    if(base==MAY_DARK_SELECTION)ink=MAY_DARK_ON_ACTION;
+    base=chrome_color(base);ink=chrome_color(ink);
     for(int j=0;j<size;j++)for(int i=0;i<size;i++){
         /* Sample each pixel center, as Tk's title bar does with the same atlas. */
         int sy = (2 * j + 1) * LINUX_ICON_SIZE / (2 * size);
         int sx = (2 * i + 1) * LINUX_ICON_SIZE / (2 * size);
-        unsigned a = linux_icons[icon][sy * LINUX_ICON_SIZE + sx];
+        int offset=sy*LINUX_ICON_SIZE+sx;
+        uint32_t pixel=linux_classic_icon_rgba[icon][offset];
+        unsigned a=as_glyph?linux_classic_icon_alpha[icon][offset]:(pixel>>24);
+        unsigned paint=as_glyph?ink:(pixel&0xffffff);
         if (!a) continue;
-        unsigned r=(((base>>16)&255)*(255-a)+((ink>>16)&255)*a)/255;
-        unsigned g=(((base>>8)&255)*(255-a)+((ink>>8)&255)*a)/255;
-        unsigned b=((base&255)*(255-a)+(ink&255)*a)/255;
+        unsigned r=(((base>>16)&255)*(255-a)+((paint>>16)&255)*a)/255;
+        unsigned g=(((base>>8)&255)*(255-a)+((paint>>8)&255)*a)/255;
+        unsigned b=((base&255)*(255-a)+(paint&255)*a)/255;
         XSetForeground(d,gc,rgb(r,g,b));XDrawPoint(d,win,gc,x+i,y+j);
     }
 }
 static void chrome_draw(int app_icon, const char *app_title) {
-    if (chrome_fullscreen) {
+    if (chrome_fullscreen || chrome_native_frame) {
         fill(0, 0, width, height, panel);
         return;
     }
