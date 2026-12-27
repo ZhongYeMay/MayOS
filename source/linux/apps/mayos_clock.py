@@ -5,7 +5,7 @@ import math
 import time
 from tkinter import StringVar, ttk
 
-from mayos_ui import ACCENT, AppMenu, compact, setup
+from mayos_ui import AppMenu, compact, setup
 
 
 class Clock:
@@ -43,7 +43,7 @@ class Clock:
         self.status = StringVar(value="Alarms ring while Clock is open.")
         self.menu = AppMenu(root, TIMER=lambda: tabs.select(timer),
                             STOPWATCH=lambda: tabs.select(watch), ALARM=lambda: tabs.select(alarm))
-        ttk.Label(body, textvariable=self.status, foreground=ACCENT).pack(anchor="w", pady=(compact(13), 0))
+        ttk.Label(body, textvariable=self.status, style="Accent.TLabel").pack(anchor="w", pady=(compact(13), 0))
         self.tick()
         root.bind("<Destroy>", self.stop_ticking, add="+")
 

@@ -31,7 +31,7 @@ def stage_menu(grub):
     rendered = theme_text.read_text()
     for name, color in colors.items():
         rendered = rendered.replace("@" + name + "@", color)
-    if re.search(r"@MAY_DARK_[A-Z_]+@", rendered):
+    if re.search(r"@MAY_(?:DARK|CLASSIC)_[A-Z_]+@", rendered):
         raise ValueError("GRUB theme references an unknown palette value")
     theme_text.write_text(rendered)
     menu_background(theme / "mayos-brand.png", colors)

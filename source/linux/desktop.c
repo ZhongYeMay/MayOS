@@ -153,6 +153,11 @@ static int bing_loaded, bing_allowed;
 static int bing_profile_open(void) {
     return bing_open_dir(getenv("MAYOS_PROFILE_DIR"));
 }
+/* Installed MayOS now uses one interface. The R2 marker is retired:
+ * leave old profile files untouched for downgrade, including malformed ones.
+ * There is no writable preference capable of disabling Classic. */
+int platform_classic_read(void) { return 1; }
+int platform_classic_save(int classic) { return classic==1; }
 static int bing_cache_dir(void) {
     int fd=bing_profile_open();
     return fd>=0?fd:bing_open_dir("/run/mayos-wallpaper");

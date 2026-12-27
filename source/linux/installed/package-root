@@ -63,6 +63,17 @@ for app in mayos_pdf mayos_clock mayos_paint mayos_player mayos_portable mayos_d
 done
 install -D -m 0644 "$source_dir/../../assets/linux-icons.png" "$root/usr/lib/mayos/apps/linux-icons.png"
 install -D -m 0644 "$source_dir/../apps/mayos_ui.py" "$root/usr/lib/mayos/apps/mayos_ui.py"
+install -D -m 0644 "$source_dir/classic-gtk.css" "$root/usr/share/themes/MayOS-Classic/gtk-3.0/gtk.css"
+install -D -m 0644 "$source_dir/classic-gtk.css" "$root/usr/share/themes/MayOS-Classic/gtk-3.0/gtk-dark.css"
+install -D -m 0644 "$source_dir/classic-controls.css" "$root/usr/share/themes/MayOS-Classic/gtk-3.0/classic-controls.css"
+install -D -m 0644 "$source_dir/classic-gtk-hc.css" "$root/usr/share/themes/MayOS-Classic-HC/gtk-3.0/gtk.css"
+install -D -m 0644 "$source_dir/classic-gtk-hc.css" "$root/usr/share/themes/MayOS-Classic-HC/gtk-3.0/gtk-dark.css"
+install -D -m 0644 "$source_dir/classic-controls.css" "$root/usr/share/themes/MayOS-Classic-HC/gtk-3.0/classic-controls.css"
+install -D -m 0644 "$source_dir/classic-openbox.themerc" "$root/usr/share/themes/MayOS-Classic/openbox-3/themerc"
+if [[ ! -L "$root/etc" && ! -L "$root/etc/gtk-3.0" &&
+      ! -L "$root/etc/gtk-3.0/settings.ini" && ! -e "$root/etc/gtk-3.0/settings.ini" ]]; then
+    install -D -m 0644 "$source_dir/classic-gtk-settings.ini" "$root/etc/gtk-3.0/settings.ini"
+fi
 install -D -m 0644 "$source_dir/../apps/mayos_theme_import.py" "$root/usr/lib/mayos/apps/mayos_theme_import.py"
 install -D -m 0644 "$source_dir/../../assets/themes/mayos-factory-4k.png" "$root/usr/share/mayos/wallpapers/mayos-factory-4k.png"
 install -D -m 0644 "$source_dir/../apps/mayos_media.py" "$root/usr/lib/mayos/apps/mayos_media.py"
@@ -106,6 +117,7 @@ fi
 # the owner's separately provisioned public key cannot accept a patch.
 install -D -m 0755 "$source_dir/feature_patch.py" "$root/usr/bin/mayos-feature-patch"
 install -D -m 0755 "$source_dir/feature_patch_ui.py" "$root/usr/lib/mayos/feature_patch_ui.py"
+"$source_dir/package-classic-icons" "$root"
 if [[ -n "${MAYOS_FEATURE_PATCH_PUBLIC_KEY:-}" ]]; then
     [[ -f $MAYOS_FEATURE_PATCH_PUBLIC_KEY && ! -L $MAYOS_FEATURE_PATCH_PUBLIC_KEY &&
        $(stat -c %s "$MAYOS_FEATURE_PATCH_PUBLIC_KEY") == 44 ]]
