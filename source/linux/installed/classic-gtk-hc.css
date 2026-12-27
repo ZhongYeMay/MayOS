@@ -1,0 +1,26 @@
+/* MayOS Classic GTK3: common control geometry for every wallpaper. */
+@import url("resource:///org/gtk/libgtk/theme/HighContrast/gtk-contained-inverse.css");
+@define-color theme_bg_color #000000;
+@define-color theme_fg_color #ffffff;
+@define-color theme_base_color #000000;
+@define-color theme_text_color #ffffff;
+@define-color theme_selected_bg_color #ffff00;
+@define-color theme_selected_fg_color #000000;
+@define-color theme_unfocused_bg_color #000000;
+@define-color theme_unfocused_fg_color #ffffff;
+@define-color theme_unfocused_base_color #000000;
+@define-color theme_unfocused_text_color #ffffff;
+@define-color theme_unfocused_selected_bg_color #ffffff;
+@define-color theme_unfocused_selected_fg_color #000000;
+@define-color borders #ffffff;
+@define-color classic_edge #ffffff;
+@define-color classic_highlight #ffffff;
+@define-color classic_raised #000000;
+@define-color classic_focus #ffff00;
+@define-color classic_disabled #cccccc;
+@define-color classic_active_start #000000;
+@define-color classic_active_end #000000;
+@define-color classic_inactive_start #000000;
+@define-color classic_inactive_end #000000;
+@import url("classic-controls.css");
+button, notebook tab, scrollbar slider, scale slider, switch slider, treeview header button {background-image:none; background-color:@theme_bg_color; box-shadow:none;}

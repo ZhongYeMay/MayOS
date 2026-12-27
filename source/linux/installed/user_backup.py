@@ -252,6 +252,32 @@ def preference_bytes(fd,n,st):
                  "invalid notification application rule")
     return bytes(data)
 
+def recheck_source(root, observation):
+    # Reading back the staged copy checks the stored bytes, not whether a file
+    # visited earlier in the walk changed after it was copied. Recheck only
+    # entries actually captured; do not rescan unrelated notification state.
+    # Best effort: applications requiring an atomic point-in-time snapshot
+    # must still be quiesced (or use a filesystem snapshot).
+    msg="source changed; no backup published; close the application and retry"
+    def visit(fd, node):
+        before, entries=node
+        need(stable(os.fstat(fd))==before,msg)
+        for name, child in entries:
+            fingerprint, children=child
+            if children is None:
+                s=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                need(stable(s)==fingerprint,msg)
+            else:
+                with fd_at(fd,name) as sub:
+                    visit(sub,child)
+        need(stable(os.fstat(fd))==before,msg)
+    try:
+        visit(root,observation)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT,errno.ENOTDIR,errno.ELOOP,errno.ESTALE):
+            raise Refusal(msg) from exc
+        raise
+
 def backup(source,repository,require_other=False,*,notification_settings=False):
     if notification_settings:
         need(parts(source)[-1:]==("mayos-notifications",),"choose the notification settings directory")
@@ -277,6 +303,7 @@ def backup(source,repository,require_other=False,*,notification_settings=False):
                     need(identity(fd) not in seen,"duplicate source directory")
                     seen.add(identity(fd))
                     need(len(path)<=MAX_DEPTH,"directory too deep")
+                    observed=[]
                     mode=stat.S_IMODE(s.st_mode)
                     need(mode & 0o500==0o500,"unreadable source directory")
                     add({"p":path,"t":"d","m":mode,"ns":s.st_mtime_ns})
@@ -296,7 +323,8 @@ def backup(source,repository,require_other=False,*,notification_settings=False):
                         if notification_settings:
                             need(not path and stat.S_ISREG(st.st_mode),"invalid notification preference entry")
                         if stat.S_ISDIR(st.st_mode):
-                            with fd_at(fd,n) as child: walk(child,p,st)
+                            with fd_at(fd,n) as child:
+                                observed.append((n,walk(child,p,st)))
                         elif stat.S_ISREG(st.st_mode):
                             with fd_at(fd,n,RD) as f:
                                 fs=secure_node(f,st,sid[0],mnt)
@@ -315,11 +343,13 @@ def backup(source,repository,require_other=False,*,notification_settings=False):
                                 need(stable(os.fstat(f))==stable(fs),"source file changed during backup")
                                 add({"p":p,"t":"f","m":stat.S_IMODE(fs.st_mode),"ns":fs.st_mtime_ns,
                                      "b":fs.st_size,"h":digest})
+                                observed.append((n,(stable(fs),None)))
                                 total+=fs.st_size
                         else:
                             raise Refusal("symlink or special source entry; no backup published")
                     need(stable(os.fstat(fd))==stable(s),"source folder changed during backup")
-                walk(src,[],os.fstat(src))
+                    return stable(s),observed
+                observation=walk(src,[],os.fstat(src))
                 os.fsync(blobs)
             raw=compact({"format":FMT,"id":snap,"created_ns":time.time_ns(),"source":list(sid),"entries":rows})
             need(len(raw)<=MAX_MANIFEST,"manifest limit exceeded")
@@ -329,6 +359,7 @@ def backup(source,repository,require_other=False,*,notification_settings=False):
             # Read back real staged bytes before publishing a new immutable-by-convention snapshot.
             check(stage,snap)
             os.fsync(stage)
+            recheck_source(src,observation)
             publish(repo,tmp,snap)
             return dict(snapshot=snap,bytes=total,entries=len(rows),different_filesystem=separate)
 
