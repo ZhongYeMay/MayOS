@@ -325,7 +325,7 @@ def main():
     from tkinter import filedialog
     from mayos_ui import setup
     from mayos_widgets import NativeStyle, HEADING, SUBHEAD, BODY
-    root = setup("MayOS Feature Patch", "750x480", (540, 360), icon_name="Portable")
+    root = setup("MayOS Feature Patch", "750x480", (540, 360), icon_name="FeaturePatch")
     skin = NativeStyle(root)
     whole = skin.panel(root, padx=16, pady=14)
     whole.pack(fill="both", expand=True)
