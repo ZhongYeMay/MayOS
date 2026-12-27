@@ -361,11 +361,16 @@ class Server:
             for i in ids: conn.unregister_object(i)
             raise RuntimeError('An existing notification provider owns the session bus name')
 
+class PreferenceSyncUncertain(OSError):
+    """The atomic rename succeeded; durable storage is not yet confirmed."""
+
+
 class Preferences:
     """Two global switches and explicitly chosen source rules; never save notification history."""
     def __init__(self, config=None):
         root = config or GLib.get_user_config_dir()
         self.path = os.path.join(root, 'mayos-notifications')
+        self.rules_sync_pending = False
     def directory(self, create):
         if create:
             os.makedirs(self.path, mode=0o700, exist_ok=True)
@@ -375,7 +380,7 @@ class Preferences:
             os.close(fd)
             raise OSError('Unsafe preference directory')
         return fd
-    def _read(self, name, limit):
+    def _read(self, name, limit, *, synchronize=None):
         d = self.directory(False)
         try:
             f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
@@ -387,7 +392,31 @@ class Preferences:
                 data = stream.read(limit + 1)
                 if len(data) > limit:
                     raise ValueError('Preference file too large')
-                return json.loads(data)
+                value = json.loads(data)
+                if synchronize is not None:
+                    # Retry durability of the exact selected rule file, not a
+                    # rewrite which might overwrite changes from another process.
+                    validate_rules(value)
+                    message = 'App settings changed; reopen the session'
+                    if value != synchronize:
+                        raise ValueError(message)
+                    fingerprint = lambda st: (st.st_dev, st.st_ino, st.st_mode,
+                                               st.st_uid, st.st_nlink, st.st_size,
+                                               st.st_mtime_ns, st.st_ctime_ns)
+                    if len(data) != s.st_size or fingerprint(s) != fingerprint(os.fstat(f)):
+                        raise ValueError(message)
+                    os.fsync(f)
+                    os.fsync(d)
+                    visible = self.directory(False)
+                    try:
+                        if (not os.path.samestat(os.fstat(d), os.fstat(visible))
+                                or fingerprint(s) != fingerprint(os.fstat(f))
+                                or fingerprint(s) != fingerprint(os.stat(name, dir_fd=visible,
+                                                                        follow_symlinks=False))):
+                            raise ValueError(message)
+                    finally:
+                        os.close(visible)
+                return value
         finally:
             os.close(d)
     def load(self):
@@ -409,7 +438,16 @@ class Preferences:
         self._write('controls.json', {'dnd':bool(dnd), 'sound':bool(sound)})
     def save_rules(self, rules):
         validate_rules(rules)
-        self._write('apps-v1.json', rules)
+        try:
+            self._write('apps-v1.json', rules)
+        except PreferenceSyncUncertain:
+            self.rules_sync_pending = True
+            raise
+        self.rules_sync_pending = False
+    def confirm_rules(self, expected):
+        validate_rules(expected)
+        self._read('apps-v1.json', RULE_BYTES, synchronize=expected)
+        self.rules_sync_pending = False
     def _write(self, target, data):
         d = self.directory(True)
         name = '.controls-' + secrets.token_hex(8)
@@ -423,7 +461,12 @@ class Preferences:
                 os.fsync(f)
             os.replace(name, target, src_dir_fd=d, dst_dir_fd=d)
             made = False
-            os.fsync(d)
+            try:
+                os.fsync(d)
+            except OSError as exc:
+                # The new file can already be visible. Do not report durable
+                # success and never try to undo the committed rename.
+                raise PreferenceSyncUncertain(exc.errno, 'Preference published; durability unconfirmed') from exc
         finally:
             if made:
                 os.unlink(name, dir_fd=d)
@@ -459,8 +502,25 @@ def change_app_mode(hub, prefs, key, mode):
         updated[key] = mode
     if updated != current:
         validate_rules(updated)
-        prefs.save_rules(updated)
+        try:
+            prefs.save_rules(updated)
+        except PreferenceSyncUncertain:
+            # Reconcile only a validated, exact copy of this user's requested
+            # change. A missing, invalid or externally changed file is not
+            # authority for changing the in-memory policy.
+            try:
+                observed = prefs.read_rules()
+            except (ValueError, OSError, RecursionError):
+                pass
+            else:
+                if observed == updated:
+                    hub.use_rules(observed)
+            raise  # The existing Apply UI must still report uncertainty.
         hub.use_rules(updated)
+    elif prefs.rules_sync_pending:
+        # An explicit second Apply of the same setting must actually check
+        # durability. No automatic retry, rollback, or config overwrite.
+        prefs.confirm_rules(current)
 
 class Sound:
     def __init__(self):
@@ -761,6 +821,7 @@ class DesktopView:
     def make_center(self):
         Gtk=self.Gtk
         w=Gtk.Window(title=tr('通知中心','Notification center'))
+        w.set_icon_name('org.mayos.NotificationCenter')
         # Publish one complete window and all its controls, or nothing. A
         # first-open exception must not turn a later request into a blank shell.
         try:

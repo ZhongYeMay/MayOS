@@ -41,8 +41,22 @@ struct Colors {
 }
 
 impl Colors {
-    fn new(dark: bool) -> Self {
-        if dark {
+    fn new(mode: i32) -> Self {
+        if mode == 2 {
+            Self {
+                bg: 0xd4d0c8,
+                card: 0xffffff,
+                border: 0x808080,
+                text: 0x141414,
+                muted: 0x444444,
+                active: 0xa6caf0,
+            }
+        } else if mode == 3 {
+            Self {
+                bg: 0x000000, card: 0x000000, border: 0xffffff,
+                text: 0xffffff, muted: 0xffffff, active: 0x404040,
+            }
+        } else if mode != 0 {
             Self {
                 bg: 0x222226,
                 card: 0x2c2c30,
@@ -484,7 +498,7 @@ pub extern "C" fn may_task_draw(x: i32, y: i32, w: i32, h: i32, dark: i32) {
     let canvas = Canvas {
         x,
         y,
-        colors: Colors::new(dark != 0),
+        colors: Colors::new(dark),
     };
     let c = &canvas.colors;
     canvas.rect(0, 0, w, h, c.bg);

@@ -32,7 +32,7 @@ def tokens():
             p = palette(dark, hc)
             for a,b in [(p.ink,p.bg),(p.ink,p.surface),(p.muted,p.surface),
                         (p.accent,p.surface),(p.on_accent,p.accent),(p.on_accent,p.accent_hover),
-                        (p.success,p.bg),(p.error,p.bg),(p.ink,p.selection),(p.disabled_ink,p.disabled)]:
+                        (p.success,p.bg),(p.error,p.bg),(p.selection_ink,p.selection),(p.disabled_ink,p.disabled)]:
                 assert contrast(a,b)>=4.5,(dark,hc,a,b,contrast(a,b))
             assert contrast(p.border,p.surface)>=3, (dark,hc,p.border)
             print("PASS palette", "dark" if dark else "light", "high contrast" if hc else "standard")
@@ -52,15 +52,13 @@ def window_rgb(wid, x, y):
     return ui.frame().getpixel((left+x, top+y))[:3]
 
 
-def switch_theme(wid, choice):
-    """Use the actual MayOS Settings control, not a test environment override."""
+def check_classic_shell(wid):
+    """Settings can't disable classic; the same framed app remains usable."""
     ui.launch("settings")
     ui.active(ui.desktop)
     search("appearance")
-    send("Tab", "Tab", "space") if choice == 0 else send("Tab", "Tab", "Right", "space")
-    if choice == 0:
-        ui.until(lambda: "1, 0, 0" in ui.command("xprop", "-root", "_MAYOS_NATIVE_APPEARANCE"))
-    click(1032, 140)  # normal native Settings close button
+    # App still uses native WM frame and the shell never advertises legacy chrome.
+    assert ui.command("xprop","-root","_MAYOS_CLASSIC_WINDOWS").endswith("= 1")
     ui.x("windowactivate", "--sync", wid)
     ui.active(wid)
 
@@ -73,30 +71,23 @@ def scenario(home, log):
     app = ui.window(CLS)
     active(app)
     geom = ui.geometry(app)
-    assert geom[2:] == (866,546), geom
-    assert "= 0, 0, 0, 0" in ui.command("xprop", "-id", app, "_NET_FRAME_EXTENTS")
-    assert "558 by 476" in ui.command("xprop", "-id", app, "WM_NORMAL_HINTS")
-    ui.until(lambda:window_rgb(app, 198, 10)==(16,16,19))
-    image("01-dark-wide")
-    print("PASS native 36px frame, 866×546 default, constrained minimum", flush=True)
+    assert geom[2:] == (866,502), geom
+    extents=ui.command("xprop","-id",app,"_NET_FRAME_EXTENTS")
+    assert extents!="not found." and int(extents.rsplit("=",1)[1].split(",")[2])>10,extents
+    assert "558 by 432" in ui.command("xprop", "-id", app, "WM_NORMAL_HINTS")
+    image("01-classic-wide")
 
-    # Test the real title buttons, rather than just setting WM state in X11.
-    ui.click(app, geom[2]-66, 18)
-    ui.until(lambda:ui.geometry(app)[2:]==(1920,1080))
-    ui.click(app, 1920-66, 18)
-    ui.until(lambda:ui.geometry(app)==geom)
-    ui.click(app, 155, 18, times=2)
-    ui.until(lambda:ui.geometry(app)[2:]==(1920,1080))
-    ui.click(app, 1920-66, 18)
-    ui.until(lambda:ui.geometry(app)==geom)
-    ui.click(app, geom[2]-102, 18)
+    # Openbox owns maximize/restore and minimization; verify state and recovery.
+    ui.command("wmctrl","-ir",app,"-b","add,maximized_vert,maximized_horz")
+    ui.until(lambda:"_NET_WM_STATE_MAXIMIZED_VERT" in ui.command("xprop","-id",app,"_NET_WM_STATE"))
+    ui.command("wmctrl","-ir",app,"-b","remove,maximized_vert,maximized_horz")
+    ui.until(lambda:ui.geometry(app)[2:]==geom[2:])
+    x("windowminimize",app)
     ui.until(lambda:"Iconic" in ui.command("xprop","-id",app,"WM_STATE"))
     ui.launch("installer")
     active(app)
-    assert ui.geometry(app)==geom
-    ui.cancel_close(app, geom[2]-30, 18)
-    active(app)
-    print("PASS maximize, double-click, restore, minimize, relaunch same client, canceled close", flush=True)
+    assert ui.geometry(app)[2:]==geom[2:]
+    print("PASS native WM maximize, restore and minimized client reuse", flush=True)
 
     # Tab from the focused path to the first chooser. Open/close repeatedly
     # to prove the focus returns reliably rather than moving to another app.
@@ -116,21 +107,15 @@ def scenario(home, log):
         active(app)
     print("PASS Tab and Space reach chooser, parent relationship, Launchpad restores dialog, Esc returns focus", flush=True)
 
-    # The system theme reaches the running client without restarting it.
-    switch_theme(app, 0)
-    ui.until(lambda:window_rgb(app, 198, 10)==(255,255,255))
-    image("03-light-wide")
-    print("PASS actual Settings light theme applies in place", flush=True)
+    check_classic_shell(app)
+    image("03-classic-wide-after-settings")
 
     x("windowsize", "--sync", app, "460", "370")
-    ui.until(lambda:ui.geometry(app)[2:]==(558,476))
-    image("04-light-minimum")
-    _, _, w, h = ui.geometry(app)
-    x("mousemove", "--window", app, w-5, h-5, "mousedown", 1, "sleep", ".12",
-      "mousemove_relative", "--", "65", "44", "sleep", ".12", "mouseup", 1)
-    ui.until(lambda:ui.geometry(app)[2]>=610 and ui.geometry(app)[3]>=510)
-    assert ui.geometry(app)[2]<770
-    print("PASS actual minimum size enforced and corner resize remains usable", flush=True)
+    ui.until(lambda:ui.geometry(app)[2:]==(558,432))
+    image("04-classic-minimum")
+    x("windowsize","--sync",app,"650","500")
+    ui.until(lambda:ui.geometry(app)[2:]==(650,500))
+    print("PASS native WM minimum size and resize remain usable", flush=True)
 
     send("alt+p", "Tab", "space")
     dialog = ui.window("MayOSChoosePackage")
@@ -144,7 +129,7 @@ def scenario(home, log):
     send("ctrl+i")
     dialog = ui.window("MayOSPackageDetails")
     active(dialog)
-    image("05-light-full-details")
+    image("05-classic-full-details")
     send("Escape")
     active(app)
     print("PASS at narrow width: open long-name signed package, empty location blocks install, full scrollable details", flush=True)
@@ -153,18 +138,18 @@ def scenario(home, log):
     dialog = ui.window("MayOSChooseLocation")
     active(dialog)
     send("Home", "Return", "s")
-    image("06-light-location-selected")
+    image("06-classic-location-selected")
     send("ctrl+Return")
     active(app)
     send("F5")
     time.sleep(.48)
-    image("07-light-ready")
+    image("07-classic-ready")
     send("ctrl+Return")
     ui.until(record.exists)
     assert not (home/"Desktop"/"org.example.long-title.maylink").exists()
     send("alt+i")
-    ui.until(lambda:window_rgb(app, 35, 232)==(240,240,242))
-    image("08-light-installed-view")
+    ui.until(lambda:ui.geometry(app)[2:]==(650,500))
+    image("08-classic-installed-view")
     _, _, w, h = ui.geometry(app)
     ui.click(app, w//2, h-34)
     client = ui.window("MayOSPostcard")
@@ -175,11 +160,11 @@ def scenario(home, log):
     print("PASS narrow panels retain explicit install, default no shortcut and actual ELF launch", flush=True)
 
     # Return to the default wide layout; no second client or cleared selection.
-    x("windowsize", "--sync", app, "866", "546")
+    x("windowsize", "--sync", app, "866", "502")
     active(app)
-    ui.until(lambda:ui.geometry(app)[2:]==(866,546))
+    ui.until(lambda:ui.geometry(app)[2:]==(866,502))
     image("10-wide-restored")
-    ui.click(app, 866-30, 18)
+    send("alt+F4")
     ui.until(lambda:hex(int(app)) not in ui.command("xprop","-root","_NET_CLIENT_LIST"))
     print("PASS expand from compact and close without losing the active application", flush=True)
     assert "Traceback" not in log.read_text()

@@ -28,6 +28,9 @@
 #include "task_manager.h"
 #ifdef MAYOS_LINUX
 #include "linux_icons.h"
+#ifdef MAYOS_INSTALLED_X11
+#include "linux_classic_icons.h"
+#endif
 #include "../linux/desktop_clock.h"
 #include "icon_mask.h"
 #else
@@ -76,6 +79,9 @@ static u32 pixels[W * H];
 static u32 bg = 0x050506, panel = 0x080809, ink = 0xf5f5f6, muted = 0xa1a1a5, line = 0x303033,
            accent = 0xececef, surface_high = 0x18181b, on_accent = 0x111113, selected_fill = 0x29292d;
 static int dark = 1, accent_choice = 0;
+#ifdef MAYOS_INSTALLED_X11
+static int legacy_dark_preference=1;
+#endif
 enum { DESKTOP_GRADIENT, DESKTOP_SOLID, DESKTOP_GRID, DESKTOP_BING, DESKTOP_MIKU,
 #ifdef MAYOS_INSTALLED_X11
        DESKTOP_FACTORY, DESKTOP_LOCAL, DESKTOP_ANIME_FIRST, DESKTOP_ANIME_LAST=DESKTOP_ANIME_FIRST+6,
@@ -83,6 +89,8 @@ enum { DESKTOP_GRADIENT, DESKTOP_SOLID, DESKTOP_GRID, DESKTOP_BING, DESKTOP_MIKU
        DESKTOP_STYLE_COUNT };
 #ifdef MAYOS_INSTALLED_X11
 static int desktop_style=DESKTOP_FACTORY;
+#define MAYOS_CLASSIC_CHROME_FIXED 1
+#define classic_windows 1 /* All installed wallpaper themes share the same chrome. */
 static int appearance_theme=0; /* zero is MayOS; 1..7 correspond to the seven work presets. */
 static u32 factory_wallpaper[W * H];
 static int factory_state;
@@ -111,9 +119,22 @@ static int appearance_slot(int style) {
     return style>=DESKTOP_ANIME_FIRST && style<=DESKTOP_ANIME_LAST ? style-DESKTOP_ANIME_FIRST+1 : -1;
 }
 #else
+#define classic_windows 0
 static int desktop_style=DESKTOP_BING;
 #endif
 static int pointer_size=0, show_brand=1, high_contrast=0;
+static int classic_ui(void) { return classic_windows; }
+/* Contrast or theme preferences are kept, but Classic is a complete light
+ * appearance. High contrast always takes priority. */
+static u32 ui_surface(u32 legacy,u32 classic) {
+    if (!classic_ui()) return legacy;
+    if (!high_contrast) return classic;
+    if (classic==MAY_CLASSIC_INK || classic==MAY_CLASSIC_MUTED || classic==MAY_CLASSIC_LINE) return ink;
+    if (classic==MAY_CLASSIC_SELECTION) return selected_fill;
+    return panel;
+}
+static u32 selection_ink(void) { return classic_ui()?(high_contrast?0x000000:MAY_CLASSIC_ON_SELECTION):ink; }
+static u32 hover_fill(void) { return classic_ui()?(high_contrast?panel:0xbecbd9):selected_fill; }
 static char wallpaper_date[9];
 static u32 daily_wallpaper[W * H];
 #ifdef MAYOS_INSTALLED_X11
@@ -400,7 +421,13 @@ static int preferences_save(void) {
 #ifdef MAYOS_INSTALLED_X11
     if (trial_old_scale >= 0) display_info.scale_mode = trial_old_scale;
 #endif
-    u32 raw[8] = {MAYOS_PREFS_MAGIC, (u32)dark, (u32)accent_choice,
+    u32 raw[8] = {MAYOS_PREFS_MAGIC,
+#ifdef MAYOS_INSTALLED_X11
+                  (u32)legacy_dark_preference,
+#else
+                  (u32)dark,
+#endif
+                  (u32)accent_choice,
                   (u32)desktop_style, (u32)pointer_size, (u32)show_brand,
                   (u32)high_contrast | ((u32)cursor_style << 8) |
                       ((u32)display_info.scale_mode << 16)
@@ -424,6 +451,9 @@ static void preferences_load(void) {
         ((raw[6] >> 8) & 3u) >= 3)
         return;
     dark = (int)raw[1];
+#ifdef MAYOS_INSTALLED_X11
+    legacy_dark_preference=dark;
+#endif
     accent_choice = (int)raw[2];
     desktop_style = (int)raw[3];
 #ifdef MAYOS_INSTALLED_X11
@@ -496,7 +526,7 @@ static void rect(int x, int y, int w, int h, u32 c) {
         for (int i = x; i < x + w; i++)
             pixels[j * W + i] = c;
 }
-#ifndef MAYOS_LINUX
+#if !defined(MAYOS_LINUX) || defined(MAYOS_INSTALLED_X11)
 static void border(int x, int y, int w, int h, u32 c) {
     rect(x, y, w, 1, c);
     rect(x, y + h - 1, w, 1, c);
@@ -635,7 +665,28 @@ static void soft_roundrect(int x, int y, int w, int h, int radius, u32 c) {
                 }
         }
 }
+/* Rectangular controls with a shallow keyline and top/bottom bevel. Draw
+ * only UI surfaces, never the image/icon primitive or the wallpaper. */
+static void ui_rect(int x,int y,int w,int h,int r,u32 c) {
+    if (classic_ui()) rect(x,y,w,h,c);
+    else soft_roundrect(x,y,w,h,r,c);
+}
+static void ui_bevel(int x,int y,int w,int h,u32 fill,int recess) {
+    if(w<=0 || h<=0) return;
+    u32 hi=high_contrast?ink:MAY_CLASSIC_HIGHLIGHT, hi2=high_contrast?ink:MAY_CLASSIC_BEVEL_LIGHT;
+    u32 lo=high_contrast?ink:MAY_CLASSIC_SHADOW, lo2=high_contrast?muted:MAY_CLASSIC_LINE;
+    rect(x,y,w,h,fill);
+    if(w<4 || h<4) return;
+    rect(x,y,w,1,recess?lo:hi); rect(x,y,1,h,recess?lo:hi);
+    rect(x,y+h-1,w,1,recess?hi:lo);rect(x+w-1,y,1,h,recess?hi:lo);
+    rect(x+1,y+1,w-2,1,recess?lo2:hi2);rect(x+1,y+1,1,h-2,recess?lo2:hi2);
+    rect(x+1,y+h-2,w-2,1,recess?hi2:lo2);rect(x+w-2,y+1,1,h-2,recess?hi2:lo2);
+}
 static void ui_card(int x, int y, int w, int h, int r, u32 fill) {
+    if (classic_ui()) {
+        ui_bevel(x,y,w,h,fill,fill==bg || fill==selected_fill);
+        return;
+    }
     soft_roundrect(x, y, w, h, r, line);
     soft_roundrect(x + 1, y + 1, w - 2, h - 2, r - 1, fill);
 }
@@ -891,7 +942,7 @@ void may_task_rect(int x, int y, int w, int h, u32 color) {
     rect(x, y, w, h, color);
 }
 void may_task_card(int x, int y, int w, int h, int radius, u32 color) {
-    soft_roundrect(x, y, w, h, radius, color);
+    ui_rect(x,y,w,h,radius,color);
 }
 #endif
 
@@ -1160,6 +1211,19 @@ static const unsigned char linux_icon_roles[] = {
     LINUX_ICON_LANGUAGE, LINUX_ICON_RESTORE,
 };
 enum { LINUX_ICON_DIRECT = sizeof(linux_icon_roles) / sizeof(linux_icon_roles[0]) };
+#ifdef MAYOS_INSTALLED_X11
+enum { LINUX_ICON_EXTRA=LINUX_ICON_DIRECT+LINUX_ICON_COUNT };
+static void classic_rgba(int x,int y,int size,const uint32_t *data,int mono,u32 color){
+    if(size<=0)return;
+    for(int j=0;j<size;j++)for(int i=0;i<size;i++){
+        int px=x+i,py=y+j;
+        if(px<0||px>=W||py<0||py>=H)continue;
+        unsigned sy=(2*j+1)*48/(2*size),sx=(2*i+1)*48/(2*size);
+        u32 rgba=data[sy*48+sx],a=rgba>>24;
+        if(a)pixels[py*W+px]=blend(pixels[py*W+px],mono?color:rgba&0xffffff,a);
+    }
+}
+#endif
 
 static void linux_paint_mask(int x, int y, int w, int h, const u8 *mask,
                              unsigned sw, unsigned sh, u32 color) {
@@ -1180,9 +1244,29 @@ static void linux_wordmark(int x, int y, int width, u32 color) {
 
 static void symbol(int x, int y, int kind, int size, u32 c) {
 #ifdef MAYOS_LINUX
+#ifdef MAYOS_INSTALLED_X11
+    if(kind>=LINUX_ICON_EXTRA && kind<LINUX_ICON_EXTRA+CLASSIC_EXTRA_COUNT){
+        if(high_contrast) {
+            int idx=kind==LINUX_ICON_EXTRA+CLASSIC_EXTRA_PACKAGE?LINUX_ICON_ARCHIVE:LINUX_ICON_DISPLAY;
+            linux_paint_mask(x,y,size,size,linux_classic_icon_alpha[idx],48,48,c);
+        } else classic_rgba(x,y,size,linux_classic_extra_rgba[kind-LINUX_ICON_EXTRA],0,c);
+        return;
+    }
+#endif
     if (kind < 0 || kind >= LINUX_ICON_DIRECT + LINUX_ICON_COUNT) return;
     int index = kind < LINUX_ICON_DIRECT ? linux_icon_roles[kind] : kind - LINUX_ICON_DIRECT;
-    linux_paint_mask(x, y, size, size, linux_icons[index], LINUX_ICON_SIZE, LINUX_ICON_SIZE, c);
+#ifdef MAYOS_INSTALLED_X11
+    /* State symbols and title controls remain crisp/tintable; apps, folders and
+     * device categories use their newly generated, licensed original pixels. */
+    int mono=high_contrast || index==LINUX_ICON_CLOSE || index==LINUX_ICON_MINIMIZE ||
+        index==LINUX_ICON_MAXIMIZE || index==LINUX_ICON_RESTORE || index==LINUX_ICON_WIFI ||
+        index==LINUX_ICON_OFFLINE || index==LINUX_ICON_POWER || index==LINUX_ICON_NOTIFICATIONS ||
+        index==LINUX_ICON_COMPLETE || index==LINUX_ICON_SEARCH;
+    if(mono)linux_paint_mask(x,y,size,size,linux_classic_icon_alpha[index],48,48,c);
+    else classic_rgba(x,y,size,linux_classic_icon_rgba[index],0,c);
+#else
+    linux_paint_mask(x,y,size,size,linux_icons[index],LINUX_ICON_SIZE,LINUX_ICON_SIZE,c);
+#endif
 #else
 #if MAYOS_MATERIAL_ICONS
     if (kind >= 0 && kind < (int)(sizeof(material_icons) / sizeof(material_icons[0])) && size > 0) {
@@ -1327,7 +1411,12 @@ static void icon(int x, int y, int kind, int size) {
 }
 static void button(int x, int y, int w, const char *s, int primary) {
     int height = COMPACT_CONTENT ? APP_PX(30) : 30;
-    if (primary) soft_roundrect(x, y, w, height, 10, accent);
+    if (classic_ui()) {
+        ui_bevel(x,y,w,height,panel,0);
+        if(primary && w>8) { rect(x+3,y+3,w-6,1,accent);rect(x+3,y+height-4,w-6,1,accent); }
+        text(x+12,y+4,s,ink); return;
+    }
+    if (primary) soft_roundrect(x,y,w,height,10,accent);
     else ui_card(x, y, w, height, 10, surface_high);
     text(x + 12, y + 4, s, primary ? on_accent : ink);
 }
@@ -1338,11 +1427,11 @@ static void language_grid(int x, int y, int width, int choice, u32 foreground, u
         int xx = x + (i % 2) * (cell + LANGUAGE_GAP);
         int yy = y + (i / 2) * LANGUAGE_ROW_H;
         ui_card(xx, yy, cell, LANGUAGE_CELL_H, 11, choice == i ? selected_fill : surface_high);
-        text_face(xx + 13, yy + 4, languages[i].name, foreground, (enum MayLocale)i);
-        text(xx + 13, yy + 24, languages[i].tag, secondary);
+        text_face(xx + 13, yy + 4, languages[i].name, choice==i&&classic_ui()?selection_ink():foreground, (enum MayLocale)i);
+        text(xx + 13, yy + 24, languages[i].tag, choice==i&&classic_ui()?selection_ink():secondary);
         if (choice == i) {
-            stroke(xx + cell - 30, yy + 22, xx + cell - 25, yy + 27, 2, foreground);
-            stroke(xx + cell - 25, yy + 27, xx + cell - 16, yy + 17, 2, foreground);
+            stroke(xx + cell - 30, yy + 22, xx + cell - 25, yy + 27, 2, classic_ui()?selection_ink():foreground);
+            stroke(xx + cell - 25, yy + 27, xx + cell - 16, yy + 17, 2, classic_ui()?selection_ink():foreground);
         }
     }
 }
@@ -1406,8 +1495,13 @@ enum DesktopMenu {
     MENU_INPUT, MENU_SHELL, MENU_NAVIGATE, MENU_VIEW, MENU_WINDOW, MENU_HELP, MENU_COUNT
 };
 
+#ifdef MAYOS_INSTALLED_X11
+#define DOCK_TOP (H - 43)
+#define DOCK_HEIGHT 43
+#else
 #define DOCK_TOP (H - 80)
 #define DOCK_HEIGHT 70
+#endif
 enum DockItem {
     DOCK_LAUNCHER, DOCK_FILES, DOCK_SETTINGS, DOCK_TERMINAL,
     DOCK_EDITOR, DOCK_EXPLORER, DOCK_TASK, DOCK_TRASH, DOCK_FIREFOX,
@@ -1427,8 +1521,12 @@ static int dock_level[DOCK_COUNT], dock_popup = -1;
 static int dock_layout(int items[DOCK_SLOT_COUNT]);
 static int dock_hit(int x, int y);
 static int dock_slot_x(int slot, int count) {
+#ifdef MAYOS_INSTALLED_X11
+    return 8+slot*57+(slot==count-1?14:0);
+#else
     return (W - (16 + count * 57 + 14)) / 2 + 9 + slot * 57 +
            (slot == count - 1 ? 14 : 0);
+#endif
 }
 /* Keep the original logical client layouts in one coordinate space.
  * Installed windows shorten only their title strip, not the outer bounds. */
@@ -1452,6 +1550,10 @@ static WindowBar window_bar(int id) {
      * DPI and adequate logical drag space on the smaller desktop modes. */
     int scale = display.scale_percent;
     scale = scale < 100 ? 100 : scale > 150 ? 150 : scale;
+    if (classic_windows) {
+        int h=title_px(25,scale), b=title_px(20,scale);
+        return (WindowBar){h,scale,b,(h-b)/2,title_px(13,scale),0};
+    }
     int height = title_px(CHROME_TITLE, scale), button = title_px(CHROME_CONTROL, scale);
     return (WindowBar){height, scale, button, (height - button) / 2,
                        title_px(CHROME_ICON, scale), title_px(CHROME_HOVER_RADIUS, scale)};
@@ -2546,10 +2648,16 @@ static void shell(void) {
     } else if (!strcmp(c, "angelkawaii") && argc == 1) {
         open_easter(EGG_TENSHI);
     } else if (!strcmp(c, "theme") && argc > 1) {
+#ifdef MAYOS_INSTALLED_X11
+        if (!strcmp(argv[1],"classic") || !strcmp(argv[1],"contrast")) {
+            high_contrast=!strcmp(argv[1],"contrast"); preferences_save();
+        } else emit("Usage: theme classic|contrast");
+#else
         if (!strcmp(argv[1], "light") || !strcmp(argv[1], "dark")) {
             dark = !strcmp(argv[1], "dark");
             preferences_save();
         } else emit("Usage: theme light|dark");
+#endif
     } else if (!strcmp(c, "reboot")) {
         request_power_action(POWER_RESTART);
     } else if (!strcmp(c, "shutdown")) {
@@ -2682,6 +2790,9 @@ static u32 theme_accent(int dark_theme, int choice) {
     return dark_theme ? dark_primary[choice] : light_primary[choice];
 }
 static void palette(void) {
+#ifdef MAYOS_INSTALLED_X11
+    dark=!!high_contrast; /* Any old theme-dependent branch has one visual preference. */
+#endif
     bg = dark ? MAY_DARK_BACKGROUND : 0xf5f5f6;
     panel = dark ? MAY_DARK_PANEL : 0xffffff;
     surface_high = dark ? MAY_DARK_SURFACE : 0xf0f0f2;
@@ -2693,6 +2804,16 @@ static void palette(void) {
     selected_fill = dark ? MAY_DARK_SELECTION : 0xe4e4e8;
     if (accent_choice == 6)
         selected_fill = dark ? MAY_MIKU_DARK_SELECTION : MAY_MIKU_LIGHT_SELECTION;
+    if (classic_ui()) {
+        bg=MAY_CLASSIC_BACKGROUND; panel=MAY_CLASSIC_PANEL; surface_high=MAY_CLASSIC_SURFACE;
+        ink=MAY_CLASSIC_INK;muted=MAY_CLASSIC_MUTED;line=MAY_CLASSIC_LINE;
+        accent=MAY_CLASSIC_ACTION;on_accent=MAY_CLASSIC_ON_ACTION;selected_fill=MAY_CLASSIC_SELECTION;
+    }
+    if (classic_ui() && high_contrast) {
+        bg=panel=surface_high=0x000000;ink=muted=line=0xffffff;
+        accent=MAY_CLASSIC_HC_ACTION;on_accent=0x000000;selected_fill=0xffffff;
+        return;
+    }
     if (high_contrast) {
         ink = dark ? 0xffffff : 0x08080a;
         muted = dark ? 0xf1f1f3 : 0x222225;
@@ -2732,7 +2853,7 @@ static void desktop_wallpaper(void) {
         const u32 *frame=high_contrast?NULL:slot>=0 && local_slot==slot && local_picture_ready
                          ?local_wallpaper:factory_frame();
         if (frame) memcpy(pixels,frame,sizeof(factory_wallpaper));
-        else rect(0,0,W,H,bg);
+        else rect(0,0,W,H,high_contrast?bg:dark?MAY_DARK_BACKGROUND:0xf5f5f6);
         return;
     }
     if (desktop_style == DESKTOP_MIKU) {
@@ -2763,9 +2884,9 @@ static void desktop_wallpaper(void) {
             }
         }
     } else if (desktop_style == DESKTOP_SOLID) {
-        rect(0, 0, W, H, bg);
+        rect(0, 0, W, H, dark?MAY_DARK_BACKGROUND:0xf5f5f6);
     } else {
-        rect(0, 0, W, H, bg);
+        rect(0, 0, W, H, dark?MAY_DARK_BACKGROUND:0xf5f5f6);
         for (int x = 0; x < W; x += 64) rect(x, 42, 1, H - 42, line);
         for (int y = 42; y < H; y += 64) rect(0, y, W, 1, line);
     }
@@ -2852,7 +2973,7 @@ static void desktop_links(void) {
     for (int i=0; i<count; ++i) {
         int x=link_x(i), y=link_y(i);
         if (inside(mx,my,x,y,114,85)) ui_card(x,y-4,114,88,14,selected_fill);
-        soft_roundrect(x+31,y,52,52,13,surface_high);
+        ui_bevel(x+31,y,52,52,surface_high,0);
         for (int pixel=0; pixel<256; ++pixel)
             if (links[i].mask[pixel/4] & (8>>(pixel%4)))
                 rect(x+33+pixel%16*3,y+2+pixel/16*3,3,3,ink);
@@ -2882,8 +3003,9 @@ static int desktop_link_click(void) {
 #endif
 static void desktop(int background) {
     if (background) desktop_wallpaper();
-    rect(0, 0, W, 32, dark ? 0x050506 : 0xf9f9fb);
-    rect(0, 31, W, 1, accent_choice == 6 && !high_contrast ? MAY_MIKU_AQUA : dark ? 0x171719 : line);
+    rect(0, 0, W, 32, ui_surface(dark ? 0x050506 : 0xf9f9fb,panel));
+    rect(0,31,W,1,ui_surface(accent_choice==6 && !high_contrast?MAY_MIKU_AQUA:dark?0x171719:line,line));
+    if(classic_ui())rect(0,0,W,1,ink==0xffffff?ink:MAY_CLASSIC_HIGHLIGHT);
     /* Compact monitor mark and dynamically spaced menus.  Never place a
        label at a guessed x coordinate: font metrics decide the next origin. */
     int menu_x = 6;
@@ -2903,13 +3025,13 @@ static void desktop(int background) {
 #endif
         menu_left[i] = menu_x;
         menu_right[i] = menu_x + width;
-        if (active_menu == i || (active_menu < 0 && inside(mx, my, menu_x, 1, width, 30)))
-            soft_roundrect(menu_x, 2, width, 28, 8, selected_fill);
+        int menu_hot=active_menu==i || (active_menu<0 && inside(mx,my,menu_x,1,width,30));
+        if(menu_hot) ui_rect(menu_x,2,width,28,8,selected_fill);
 #ifdef MAYOS_LINUX
-        if (branded) linux_wordmark(menu_x + 11, 7, 62, ink);
+        if (branded) linux_wordmark(menu_x + 11, 7, 62, menu_hot?selection_ink():ink);
         else
 #endif
-            text(menu_x + padding, 6, label, active_menu == i || i == MENU_APP ? ink : muted);
+            text(menu_x + padding, 6, label, menu_hot?selection_ink():i==MENU_APP?ink:muted);
         menu_x += width + 2;
     }
 #ifndef MAYOS_LINUX
@@ -2926,12 +3048,19 @@ static void desktop(int background) {
         if (!files[i].used || files[i].parent != 2) continue;
         int x = 125 + (count % 5) * 124, y = 96 + (count / 5) * 100;
         int hover = inside(mx, my, x, y, 104, 90);
-        if ((desktop_style == DESKTOP_BING && wallpaper_date[0]) || desktop_style == DESKTOP_MIKU || selected == i || hover ||
-            (desktop_note_selected && !strcmp(files[i].name, "Notes.txt")))
+        int highlighted=selected==i || hover || (desktop_note_selected && !strcmp(files[i].name,"Notes.txt"));
+        if (classic_ui()) {
+            /* The classic dark glyph needs its own neutral surface on both
+             * dark factory and busy anime/photo wallpapers. Keep the
+             * original pointer/selection bounds and the adaptive caption. */
+            if(highlighted)ui_card(x,y-3,104,82,2,selected_fill);
+            ui_card(x+21,y,50,50,2,panel);
+        } else if ((desktop_style == DESKTOP_BING && wallpaper_date[0]) || desktop_style == DESKTOP_MIKU || highlighted)
             ui_card(x + 12, y - 3, 68, 79, 17, selected_fill);
         icon(x + 21, y, files[i].dir ? 0 : 5, 50);
 #ifdef MAYOS_INSTALLED_X11
-        desktop_caption(x, y + 58, files[i].name);
+        int caption_width=text_width(files[i].name);
+        desktop_caption(classic_ui()&&caption_width<104?x+(104-caption_width)/2:x,y+58,files[i].name);
 #else
         text(x, y + 58, files[i].name, ink);
 #endif
@@ -2986,6 +3115,7 @@ static Window client_window(int id) {
 
 static int window_control_x(const Window *w, WindowBar bar, int index) {
 #ifdef MAYOS_INSTALLED_X11
+    if (classic_windows) return w->w-title_px(4,bar.scale)-(3-index)*(bar.button+title_px(2,bar.scale));
     return w->w - title_px(chrome_control_offset(index), bar.scale);
 #else
     return w->w - 14 - bar.button - (2 - index) * (bar.button + 3);
@@ -2998,25 +3128,46 @@ static int window_control_hit(const Window *w, WindowBar bar, int index, int x, 
 }
 
 #ifdef MAYOS_INSTALLED_X11
+/* The in-shell frame mirrors MayOS Classic's native WM decorations. */
+static void classic_strip(int x,int y,int w,int h,int active) {
+    if (high_contrast) { rect(x,y,w,h,active?ink:panel); return; }
+    u32 a=active?MAY_CLASSIC_CAPTION_START:MAY_CLASSIC_INACTIVE_START;
+    u32 b=active?MAY_CLASSIC_CAPTION_END:MAY_CLASSIC_INACTIVE_END;
+    for(int i=0;i<w;i++)rect(x+i,y,1,h,blend(a,b,(u32)(i*255/(w>1?w-1:1))));
+}
 static void window_caption(const Window *w, WindowBar bar, int id) {
     int inset = title_px(CHROME_INSET, bar.scale);
-    rect(w->x + inset, w->y + bar.height - 1, w->w - 2 * inset, 1, line);
+    int hot=focus==id && platform_menu()->app==NATIVE_NONE;
+    if (classic_windows) {
+        inset=title_px(5,bar.scale);
+        classic_strip(w->x+3,w->y+3,w->w-6,bar.height-3,hot);
+        rect(w->x+1,w->y+bar.height-1,w->w-2,1,high_contrast?ink:MAY_CLASSIC_SHADOW);
+    } else rect(w->x + inset, w->y + bar.height - 1, w->w - 2 * inset, 1, line);
     const int icons[] = {0, 1, 2, 5, 4,
 #ifdef MAYOS_TASK_MANAGER
                          11,
 #endif
                          LINUX_ICON_DIRECT + LINUX_ICON_CALCULATOR};
     _Static_assert(sizeof(icons) / sizeof(*icons) == WINDOW_COUNT, "Missing title icon");
-    symbol(w->x + inset, w->y + (bar.height - bar.icon) / 2, icons[id], bar.icon, muted);
+    u32 caption=classic_windows?(high_contrast?(hot?panel:ink):hot?0xffffff:0x141414):(focus==id?ink:muted);
+    symbol(w->x + inset, w->y + (bar.height - bar.icon) / 2, icons[id], bar.icon, classic_windows?caption:muted);
     int x = w->x + title_px(CHROME_TEXT, bar.scale);
     int right = w->x + window_control_x(w, bar, 0) - title_px(8, bar.scale);
     int h = title_px(19, bar.scale), cell = title_px(8, bar.scale);
     const char *title = window_menu_name(id);
+    if (classic_windows) {
+        h=title_px(17,bar.scale); cell=title_px(8,bar.scale);
+        int left=w->x+inset+bar.icon+title_px(5,bar.scale), span=0;
+        for(const char *p=title;*p;)span+=glyph_width(may_utf8_next(&p))/8*cell;
+        x=left;
+        if(x+span>right)x=right-span;
+        if(x<left)x=left;
+    }
     while (*title) {
         int cp = may_utf8_next(&title), src = glyph_width(cp), advance = src / 8 * cell;
         if (x + advance > right) break;
         app_glyph(x, w->y + (bar.height - h) / 2, glyph_pixels(cp, display_language),
-                  16, src, 20, advance, h, focus == id ? ink : muted);
+                  16, src, 20, advance, h, caption);
         x += advance;
     }
 }
@@ -3053,8 +3204,12 @@ static void frame(int id) {
 #ifdef MAYOS_LINUX
     u32 edge = focus == id && !high_contrast
         ? (dark ? 0x5b5c64 : 0xa6a8b0) : line;
-    soft_roundrect(w->x, w->y, w->w, w->h, WINDOW_RADIUS, edge);
-    soft_roundrect(w->x + 1, w->y + 1, w->w - 2, w->h - 2, WINDOW_RADIUS - 1, panel);
+    if (classic_windows) {
+        ui_bevel(w->x,w->y,w->w,w->h,panel,0);
+    } else {
+        soft_roundrect(w->x, w->y, w->w, w->h, WINDOW_RADIUS, edge);
+        soft_roundrect(w->x + 1, w->y + 1, w->w - 2, w->h - 2, WINDOW_RADIUS - 1, panel);
+    }
 #else
     soft_roundrect(w->x + 8, w->y + 12, w->w, w->h, 25,
                    dark ? 0x010102 : 0xcccdd1);
@@ -3081,6 +3236,15 @@ static void frame(int id) {
     for (int i = 0; i < 3; i++) {
         int x = w->x + window_control_x(w, bar, i), y = w->y + bar.top;
         int hover = focus == id && window_control_hit(w, bar, i, mx, my);
+#ifdef MAYOS_INSTALLED_X11
+        if (classic_windows) {
+            int hot=focus==id && platform_menu()->app==NATIVE_NONE;
+            u32 fg=ink;
+            ui_bevel(x,y,bar.button,bar.button,panel,hover&&hot);
+            symbol(x+(bar.button-bar.icon+1)/2,w->y+(bar.height-bar.icon)/2,kinds[i],bar.icon,fg);
+            continue;
+        }
+#endif
         if (hover) soft_roundrect(x, y, bar.button, bar.button, bar.radius, selected_fill);
 #ifdef MAYOS_INSTALLED_X11
         symbol(x + (bar.button - bar.icon + 1) / 2, w->y + (bar.height - bar.icon) / 2,
@@ -3747,10 +3911,13 @@ static void files_draw(Window *w) {
 #endif
 static void terminal_draw(Window *w) {
     int x = w->x + 1, y = w->y + APP_ORIGIN;
-    rect(x, y, w->w - 2, w->h - APP_ORIGIN - 1, dark ? 0x09090a : 0xf6f6f8);
+    rect(x,y,w->w-2,w->h-APP_ORIGIN-1,classic_ui()?panel:ui_surface(dark?0x09090a:0xf6f6f8,bg));
     int rows = (w->h - 108) / APP_PX(21);
 #ifdef MAYOS_INSTALLED_X11
     linux_shell_tabs(w);
+    /* A real terminal is a black text viewport enclosed by classic panel
+     * and recessed field; it must not inherit gray dialog background. */
+    ui_bevel(x+4,y+42,w->w-10,w->h-APP_ORIGIN-72,0x000000,1);
     if (linux_term_view) { linux_shell_draw(w); return; }
     y += 43;
     rows = (w->h - 151) / APP_PX(21);
@@ -3762,14 +3929,14 @@ static void terminal_draw(Window *w) {
     if (start < 0)
         start = 0;
     for (int i = start; i < end; i++)
-        text(x + 18, y + 12 + (i - start) * APP_PX(21), output[i], ink);
-    int py = w->y + w->h - 48;
-    int xx = text(x + 18, py, profile_name, accent);
-    xx = text(xx, py, "@mayos", accent);
-    xx = text(xx, py, ":~ $ ", muted);
-    text(xx, py, command, ink);
-    if (ticks % 100 < 55)
-        rect(xx + cmdlen * APP_CELL, py + 3, APP_PX(7), APP_PX(16), accent);
+        text(x+18,y+12+(i-start)*APP_PX(21),output[i],classic_ui()?0xe8e8e8:ink);
+    int py=w->y+w->h-48;
+    u32 console_fg=classic_ui()?0xe8e8e8:ink,console_mark=classic_ui()?(high_contrast?0xffff00:0xffffff):accent;
+    int xx=text(x+18,py,profile_name,console_mark);
+    xx=text(xx,py,"@mayos",console_mark);
+    xx=text(xx,py,":~ $ ",classic_ui()?0xc4c4c4:muted);
+    text(xx,py,command,console_fg);
+    if(ticks%100<55)rect(xx+cmdlen*APP_CELL,py+3,APP_PX(7),APP_PX(16),console_mark);
     rect(x + 1, w->y + w->h - 29, w->w - 4, 1, line);
     text(x + 18, w->y + w->h - 24, "MayShell / " PLATFORM_SHORT, muted);
     text(x + w->w - 220, w->y + w->h - 24, "↑ 历史   ↓ 清空   F1 终端", muted);
@@ -3985,7 +4152,7 @@ static int editor_ime_top(const Window *w) { return w->y + w->h - EDIT_IME_HEIGH
 static int editor_ime_cell(const Window *w) { return (w->w - 68) / IME_PAGE; }
 
 static void ime_draw(const MayIme *ime, int x, int y, int width) {
-    ui_card(x, y, width, EDIT_IME_HEIGHT, 15, dark ? 0x111114 : 0xffffff);
+    ui_card(x, y, width, EDIT_IME_HEIGHT, 15, ui_surface(dark ? 0x111114 : 0xffffff,panel));
     const char *raw = ime->raw;
     char phonetic[IME_TEXT];
     if (ime->mode == IME_ZHUYIN) {
@@ -4018,7 +4185,7 @@ static void ime_draw(const MayIme *ime, int x, int y, int width) {
         ui_card(left, y + 47, span, 35, 9, base + i == ime->selected ? selected_fill : surface_high);
         char label[] = {(char)('1' + i), 0};
         int numbered = !single && ime->mode != IME_ZHUYIN && ime->mode != IME_UNICODE;
-        if (numbered) text(left + 8, y + 54, label, muted);
+        if (numbered) text(left+8,y+54,label,base+i==ime->selected?selection_ink():muted);
         char candidate[IME_TEXT];
         if (ime_word(&choices, base + i, candidate)) {
             char *end = candidate;
@@ -4031,7 +4198,7 @@ static void ime_draw(const MayIme *ime, int x, int y, int width) {
                 end = (char *)scan;
             }
             *end = 0;
-            text(left + (numbered ? 23 : 8), y + 54, candidate, ink);
+            text(left + (numbered ? 23 : 8), y + 54, candidate, base+i==ime->selected?selection_ink():ink);
         }
     }
 }
@@ -4158,7 +4325,7 @@ static void editor_body(Window *w, int bottom) {
             char scalar[5];
             unsigned size = may_utf8_put(scalar, cell.cp);
             scalar[size] = 0;
-            text(px, py, scalar, ink);
+            text(px, py, scalar, i>=low&&i<high?selection_ink():ink);
         }
         if (i == caret && focus == 3 && ticks % 100 < 55) rect(px, py + 2, 2, APP_PX(18), accent);
     }
@@ -4379,7 +4546,7 @@ static void calculator_draw(Window *w) {
         int left = x + tab * CALC_TAB;
         ui_card(left, y + 57, CALC_TAB_W, APP_PX(32), 9, tab == calculator_units ? selected_fill : surface_high);
         center_text(left, CALC_TAB_W, y + 62, tab ? pointer_label("单位换算", "Convert") :
-                    pointer_label("标准", "Standard"), ink);
+                    pointer_label("标准", "Standard"), tab==calculator_units?selection_ink():ink);
     }
     ui_card(x, y + 97, CALC_PANEL_W, APP_PX(76), 13, bg);
     if (!calculator_units && current->pending) {
@@ -4403,7 +4570,7 @@ static void calculator_draw(Window *w) {
         int left = x + (i % 4) * CALC_COL, top = y + CALC_KEYS_Y + (i / 4) * CALC_ROW;
         int available = calculator_key_available(calculator_buttons[i].key);
         int hover = available && inside(mx, my, left, top, CALC_KEY_W, CALC_KEY_H);
-        ui_card(left, top, CALC_KEY_W, CALC_KEY_H, 10, hover || (i == 19 && available) ? selected_fill : surface_high);
+        ui_card(left, top, CALC_KEY_W, CALC_KEY_H, 10, hover ? hover_fill():surface_high);
         center_text(left, CALC_KEY_W, top + 8, calculator_buttons[i].label, available ? ink : muted);
     }
 
@@ -4416,7 +4583,7 @@ static void calculator_draw(Window *w) {
             snprintf(pair, sizeof(pair), "%s / %s", calculator_conversions[i].from, calculator_conversions[i].to);
             int left = right + 12 + (i % 2) * 95, top = y + 106 + (i / 2) * 41;
             ui_card(left, top, 88, 32, 9, i == conversion_kind ? selected_fill : surface_high);
-            center_text(left, 88, top + 6, pair, ink);
+            center_text(left,88,top+6,pair,i==conversion_kind?selection_ink():ink);
         }
         ui_card(right + 12, y + 195, CALC_DETAILS_W - 24, 31, 9, surface_high);
         center_text(right + 12, CALC_DETAILS_W - 24, y + 201, pointer_label("交换单位", "Swap units"), ink);
@@ -4544,7 +4711,10 @@ static int dock_hit(int x, int y) {
 static int dock_popup_left(int item) {
     int items[DOCK_SLOT_COUNT], count = dock_layout(items);
     for (int slot = 0; slot < count; slot++)
-        if (items[slot] == item) return dock_slot_x(slot, count) + 25 - 91;
+        if(items[slot]==item){
+            int left=dock_slot_x(slot,count)+25-91;
+            return left<0?0:left>W-182?W-182:left;
+        }
     return -1;
 }
 
@@ -4578,9 +4748,10 @@ static void taskbar(void) {
     int items[DOCK_SLOT_COUNT], count = dock_layout(items);
     int width = 16 + count * 57 + 14, left = (W - width) / 2, top = DOCK_TOP;
 #ifndef MAYOS_LINUX
-    soft_roundrect(left + 3, top + 8, width, DOCK_HEIGHT, 25, dark ? 0x010102 : 0xc0c0c6);
+    ui_rect(left + 3, top + 8, width, DOCK_HEIGHT, 25, dark ? 0x010102 : 0xc0c0c6);
 #endif
-    ui_card(left, top, width, DOCK_HEIGHT, 24, dark ? 0x0e0e11 : 0xf7f7f9);
+    if(classic_ui())ui_bevel(0,top,W,H-top,panel,0);
+    else ui_card(left, top, width, DOCK_HEIGHT,24,ui_surface(dark?0x0e0e11:0xf7f7f9,panel));
     const int kinds[] = {6, 0, 1, 2, 5, 4, 11, 3,
 #ifdef MAYOS_LINUX
                          LINUX_ICON_DIRECT + LINUX_ICON_FIREFOX
@@ -4592,7 +4763,7 @@ static void taskbar(void) {
                          LINUX_ICON_DIRECT + LINUX_ICON_SCREENSHOT, LINUX_ICON_DIRECT + LINUX_ICON_ARCHIVE,
                          LINUX_ICON_DIRECT + LINUX_ICON_PDF, LINUX_ICON_DIRECT + LINUX_ICON_CLOCK,
                          LINUX_ICON_DIRECT + LINUX_ICON_PAINT, LINUX_ICON_DIRECT + LINUX_ICON_PLAYER,
-                         LINUX_ICON_DIRECT + LINUX_ICON_TARGET_DISK, LINUX_ICON_DIRECT + LINUX_ICON_DISPLAY
+                         LINUX_ICON_EXTRA+CLASSIC_EXTRA_PACKAGE, LINUX_ICON_EXTRA+CLASSIC_EXTRA_DEVICE
 #endif
     };
     const char *const labels[] = {pointer_label("应用启动台", "Launchpad"), L(FILES),
@@ -4614,17 +4785,25 @@ static void taskbar(void) {
     for (int slot = 0; slot < count; slot++) {
         int i = items[slot], x = dock_slot_x(slot, count);
         int state = dock_state(i), active = state == MAY_WINDOW_FOCUSED;
-        if (i == DOCK_TRASH) rect(x - 11, top + 15, 1, 39, line);
-        if (active || i == hovered)
-            soft_roundrect(x, top + 5, 50, 54, 15, active ? selected_fill : surface_high);
-        int size = 34 + dock_level[i] * 6 / 256;
-        symbol(x + (50 - size) / 2, top + 15 - (size - 34), kinds[i], size, active ? ink : muted);
-        if (state == MAY_WINDOW_MINIMIZED) rect(x + 21, top + 61, 9, 2, muted);
-        else if (state != MAY_WINDOW_CLOSED) circle(x + 25, top + 62, 2, active ? ink : muted);
+        if(classic_ui()){
+            if(i==DOCK_TRASH)rect(x-9,top+5,1,32,line);
+            ui_bevel(x,top+3,50,36,i==hovered?hover_fill():panel,active);
+            symbol(x+13,top+7,kinds[i],24,ink);
+            if(state!=MAY_WINDOW_CLOSED)rect(x+19,top+34,12,state==MAY_WINDOW_MINIMIZED?1:2,active?accent:ink);
+        }else{
+            if(i==DOCK_TRASH)rect(x-11,top+15,1,39,line);
+            if(active||i==hovered)ui_rect(x,top+5,50,54,15,active?selected_fill:surface_high);
+            int size=34+dock_level[i]*6/256;
+            symbol(x+(50-size)/2,top+15-(size-34),kinds[i],size,active?ink:muted);
+            if(state==MAY_WINDOW_MINIMIZED)rect(x+21,top+61,9,2,muted);
+            else if(state!=MAY_WINDOW_CLOSED)circle(x+25,top+62,2,active?ink:muted);
+        }
         if (i == hovered && !start_open) {
             const char *label = labels[i];
             int label_width = text_width(label) + 24;
-            int lx = x + 25 - label_width / 2;
+            int lx = x+25-label_width/2;
+            if(lx<2)lx=2;
+            if(lx+label_width>W-2)lx=W-2-label_width;
             ui_card(lx, top - 38, label_width, 28, 9, panel);
             center_text(lx, label_width, top - 34, label, ink);
         }
@@ -4638,8 +4817,8 @@ static void taskbar(void) {
             int y = top - 104 + row * 30;
             int enabled = dock_action_enabled(state, row);
             if (enabled && inside(mx, my, popup + 4, y, 174, 29))
-                soft_roundrect(popup + 4, y, 174, 29, 6, selected_fill);
-            text(popup + 12, y + 4, rows[row], enabled ? ink : muted);
+                ui_rect(popup + 4, y, 174, 29, 6, selected_fill);
+            text(popup+12,y+4,rows[row],enabled?(inside(mx,my,popup+4,y,174,29)?selection_ink():ink):muted);
         }
     }
 }
@@ -4692,8 +4871,13 @@ static void status_panel_draw(void) {
         button(x + 19, y + 193, 145, browser_button(), 0);
     } else if (top_panel == 3) {
         text(x + 21, y + 74, "系统主题", ink);
+#ifdef MAYOS_INSTALLED_X11
+        button(x+19,y+108,126,pointer_label("经典蓝","Classic"),!high_contrast);
+        button(x+161,y+108,126,pointer_label("高对比度","High contrast"),high_contrast);
+#else
         button(x + 19, y + 108, 126, "深色", dark);
         button(x + 161, y + 108, 126, "浅色", !dark);
+#endif
         text(x + 21, y + 160, "主题变化会按现有设置规则保存", muted);
         button(x + 19, y + 193, 145, "更多外观设置", 0);
     } else if (top_panel == 4) {
@@ -4773,9 +4957,9 @@ static int apps_list(AppEntry *result) {
 #endif
         {APP_TRASH, 3, L(TRASH), "trash recycle 回收站"},
 #ifdef MAYOS_INSTALLED_X11
-        {APP_DEVICES, LINUX_ICON_DIRECT + LINUX_ICON_DISPLAY, pointer_label("设备管理器", "Device Manager"),
+        {APP_DEVICES, LINUX_ICON_EXTRA+CLASSIC_EXTRA_DEVICE, pointer_label("设备管理器", "Device Manager"),
          "devices hardware device manager drivers usb pci sdio pnp shebei qudong 设备 管理器 硬件 驱动"},
-        {APP_PORTABLE, LINUX_ICON_DIRECT + LINUX_ICON_TARGET_DISK, pointer_label("软件包安装器", "Package Installer"),
+        {APP_PORTABLE, LINUX_ICON_EXTRA+CLASSIC_EXTRA_PACKAGE, pointer_label("软件包安装器", "Package Installer"),
          "portable apps install installer package linux deb mayapp 便携 应用 软件 安装 安装器"},
 #endif
     };
@@ -4916,14 +5100,17 @@ static void launch_app(enum AppId id) {
     serial("MayOS: launcher application opened\n");
 }
 
+#ifdef MAYOS_INSTALLED_X11
+#define LAUNCHER_WIDTH 638
+#define LAUNCHER_HEIGHT 450
+#define LAUNCHER_X 6
+#define LAUNCHER_Y (DOCK_TOP-LAUNCHER_HEIGHT-3)
+#define LAUNCHER_COLUMNS 2
+#define LAUNCHER_TILE_WIDTH 291
+#else
 #define LAUNCHER_WIDTH 856
 #define LAUNCHER_X ((W - LAUNCHER_WIDTH) / 2)
 #define LAUNCHER_Y 112
-#ifdef MAYOS_INSTALLED_X11
-#define LAUNCHER_HEIGHT 450
-#define LAUNCHER_COLUMNS 5
-#define LAUNCHER_TILE_WIDTH 151
-#else
 #define LAUNCHER_HEIGHT 390
 #define LAUNCHER_COLUMNS 4
 #define LAUNCHER_TILE_WIDTH 194
@@ -4931,19 +5118,34 @@ static void launch_app(enum AppId id) {
 /* The fourth row stays inside the small-display launcher without hiding apps.
  * Draw and hit-test share the same pitch and column count. */
 static int launcher_dense;
+#ifdef MAYOS_INSTALLED_X11
+#define LAUNCHER_TILE_HEIGHT (launcher_dense ? 29 : 32)
+#else
 #define LAUNCHER_TILE_HEIGHT (launcher_dense ? 74 : 94)
+#endif
 static int launcher_tile_x(int index) {
     return LAUNCHER_X + 25 + index % LAUNCHER_COLUMNS * ((LAUNCHER_WIDTH - 50) / LAUNCHER_COLUMNS);
 }
-static int launcher_tile_y(int index) { return LAUNCHER_Y + 128 + index / LAUNCHER_COLUMNS * (launcher_dense ? 79 : 106); }
+static int launcher_tile_y(int index) {
+#ifdef MAYOS_INSTALLED_X11
+    return LAUNCHER_Y+120+index/LAUNCHER_COLUMNS*(launcher_dense?31:34);
+#else
+    return LAUNCHER_Y+128+index/LAUNCHER_COLUMNS*(launcher_dense?79:106);
+#endif
+}
 static void start_draw(void) {
     int x = LAUNCHER_X, y = LAUNCHER_Y;
 #ifndef MAYOS_LINUX
-    soft_roundrect(x + 5, y + 8, LAUNCHER_WIDTH, LAUNCHER_HEIGHT, 24, dark ? 0x020203 : 0xc8c8cb);
+    ui_rect(x + 5, y + 8, LAUNCHER_WIDTH, LAUNCHER_HEIGHT, 24, dark ? 0x020203 : 0xc8c8cb);
 #endif
     ui_card(x, y, LAUNCHER_WIDTH, LAUNCHER_HEIGHT, 24, panel);
-    heading_text(x + 25, y + 18, pointer_label("应用启动台", "Application launcher"), ink);
-    symbol(x + LAUNCHER_WIDTH - 42, y + 20, 14, 21, muted);
+#ifdef MAYOS_INSTALLED_X11
+    classic_strip(x+3,y+3,LAUNCHER_WIDTH-6,43,1);
+    text(x+12,y+17,pointer_label("应用启动台","Application launcher"),high_contrast?panel:0xffffff);
+#else
+    heading_text(x+25,y+18,pointer_label("应用启动台","Application launcher"),ink);
+#endif
+    if(classic_ui()){ui_bevel(x+LAUNCHER_WIDTH-42,y+19,23,23,panel,0);symbol(x+LAUNCHER_WIDTH-40,y+20,14,19,ink);}else symbol(x+LAUNCHER_WIDTH-42,y+20,14,21,muted);
     ui_card(x + 25, y + 63, LAUNCHER_WIDTH - 50, 40, 14, bg);
     symbol(x + 39, y + 72, 19, 20, muted);
     text(x + 68, y + 73, search[0] ? search : pointer_label("搜索应用", "Search applications"),
@@ -4954,9 +5156,15 @@ static void start_draw(void) {
     for (int i = 0; i < count; i++) {
         int xx = launcher_tile_x(i), yy = launcher_tile_y(i);
         int selected = i == launcher_row || inside(mx, my, xx, yy, LAUNCHER_TILE_WIDTH, LAUNCHER_TILE_HEIGHT);
-        ui_card(xx, yy, LAUNCHER_TILE_WIDTH, LAUNCHER_TILE_HEIGHT, 14, selected ? selected_fill : surface_high);
-        symbol(xx + (LAUNCHER_TILE_WIDTH - 36) / 2, yy + (launcher_dense ? 7 : 11), apps[i].icon, 36, ink);
-        center_text(xx, LAUNCHER_TILE_WIDTH, yy + (launcher_dense ? 48 : 56), apps[i].name, ink);
+#ifdef MAYOS_INSTALLED_X11
+        rect(xx,yy,LAUNCHER_TILE_WIDTH,LAUNCHER_TILE_HEIGHT,selected?selected_fill:panel);
+        symbol(xx+5,yy+3,apps[i].icon,22,selected?selection_ink():ink);
+        pref_fit(xx+35,yy+5,LAUNCHER_TILE_WIDTH-40,apps[i].name,selected?selection_ink():ink);
+#else
+        ui_card(xx,yy,LAUNCHER_TILE_WIDTH,LAUNCHER_TILE_HEIGHT,14,selected?selected_fill:surface_high);
+        symbol(xx+(LAUNCHER_TILE_WIDTH-36)/2,yy+(launcher_dense?7:11),apps[i].icon,36,selected?selection_ink():ink);
+        center_text(xx,LAUNCHER_TILE_WIDTH,yy+(launcher_dense?48:56),apps[i].name,selected?selection_ink():ink);
+#endif
     }
     if (!count)
         center_text(x, LAUNCHER_WIDTH, y + 205, pointer_label("没有匹配的应用", "No matching applications"), muted);
@@ -5209,8 +5417,13 @@ static int menu_items(MenuItem *items) {
         break;
     case MENU_VIEW:
         ENTRY(L(DISPLAY), ACTION_SETTINGS, SETTINGS_DISPLAY, 1);
+#ifdef MAYOS_INSTALLED_X11
+        ENTRY(high_contrast ? pointer_label("关闭高对比度", "Disable high contrast") :
+                     pointer_label("启用高对比度", "Enable high contrast"), ACTION_THEME, 0, 1);
+#else
         ENTRY(dark ? pointer_label("切换浅色主题", "Use light appearance") :
                      pointer_label("切换深色主题", "Use dark appearance"), ACTION_THEME, 0, 1);
+#endif
         ITEM("恢复自动缩放", "Use automatic scaling", ACTION_SCALE, 0, 1);
         break;
     case MENU_WINDOW:
@@ -5292,7 +5505,7 @@ static int menu_draw(void) {
 #endif
     if (!count) return overlay;
 #ifndef MAYOS_LINUX
-    soft_roundrect(x + 3, MENU_POPUP_Y + 5, width, height, 13, dark ? 0x030304 : 0xd0d1d4);
+    ui_rect(x + 3, MENU_POPUP_Y + 5, width, height, 13, dark ? 0x030304 : 0xd0d1d4);
 #endif
     ui_card(x, MENU_POPUP_Y, width, height, 13, panel);
     for (int i = 0; i < count; i++) {
@@ -5305,10 +5518,11 @@ static int menu_draw(void) {
              items[i-1].action != ACTION_WINDOW && items[i-1].action != ACTION_DOCK)))
             rect(x + 13, y - 1, width - 26, 1, line);
 #endif
-        if (items[i].enabled && selected) soft_roundrect(x + 5, y, width - 10, MENU_ROW_HEIGHT, 8, selected_fill);
-        text(x + 15, y + 5, items[i].label, items[i].enabled ? ink : muted);
+        if (items[i].enabled && selected) ui_rect(x + 5, y, width - 10, MENU_ROW_HEIGHT, 8, selected_fill);
+        u32 fg=items[i].enabled?(selected?selection_ink():ink):muted;
+        text(x + 15, y + 5, items[i].label, fg);
         if (items[i].hint)
-            text(x + width - 15 - text_width(items[i].hint), y + 5, items[i].hint, muted);
+            text(x + width - 15 - text_width(items[i].hint), y + 5, items[i].hint, items[i].enabled&&selected?fg:muted);
     }
     return overlay;
 }
@@ -5316,13 +5530,16 @@ static void context_draw(void) {
 #ifdef MAYOS_LINUX
     ui_card(ctxx, ctxy, 184, 320, WINDOW_RADIUS, panel);
 #else
-    roundrect(ctxx + 3, ctxy + 3, 184, 320, dark ? 0x141218 : 0xd8d1df);
+    roundrect(ctxx + 3, ctxy + 3, 184, 320, ui_surface(dark ? 0x141218 : 0xd8d1df,0x848b92));
     roundrect(ctxx, ctxy, 184, 320, panel);
 #endif
     const char *items[] = {"打开", "新建文件", "新建文件夹",        "重命名", "复制",
                            "粘贴", "剪切",     "移到回收站 / 删除", "属性"};
-    for (int i = 0; i < 9; i++)
-        text(ctxx + 15, ctxy + 9 + i * 34, items[i], i == 7 ? 0xda7373 : ink);
+    for(int i=0;i<9;i++){
+        int y=ctxy+6+i*34, hot=inside(mx,my,ctxx+2,y,180,33);
+        if(hot)ui_rect(ctxx+3,y,178,32,0,selected_fill);
+        text(ctxx+15,ctxy+9+i*34,items[i],hot?selection_ink():i==7&&!high_contrast?0x9f2424:ink);
+    }
 }
 static void modal_draw(void) {
     if (modal == MODAL_POWER) {
@@ -5349,7 +5566,7 @@ static void modal_draw(void) {
 #ifdef MAYOS_LINUX
     ui_card(x, y, 408, 202, WINDOW_RADIUS, panel);
 #else
-    roundrect(x + 5, y + 6, 408, 202, dark ? 0x141218 : 0xd8d1df);
+    roundrect(x + 5, y + 6, 408, 202, ui_surface(dark ? 0x141218 : 0xd8d1df,0x848b92));
     roundrect(x, y, 408, 202, panel);
 #endif
     const char *title = modal == 1   ? "新建文本文件"
@@ -5466,7 +5683,8 @@ static void render(void) {
     palette();
     int native_full = 0;
 #ifdef MAYOS_INSTALLED_X11
-    platform_native_appearance(dark, high_contrast);
+    platform_native_appearance(high_contrast, high_contrast);
+    platform_classic_hint(classic_windows);
     platform_fullscreen_motion(!high_contrast);
     native_full = platform_menu()->fullscreen;
 #endif
@@ -5491,7 +5709,7 @@ static void render(void) {
         Window body = client_window(i);
 #ifdef MAYOS_LINUX
         u32 corners[2][WINDOW_INNER_RADIUS][WINDOW_INNER_RADIUS];
-        if (i != immersive) window_bottom_corners(w, corners, 0);
+        if (i != immersive && !classic_windows) window_bottom_corners(w, corners, 0);
 #endif
 #ifndef MAYOS_LINUX
         if (i == 1) {
@@ -5514,7 +5732,7 @@ static void render(void) {
             editor_draw(&body);
 #ifdef MAYOS_TASK_MANAGER
         else if (i == TASK_WINDOW)
-            may_task_draw(body.x + 1, body.y + APP_ORIGIN, body.w - 2, body.h - APP_ORIGIN - 1, dark);
+            may_task_draw(body.x + 1, body.y + APP_ORIGIN, body.w - 2, body.h - APP_ORIGIN - 1, classic_ui()?(high_contrast?3:2):dark);
 #endif
 #ifdef MAYOS_INSTALLED_X11
         else if (i == CALCULATOR_WINDOW)
@@ -5524,7 +5742,7 @@ static void render(void) {
             explorer_draw(&body);
         draw_clip_active = 0;
 #ifdef MAYOS_LINUX
-        if (i != immersive) window_bottom_corners(w, corners, 1);
+        if (i != immersive && !classic_windows) window_bottom_corners(w, corners, 1);
 #endif
         if (fading) {
             u32 remaining = 18 - elapsed;
@@ -5822,7 +6040,13 @@ static void run_menu_item(MenuItem item) {
         } else if (item.value == 4) explorer_query[0] = 0;
         else explorer_navigate(item.value);
         break;
-    case ACTION_THEME: dark = !dark; preferences_save(); break;
+    case ACTION_THEME:
+#ifdef MAYOS_INSTALLED_X11
+        high_contrast=!high_contrast;
+#else
+        dark = !dark;
+#endif
+        preferences_save(); break;
     case ACTION_SCALE:
 #ifdef MAYOS_INSTALLED_X11
         display_preview_scale(0);
@@ -6117,9 +6341,19 @@ static void left_click(void) {
                 launch_app(APP_EXPLORER);
             } else if (id == 3) {
                 if (inside(mx, my, STATUS_PANEL_X + 19, 159, 126, 34)) {
-                    dark = 1; preferences_save();
+#ifdef MAYOS_INSTALLED_X11
+                    high_contrast=0;
+#else
+                    dark=1;
+#endif
+                    preferences_save();
                 } else if (inside(mx, my, STATUS_PANEL_X + 161, 159, 126, 34)) {
-                    dark = 0; preferences_save();
+#ifdef MAYOS_INSTALLED_X11
+                    high_contrast=1;
+#else
+                    dark=0;
+#endif
+                    preferences_save();
                 } else if (inside(mx, my, STATUS_PANEL_X + 19, 244, 164, 34)) {
 #ifdef MAYOS_INSTALLED_X11
                     open_settings(SETTINGS_PERSONAL);
