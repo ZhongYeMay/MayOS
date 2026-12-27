@@ -76,9 +76,51 @@ static int screenshot_pending;
 
 static int keycode(unsigned int code, int value);
 
+#include "classic_xsettings.h"
+static Atom x_frame_style, x_theme_selection;
+static Window x_theme_owner;
+static int x_theme_contrast;
+/* Acquire only when there is no session settings daemon. No config file
+ * edits, environment override, external service launch or profile mutation. */
+static unsigned x_theme_serial;
+static void x11_classic_toolkit(int mode) {
+    if(!x_display)return;
+    if(!mode){
+        if(x_theme_owner){XDestroyWindow(x_display,x_theme_owner);x_theme_owner=None;XFlush(x_display);}
+        return;
+    }
+    char name[48];snprintf(name,sizeof name,"_XSETTINGS_S%d",DefaultScreen(x_display));
+    x_theme_selection=XInternAtom(x_display,name,False);
+    XGrabServer(x_display);
+    Window owner=XGetSelectionOwner(x_display,x_theme_selection);
+    /* If another program took over our selection, do not write its window,
+     * overwrite its profile, or announce ourselves as the owner again. */
+    if(x_theme_owner && owner!=x_theme_owner){
+        XDestroyWindow(x_display,x_theme_owner);x_theme_owner=None;
+    }
+    if(owner==None || (x_theme_owner && owner==x_theme_owner)){
+        Window root=DefaultRootWindow(x_display);
+        int fresh=!x_theme_owner;
+        if(fresh)x_theme_owner=XCreateSimpleWindow(x_display,root,-2,-2,1,1,0,0,0);
+        unsigned char data[64];unsigned len=classic_xsettings_packet(data,mode,++x_theme_serial);
+        Atom settings=XInternAtom(x_display,"_XSETTINGS_SETTINGS",False);
+        XChangeProperty(x_display,x_theme_owner,settings,settings,8,PropModeReplace,data,(int)len);
+        if(fresh){
+            XSetSelectionOwner(x_display,x_theme_selection,x_theme_owner,CurrentTime);
+            XEvent e={0};e.xclient.type=ClientMessage;e.xclient.window=root;
+            e.xclient.message_type=XInternAtom(x_display,"MANAGER",False);e.xclient.format=32;
+            e.xclient.data.l[0]=CurrentTime;e.xclient.data.l[1]=(long)x_theme_selection;
+            e.xclient.data.l[2]=(long)x_theme_owner;
+            XSendEvent(x_display,root,False,StructureNotifyMask,&e);
+        }
+    }
+    XUngrabServer(x_display);XFlush(x_display);
+}
 static void x11_close(void) {
     if (x_image) XDestroyImage(x_image);
     if (x_display) {
+        x11_classic_toolkit(0);
+        if (x_frame_style) XDeleteProperty(x_display, DefaultRootWindow(x_display), x_frame_style);
         if (x_appearance) XDeleteProperty(x_display, DefaultRootWindow(x_display), x_appearance);
         may_xim_close(&x_ime, x_display);
         XCloseDisplay(x_display);
@@ -89,6 +131,7 @@ static void x11_close(void) {
 void platform_native_appearance(int dark, int contrast) {
     static int last = -1;
     int value = (dark != 0) + 2 * (contrast != 0);
+    x_theme_contrast=!!contrast;
     if (!x_appearance || last == value) return;
     last = value;
     unsigned long hint[] = {1, (unsigned long)!!dark, (unsigned long)!!contrast};
@@ -96,6 +139,20 @@ void platform_native_appearance(int dark, int contrast) {
                     PropModeReplace, (const unsigned char *)hint, sizeof hint / sizeof hint[0]);
 }
 
+void platform_classic_hint(int classic) {
+    static int last=-1, last_toolkit=-1;
+    if (!x_display || !x_window) return;
+    /* Wallpaper and old style preferences cannot switch the toolkit out of Classic. */
+    (void)classic;
+    int toolkit=x_theme_contrast ? 2 : 1;
+    if(last_toolkit!=toolkit){x11_classic_toolkit(toolkit);last_toolkit=toolkit;}
+    if (last==1) return;
+    if (!x_frame_style) x_frame_style=XInternAtom(x_display,"_MAYOS_CLASSIC_WINDOWS",False);
+    unsigned long value=1;
+    XChangeProperty(x_display,DefaultRootWindow(x_display),x_frame_style,XA_CARDINAL,32,
+                    PropModeReplace,(const unsigned char *)&value,1);
+    last=(int)value;
+}
 static int x11_surface(unsigned int width, unsigned int height) {
     if (width < 200 || height < 150 || width > 8192 || height > 4320) return 0;
     Visual *visual = DefaultVisual(x_display, DefaultScreen(x_display));

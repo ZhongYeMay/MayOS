@@ -555,10 +555,21 @@ static void toolbar_action(int index) {
     }
 }
 
+/* Classic detail panes are recessed, not a separate raised button
+ * for every list item. Keep the existing paging and hit coordinates. */
+static void files_inset(int x,int y,int w,int h){
+    if(w<4||h<4)return;
+    fill(x,y,w,h,from_hex(MAY_DARK_BACKGROUND));
+    unsigned long a=from_hex(chrome_high_contrast?0xffffff:MAY_CLASSIC_SHADOW);
+    unsigned long b=from_hex(0xffffff);
+    fill(x,y,w,1,a);fill(x,y,1,h,a);fill(x,y+h-1,w,1,b);fill(x+w-1,y,1,h,b);
+    if(w>6&&h>6){a=from_hex(MAY_DARK_LINE);fill(x+1,y+1,w-2,1,a);fill(x+1,y+1,1,h-2,a);}
+}
 static void draw_sidebar(void) {
-    fill(1, chrome_height(), SIDE - 1, height - chrome_height() - 1, MAY_DARK_SURFACE);
-    fill(SIDE, chrome_height(), 1, height - chrome_height() - 1, MAY_DARK_LINE);
-    text_paint(&typography, typography.small, 18, chrome_height() + 25, SIDE - 36, "Locations", muted);
+    files_inset(4,chrome_height()+3,SIDE-8,height-chrome_height()-7);
+    fill(SIDE, chrome_height(), 1, height - chrome_height() - 1, from_hex(MAY_DARK_LINE));
+    rounded(7,chrome_height()+6,SIDE-14,24,0,from_hex(MAY_DARK_PANEL));
+    text_paint(&typography, typography.small,18,chrome_height()+25,SIDE-36,"Locations",fg);
     for (unsigned i = 0; i < sizeof sidebar / sizeof *sidebar; i++) {
         int y = SIDE_TOP + (int)i * SIDE_ROW;
         char location[PATH_MAX];
@@ -566,14 +577,14 @@ static void draw_sidebar(void) {
         else if (i == 5) strcpy(location, "/");
         else if (!join(location, home, sidebar[i])) continue;
         int active = !strcmp(current, location);
-        unsigned color = active ? MAY_DARK_SELECTION : MAY_DARK_SURFACE;
-        if (active) rounded(11, y, SIDE - 22, 31, 7, color);
-        chrome_mask(19, y + 6, 18, side_icons[i], color, active ? MAY_DARK_INK : MAY_DARK_MUTED);
-        label(44, y + 20, sidebar[i], active ? fg : muted);
+        unsigned color=active?MAY_DARK_SELECTION:MAY_DARK_BACKGROUND;
+        if(active)fill(11,y,SIDE-22,31,from_hex(color));
+        chrome_mask(19, y + 6, 18, side_icons[i], color, active ? MAY_DARK_ON_ACTION : MAY_DARK_INK);
+        label(44, y + 20, sidebar[i], active ? from_hex(MAY_DARK_ON_ACTION) : muted);
     }
-    rounded(11, height - 48, SIDE - 22, 31, 7, hidden ? MAY_DARK_SELECTION : MAY_DARK_PANEL);
+    rounded(11, height - 48, SIDE - 22, 31, 7, from_hex(hidden ? MAY_DARK_SELECTION : MAY_DARK_PANEL));
     text_paint(&typography, typography.small, 20, height - 26, SIDE - 40,
-               hidden ? "Hidden files shown" : "Show hidden files", muted);
+               hidden ? "Hidden files shown" : "Show hidden files", hidden ? from_hex(MAY_DARK_ON_ACTION) : muted);
 }
 
 static int file_icon(const Entry *entry) {
@@ -594,6 +605,8 @@ static int file_icon(const Entry *entry) {
 }
 
 static void draw(void) {
+    panel=from_hex(MAY_DARK_PANEL);fg=from_hex(MAY_DARK_INK);muted=from_hex(MAY_DARK_MUTED);
+
     unsigned actions = 0;
     if (edit == VIEW && !operation) {
         actions = MAY_BIT(MAY_CMD_SEARCH) | MAY_BIT(MAY_CMD_LOCATION) |
@@ -605,14 +618,14 @@ static void draw(void) {
     draw_sidebar();
     int x = TOOL_LEFT;
     for (int i = 0; i < 9; i++) {
-        rounded(x, TOOL_TOP, tool_widths[i] - 4, TOOL_H, 7, MAY_DARK_SURFACE);
+        rounded(x, TOOL_TOP, tool_widths[i] - 4, TOOL_H, 7, from_hex(MAY_DARK_SURFACE));
         text_paint(&typography, typography.small, x + 7, TOOL_TOP + 18, tool_widths[i] - 10, tools[i],
                    tool_enabled(i) ? fg : muted);
         x += tool_widths[i];
     }
     int search_x = width - SEARCH_WIDTH;
-    rounded(TOOL_LEFT, ADDRESS_TOP, search_x - TOOL_LEFT - 7, ADDRESS_H, 8, MAY_DARK_SURFACE);
-    rounded(search_x, ADDRESS_TOP, SEARCH_WIDTH - 14, ADDRESS_H, 8, MAY_DARK_SURFACE);
+    files_inset(TOOL_LEFT,ADDRESS_TOP,search_x-TOOL_LEFT-7,ADDRESS_H);
+    files_inset(search_x,ADDRESS_TOP,SEARCH_WIDTH-14,ADDRESS_H);
     char short_path[PATH_MAX + 1];
     const char *address = current;
     size_t home_length = strlen(home);
@@ -624,22 +637,26 @@ static void draw(void) {
     if (inside_trash() && !strcmp(current, trash_path)) address = "Trash";
     text_paint(&typography, typography.normal, SIDE + 23, ADDRESS_TOP + 19, search_x - SIDE - 38,
                edit == ADDRESS ? input : address, fg);
-    chrome_mask(search_x + 7, ADDRESS_TOP + 7, 15, LINUX_ICON_SEARCH, MAY_DARK_SURFACE, MAY_DARK_MUTED);
+    chrome_mask(search_x + 7, ADDRESS_TOP + 7, 15, LINUX_ICON_SEARCH,MAY_DARK_BACKGROUND,MAY_DARK_MUTED);
     text_paint(&typography, typography.small, search_x + 28, ADDRESS_TOP + 19, SEARCH_WIDTH - 48,
                query[0] ? query : "Search this folder", query[0] ? fg : muted);
 
+    files_inset(SIDE+10,TOP-29,width-SIDE-22,height-TOP-6);
+    rounded(SIDE+12,TOP-27,width-SIDE-223,24,0,from_hex(MAY_DARK_PANEL));
+    rounded(width-203,TOP-27,93,24,0,from_hex(MAY_DARK_PANEL));
+    rounded(width-110,TOP-27,96,24,0,from_hex(MAY_DARK_PANEL));
     text_paint(&typography, typography.small, SIDE + 24, TOP - 10, width - SIDE - 240, "Name", muted);
     text_paint(&typography, typography.small, width - 201, TOP - 10, 80, "Size", muted);
     text_paint(&typography, typography.small, width - 110, TOP - 10, 94, "Modified", muted);
-    fill(SIDE + 12, TOP - 3, width - SIDE - 25, 1, MAY_DARK_LINE);
+    fill(SIDE + 12, TOP - 3, width - SIDE - 25, 1, from_hex(MAY_DARK_LINE));
     for (int i = 0; i < page_rows() && scroll + i < visible_count; i++) {
         int row = scroll + i, y = TOP + i * ROW;
         Entry *entry = &entries[visible[row]];
-        unsigned background = row == selected ? MAY_DARK_SELECTION : (i % 2 ? MAY_DARK_SURFACE : MAY_DARK_PANEL);
-        rounded(SIDE + 10, y, width - SIDE - 22, ROW - 2, 6, background);
+        unsigned background=row==selected?MAY_DARK_SELECTION:MAY_DARK_BACKGROUND;
+        fill(SIDE+12,y,width-SIDE-26,ROW-1,from_hex(background));
         int icon = file_icon(entry);
-        chrome_mask(SIDE + 19, y + 6, 19, icon, background, MAY_DARK_MUTED);
-        text_paint(&typography, typography.normal, SIDE + 45, y + 20, width - SIDE - 255, entry->name, fg);
+        chrome_mask(SIDE+19,y+6,19,icon,background,row==selected?MAY_DARK_ON_ACTION:MAY_DARK_INK);
+        text_paint(&typography, typography.normal, SIDE + 45, y + 20, width - SIDE - 255, entry->name, row == selected ? from_hex(MAY_DARK_ON_ACTION) : fg);
         char bytes[40], date[36];
         struct tm local;
         if (S_ISDIR(entry->mode)) strcpy(bytes, "Folder");
@@ -647,11 +664,11 @@ static void draw(void) {
         else if (entry->bytes >= 1024) snprintf(bytes, sizeof bytes, "%.1f KB", (double)entry->bytes / 1024);
         else snprintf(bytes, sizeof bytes, "%lld B", (long long)entry->bytes);
         if (!localtime_r(&entry->modified, &local) || !strftime(date, sizeof date, "%Y-%m-%d", &local)) date[0] = 0;
-        text_paint(&typography, typography.small, width - 201, y + 20, 80, bytes, muted);
-        text_paint(&typography, typography.small, width - 110, y + 20, 94, date, muted);
+        text_paint(&typography, typography.small, width - 201, y + 20, 80, bytes, row == selected ? from_hex(MAY_DARK_ON_ACTION) : muted);
+        text_paint(&typography, typography.small, width - 110, y + 20, 94, date, row == selected ? from_hex(MAY_DARK_ON_ACTION) : muted);
     }
     if (!visible_count) label(SIDE + 30, TOP + 36, query[0] ? "No matching files" : "This folder is empty", muted);
-    fill(SIDE + 12, height - 34, width - SIDE - 25, 1, MAY_DARK_LINE);
+    rounded(SIDE+10,height-33,width-SIDE-22,28,0,from_hex(MAY_DARK_PANEL));
     char footer[300];
     const char *message = status[0] ? status : edit == FIND ? "Find: words · ext:pdf · kind:folder · \"phrase\"" :
                           inside_trash() ? "Local Trash · Copy items out to recover them." : "";
@@ -660,11 +677,11 @@ static void draw(void) {
     text_paint(&typography, typography.small, SIDE + 23, height - 13, width - SIDE - 38, footer, muted);
     if (edit == FOLDER || edit == RENAME) {
         int left = SIDE + (width - SIDE - 440) / 2, top = height / 2 - 55;
-        rounded(left, top, 440, 126, 14, MAY_DARK_LINE);
-        rounded(left + 1, top + 1, 438, 124, 13, MAY_DARK_PANEL);
+        rounded(left, top, 440, 126, 14, from_hex(MAY_DARK_LINE));
+        rounded(left + 1, top + 1, 438, 124, 13, from_hex(MAY_DARK_PANEL));
         text_paint(&typography, typography.strong, left + 15, top + 31, 405,
                    edit == FOLDER ? "New folder" : "Rename", fg);
-        rounded(left + 14, top + 44, 412, 34, 8, MAY_DARK_SURFACE);
+        files_inset(left+14,top+44,412,34);
         text_paint(&typography, typography.normal, left + 24, top + 67, 390, input, fg);
         text_paint(&typography, typography.small, left + 16, top + 104, 400,
                    status[0] ? status : "Enter to confirm · Esc to cancel", muted);
@@ -672,8 +689,8 @@ static void draw(void) {
     if (open_menu) {
         int left = open_menu_left();
         int choices = open_choice_count();
-        rounded(left, MENU_TOP, MENU_WIDTH, choices * MENU_ROW + 6, 10, MAY_DARK_LINE);
-        rounded(left + 1, MENU_TOP + 1, MENU_WIDTH - 2, choices * MENU_ROW + 4, 9, MAY_DARK_PANEL);
+        rounded(left, MENU_TOP, MENU_WIDTH, choices * MENU_ROW + 6, 10, from_hex(MAY_DARK_LINE));
+        rounded(left + 1, MENU_TOP + 1, MENU_WIDTH - 2, choices * MENU_ROW + 4, 9, from_hex(MAY_DARK_PANEL));
         for (int i = 0; i < choices; i++)
             label(left + 11, MENU_TOP + 22 + i * MENU_ROW, open_apps[open_indices[i]].label, fg);
     }
@@ -908,6 +925,7 @@ int main(int argc, char **argv) {
             scroll_rows(0);
             break;
         case PropertyNotify:
+            if (chrome_frame_event(&event.xproperty)) break;
             if (event.xproperty.atom != chrome_state) continue;
             chrome_update_state();
             if (edit == RENAME && selected >= 0) select_row(selected);

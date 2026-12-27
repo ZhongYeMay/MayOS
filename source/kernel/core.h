@@ -136,7 +136,11 @@ void gui_ime_commit(int field, const char *utf8, int bytes);
 void gui_exit_fullscreen(void);
 void platform_fullscreen(int entering, int cx, int cy, int animate);
 void platform_fullscreen_motion(int enabled);
+/* Frame style is independent of the wallpaper, scaling, and existing palette protocol. */
 void platform_native_appearance(int dark, int contrast);
+int platform_classic_read(void);
+int platform_classic_save(int classic);
+void platform_classic_hint(int classic);
 int platform_files_location(enum FilesPlace place);
 enum { MAY_LINK_LIMIT=15 };
 typedef struct { char id[132], name[193]; unsigned char mask[64]; } MayPortableLink;

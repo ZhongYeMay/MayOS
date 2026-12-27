@@ -67,6 +67,8 @@ INPUT_FILES = {
     "desktop_vfs_header_sha256": ROOT / "kernel/procfs.h",
     "linux_icons_sha256": ROOT / "assets/linux-icons.png",
     "linux_icon_generator_sha256": ROOT / "assets/linux_icons.py",
+    "linux_classic_art_sha256": ROOT / "assets/classic/art.py",
+    "linux_classic_export_sha256": ROOT / "assets/classic/export.py",
     "linux_icon_mask_sha256": ROOT / "kernel/icon_mask.h",
     "boot_art_generator_sha256": ROOT / "scripts/boot_art.py",
     "boot_wordmark_sha256": ROOT / "assets/mayos-wordmark.png",
@@ -527,6 +529,7 @@ def build(args: argparse.Namespace) -> dict:
         run([sys.executable, str(ROOT / "scripts/photo.py")])
         run([sys.executable, str(ROOT / "scripts/boot_art.py"), str(ROOT / "build/boot_logo.h")])
         run([sys.executable, str(ROOT / "assets/linux_icons.py")])
+        run([sys.executable, "-B", str(ROOT / "assets/classic/export.py"), "header", str(ROOT / "build/linux_classic_icons.h")])
         task_library = OUT / "libmayos_task_manager.a"
         run([rustc, "--edition=2021", "--crate-name", "mayos_task_manager",
              "--crate-type=staticlib", "--target", "x86_64-unknown-linux-gnu",
