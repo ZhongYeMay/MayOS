@@ -1,0 +1,84 @@
+# QA13 diagnostic only: one first creation push; never release or acceptance.
+name: "MayOS QA13 instrumented diagnostic only (never release)"
+on:
+  push:
+    branches:
+      - ci/mayos-w2k-native-qa13
+    paths:
+      - .github/workflows/mayos-w2k-native-qa.yml
+permissions:
+  contents: read
+concurrency:
+  group: mayos-w2k-native-qa-one-qemu
+  cancel-in-progress: false
+jobs:
+  native-qa:
+    if: >-
+      ${{ github.repository == 'ZhongYeMay/MayOS' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/ci/mayos-w2k-native-qa13' &&
+          github.event.created == true &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      MAYOS_PUBLIC_QA_NO_EASTER_ART: '1'
+      MAYOS_QA_BOTH_PHASES: approved
+      MAYOS_QA13_DIAGNOSTIC_ONLY: approved
+      MAYOS_QA_SOURCE_LOCK_SHA256: ff319c3d337e11d882a4c9ee12d4c2685cd5292952433a5e4f28b80f6fd3da16
+    steps:
+      - name: Check out exact reviewed activation commit (no persisted credentials)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+          submodules: false
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /source/
+            /qa/esd-native/
+            /qa/w2k-native/
+            /.github/workflows/mayos-w2k-native-qa.yml
+      - name: Verify exact instrumented source transition, activation chain and immutable diagnostic helper bytes
+        env:
+          BASE: 45b167ff64c5ec60ad4967ec0e0f35551afec974
+          STAGE_TREE: aa1a4ac836e282dbe13efe7ca6811b55d7bae1ae
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          stage=$(git rev-parse HEAD^)
+          [[ "$(git show -s --format=%P HEAD)" == "$stage" ]]
+          [[ "$(git show -s --format=%P "$stage")" == "$BASE" ]]
+          [[ "$(git rev-parse "$stage^{tree}")" == "$STAGE_TREE" ]]
+          [[ "$(git rev-parse "$stage:source")" == 04d3cb96d8fc940ed80ed4b908a0b2a9ce841c26 ]]
+          [[ "$(git rev-list --count "$BASE..HEAD")" == 2 ]]
+          [[ "$(git diff --name-status HEAD^ HEAD)" == $'A	.github/workflows/mayos-w2k-native-qa.yml' ]]
+          git diff --name-only "$BASE" "$stage" > "$RUNNER_TEMP/w2k-stage-paths"
+          if grep -qvE '^(source/|qa/w2k-native/)' "$RUNNER_TEMP/w2k-stage-paths"; then exit 2; fi
+          printf '%s  %s\n' '270ffddb1385938d0e956cd7eaa66664eca4cf24c82d34b4ef9eabb684c11a36' qa/w2k-native/QA-SHA256SUMS | sha256sum -c --status -
+          (cd qa/w2k-native && sha256sum -c --status QA-SHA256SUMS)
+          printf '%s  %s\n' '2c390018b6642dc3410e29418cfbfacac9fbfad23c54e2a7cf16b82b2da829c6' 'qa/esd-native/b6-release-gate.py' | sha256sum -c --status -
+          printf '%s  %s\n' '58a50d977501bdea7c78993c10ca332ebdf1de57fa8e52a51bcdbe0d84427fe1' 'qa/esd-native/center-visual.py' | sha256sum -c --status -
+          printf '%s  %s\n' 'c10680f09a89ee63d67d7ea5caf4613e4659d77987e04af990a0745898272b79' 'qa/esd-native/check-witness.py' | sha256sum -c --status -
+          printf '%s  %s\n' '7cf6206ddd4ab3e8a92317440bb6984936e8dffd9ba0a52ef31f1f1fb0bd3958' 'qa/esd-native/native-session.py' | sha256sum -c --status -
+          printf '%s  %s\n' 'cd54ff2e8c09133d0bd21638b4730b53d4ee09dcf49349377dfeb9cdb0f928bb' 'qa/esd-native/signed-inputs.py' | sha256sum -c --status -
+          printf '%s  %s\n' 'ac76c501fd0b255106710ed55e31d0379838a78cb926c56db9154e7ba3b162cb' 'qa/esd-native/thunar-visual.py' | sha256sum -c --status -
+          [[ -n "$RUNNER_TEMP" && ! -e "$RUNNER_TEMP/mayos-w2k-qa" && ! -L "$RUNNER_TEMP/mayos-w2k-qa" ]]
+          /usr/bin/python3 -I -B qa/w2k-native/verify-source.py "$GITHUB_WORKSPACE" "$MAYOS_QA_SOURCE_LOCK_SHA256"
+          /usr/bin/python3 -I -B qa/w2k-native/tree-contract.py "$GITHUB_WORKSPACE"
+      - name: Build exact signed-input test-only instrumented medium (never release)
+        run: bash qa/w2k-native/build.sh "$RUNNER_TEMP/mayos-w2k-qa"
+      - name: Run one 32 GiB offline instrumented comparison using all original native gates
+        id: native
+        run: /usr/bin/python3 -I -B qa/w2k-native/native.py "$RUNNER_TEMP/mayos-w2k-qa"
+      - name: Independently report finite QA13 marker diagnostic only (never acceptance)
+        if: ${{ always() && (steps.native.outcome == 'success' || steps.native.outcome == 'failure') }}
+        run: /usr/bin/python3 -I -B qa/w2k-native/marker-trace.py "$RUNNER_TEMP/mayos-w2k-qa"
