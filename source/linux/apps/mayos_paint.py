@@ -19,6 +19,7 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 class Paint:
     def __init__(self, root):
         self.root = root
+        self.skin = root.mayos_classic_controls
         self.image = Image.new("RGBA", (960, 540), "white")
         self.previous = None
         self.path = None
@@ -46,7 +47,7 @@ class Paint:
             ttk.Radiobutton(bar, text=name, value=name, variable=self.tool,
                             command=self.change_tool).pack(side="left", padx=(0, 7))
         self.swatch = tk.Button(bar, text="Color", command=self.choose_color,
-                                bg=self.color, fg="white", font=BODY_FONT, relief="flat", padx=8)
+                                bg=self.color, fg="white", font=BODY_FONT, relief="raised",borderwidth=2, padx=8)
         self.swatch.pack(side="left", padx=6)
         ttk.Button(bar, text="Resize…", command=self.resize_dialog).pack(side="right")
         self.crop_button = ttk.Button(bar, text="Apply crop", command=self.crop)
@@ -55,6 +56,8 @@ class Paint:
         self.undo_button.pack(side="right", padx=4)
 
         self.canvas = tk.Canvas(root, bg=CANVAS, highlightthickness=0, cursor="crosshair")
+        self.skin.paint(self.canvas,bg="surface")
+        self.skin.refreshers.append(self.queue_redraw)
         self.canvas.pack(fill="both", expand=True, padx=EDGE)
         self.canvas.bind("<Configure>", self.queue_redraw)
         self.canvas.bind("<Button-1>", self.press)
@@ -99,7 +102,7 @@ class Paint:
             x, y = self.offset
             self.canvas.create_rectangle(x + left * self.scale, y + top * self.scale,
                                          x + right * self.scale, y + bottom * self.scale,
-                                         outline=ACCENT, width=2, dash=(5, 3))
+                                         outline=self.skin.colors.accent, width=2, dash=(5, 3))
 
     def coordinate(self, event, *, clamp=False):
         x, y = self.offset

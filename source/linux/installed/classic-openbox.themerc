@@ -1,0 +1,79 @@
+# MayOS Classic: compact rectangular desktop frames.
+border.width: 2
+padding.width: 2
+padding.height: 1
+window.handle.width: 4
+window.client.padding.width: 0
+window.client.padding.height: 0
+border.color: #808080
+window.active.border.color: #808080
+window.inactive.border.color: #808080
+window.label.text.justify: Left
+menu.overlap: 0
+menu.border.color: #808080
+menu.separator.color: #808080
+menu.separator.padding.width: 2
+menu.title.bg: Raised Gradient Horizontal
+menu.title.bg.color: #0a246a
+menu.title.bg.colorTo: #a6caf0
+menu.title.text.color: #ffffff
+menu.title.text.justify: Left
+menu.items.bg: Flat Solid
+menu.items.bg.color: #d4d0c8
+menu.items.text.color: #141414
+menu.items.disable.text.color: #666666
+menu.items.active.bg: Flat Solid
+menu.items.active.bg.color: #0a246a
+menu.items.active.text.color: #ffffff
+window.active.title.bg: Raised Gradient Horizontal
+window.active.title.bg.color: #0a246a
+window.active.title.bg.colorTo: #a6caf0
+window.active.label.bg: Parentrelative
+window.active.label.text.color: #ffffff
+window.active.label.text.font: shadow=y:shadowoffset=1:shadowtint=95
+window.active.handle.bg: Raised Solid
+window.active.handle.bg.color: #d4d0c8
+window.active.grip.bg: Raised Solid
+window.active.grip.bg.color: #d4d0c8
+window.active.client.color: #d4d0c8
+window.active.button.unpressed.bg: Raised Solid
+window.active.button.unpressed.bg.color: #d4d0c8
+window.active.button.unpressed.image.color: #141414
+window.active.button.hover.bg: Raised Solid
+window.active.button.hover.bg.color: #e9e6df
+window.active.button.hover.image.color: #141414
+window.active.button.pressed.bg: Sunken Solid
+window.active.button.pressed.bg.color: #d4d0c8
+window.active.button.pressed.image.color: #141414
+window.active.button.disabled.bg: Flat Solid
+window.active.button.disabled.bg.color: #d4d0c8
+window.active.button.disabled.image.color: #666666
+window.active.button.toggled.bg: Sunken Solid
+window.active.button.toggled.bg.color: #d4d0c8
+window.active.button.toggled.image.color: #141414
+window.inactive.title.bg: Raised Gradient Horizontal
+window.inactive.title.bg.color: #808080
+window.inactive.title.bg.colorTo: #c0c0c0
+window.inactive.label.bg: Parentrelative
+window.inactive.label.text.color: #141414
+window.inactive.label.text.font: shadow=n
+window.inactive.handle.bg: Raised Solid
+window.inactive.handle.bg.color: #d4d0c8
+window.inactive.grip.bg: Raised Solid
+window.inactive.grip.bg.color: #d4d0c8
+window.inactive.client.color: #d4d0c8
+window.inactive.button.unpressed.bg: Raised Solid
+window.inactive.button.unpressed.bg.color: #d4d0c8
+window.inactive.button.unpressed.image.color: #141414
+window.inactive.button.hover.bg: Raised Solid
+window.inactive.button.hover.bg.color: #e9e6df
+window.inactive.button.hover.image.color: #141414
+window.inactive.button.pressed.bg: Sunken Solid
+window.inactive.button.pressed.bg.color: #d4d0c8
+window.inactive.button.pressed.image.color: #141414
+window.inactive.button.disabled.bg: Flat Solid
+window.inactive.button.disabled.bg.color: #d4d0c8
+window.inactive.button.disabled.image.color: #666666
+window.inactive.button.toggled.bg: Sunken Solid
+window.inactive.button.toggled.bg.color: #d4d0c8
+window.inactive.button.toggled.image.color: #141414

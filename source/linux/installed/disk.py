@@ -2,6 +2,7 @@
 """Provision a fresh UEFI MayOS Linux disk or manage its A/B upgrade."""
 import argparse
 from contextlib import contextmanager, nullcontext
+import errno
 import fcntl
 import getpass
 import gzip
@@ -784,7 +785,7 @@ def part(uuid_text):
         return Path(matches[0]).resolve(strict=True)
 
 
-def installed():
+def installed(*, with_slot_ids=False):
     values = cmdline()
     required = {"root", "mayos.disk", "mayos.slot", "mayos.esp", "mayos.data"}
     if not required <= values.keys() or not values["root"].startswith("PARTUUID="):
@@ -814,7 +815,8 @@ def installed():
     spare = paths[3 - root_index]
     if output("blockdev", "--getsize64", spare) != str(SLOT_SIZE):
         raise ValueError("unexpected inactive root slot size")
-    return disk_id, slot, esp, spare
+    result = (disk_id, slot, esp, spare)
+    return (*result, slot_ids(table)) if with_slot_ids else result
 
 
 def grub_env(directory, name):
@@ -878,20 +880,306 @@ def replace_env(directory, name, **values):
         os.close(fd)
 
 
+# R1: an A/B restore point, NOT a backup of user files or a feature-patch activator.
+# In particular, never take a raw hash of the writable, running root as a seal.
+SNAP_NAME = "restore-point-v1.json"
+SNAP_SCHEMA = "MayOS/Linux64/RestorePoint/v1"
+SNAP_CLIENT_MARKER = b'# MAYOS_AB_RESTORE_POINT_V1\n'
+# MAYOS_AB_RESTORE_POINT_V1
+SNAP_ANCHORS = ("etc/mayos-linux-release", "boot/mayos-linux", "boot/mayos-initrd",
+                "usr/bin/mayos-desktop")
+SNAP_LIMIT = 8192
+
+
+def other(slot):
+    if slot not in ("A", "B"):
+        raise ValueError("invalid system slot")
+    return "B" if slot == "A" else "A"
+
+
+def slot_ids(table):
+    return {label: str(uuid.UUID(table["partitions"][i]["uuid"]))
+            for i, label in ((1, "A"), (2, "B"))}
+
+
+def sync_directory(directory):
+    fd = os.open(directory, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def snap_json(obj):
+    return (json.dumps(obj, separators=(",", ":"), ensure_ascii=True, sort_keys=True,
+                       allow_nan=False) + "\n").encode("ascii")
+
+
+def load_snapshot(directory, disk, ids):
+    try:
+        fd = os.open(directory / SNAP_NAME, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= SNAP_LIMIT:
+            raise ValueError("invalid restore-point record; refusing changes")
+        raw = f.read(SNAP_LIMIT + 1)
+    try:
+        box = json.loads(raw.decode("ascii"))
+        value = box["record"]
+        valid = (type(box) is dict and set(box) == {"record", "sha256"} and
+                 raw == snap_json(box) and hashlib.sha256(snap_json(value)).hexdigest() == box["sha256"] and
+                 type(value) is dict and set(value) == {"schema", "id", "disk", "parts", "retained",
+                    "release", "anchors", "origin", "phase", "whole_slot_sha256"} and
+                 value["schema"] == SNAP_SCHEMA and value["disk"] == disk and value["parts"] == ids and
+                 str(uuid.UUID(value["id"])) == value["id"] and value["retained"] in ("A", "B") and
+                 isinstance(value["release"], str) and 0 < len(value["release"]) <= 63 and
+                 BUILD_VERSION.fullmatch(value["release"]) and
+                 value["origin"] in ("pre-update", "adopted-at-confirm") and
+                 type(value["anchors"]) is dict and set(value["anchors"]) == set(SNAP_ANCHORS) and
+                 all(isinstance(v, str) and re.fullmatch(r"[a-f0-9]{64}", v) for v in value["anchors"].values()))
+        phase, seal = value["phase"], value["whole_slot_sha256"]
+        valid = valid and ((phase == "prepared" and seal is None) or
+                           (phase in ("sealed", "restore-intent") and isinstance(seal, str) and
+                            re.fullmatch(r"[a-f0-9]{64}", seal)))
+        if not valid:
+            raise ValueError("invalid record")
+    except (ValueError, TypeError, KeyError, UnicodeError, RecursionError, AttributeError) as exc:
+        raise ValueError("restore-point record invalid, damaged or for another disk; no change") from exc
+    return value
+
+
+def save_snapshot(directory, value):
+    # One bounded, read-backed record on the same ESP, no pointers into /home.
+    # SHA-256 detects accidental damage; this is NOT a signature against a local administrator.
+    data = snap_json({"record": value, "sha256": hashlib.sha256(snap_json(value)).hexdigest()})
+    if len(data) > SNAP_LIMIT:
+        raise ValueError("restore-point record too large")
+    fd, name = tempfile.mkstemp(prefix="rp-", suffix=".tmp", dir=directory)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "w+b") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            f.seek(0)
+            if f.read(SNAP_LIMIT + 1) != data:
+                raise OSError("restore-point write/readback disagreement")
+        os.replace(temp, directory / SNAP_NAME)
+        sync_directory(directory)
+        if load_snapshot(directory, value["disk"], value["parts"]) != value:
+            raise OSError("could not verify published restore point")
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+@contextmanager
+def fixed_root_file(root, relative):
+    # Only constant paths under the selected system slot. No symlinks, mount escapes or special files.
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    parent = os.open(root, flags | os.O_DIRECTORY)
+    dev = os.fstat(parent).st_dev
+    try:
+        pieces = relative.split("/")
+        for piece in pieces[:-1]:
+            child = os.open(piece, flags | os.O_DIRECTORY, dir_fd=parent)
+            os.close(parent)
+            parent = child
+            if os.fstat(parent).st_dev != dev:
+                raise ValueError("unexpected mounted system subdirectory")
+        fd = os.open(pieces[-1], flags | os.O_NONBLOCK, dir_fd=parent)
+        with os.fdopen(fd, "rb") as f:
+            st = os.fstat(fd)
+            if (not stat.S_ISREG(st.st_mode) or st.st_dev != dev or st.st_uid != 0 or
+                    st.st_mode & 0o022 or not 0 < st.st_size <= 256 * MIB):
+                raise ValueError("unexpected type, size or ownership of system anchor")
+            yield f, st
+    finally:
+        os.close(parent)
+
+
+def anchors(root):
+    sums, release = {}, None
+    for path in SNAP_ANCHORS:
+        with fixed_root_file(root, path) as (f, before):
+            if path == "etc/mayos-linux-release":
+                raw = f.read(65)
+                release = raw.decode("ascii").removesuffix("\n")
+                if (len(raw) > 64 or raw != (release + "\n").encode("ascii") or
+                        not BUILD_VERSION.fullmatch(release)):
+                    raise ValueError("unrecognized system release in retained slot")
+                sums[path] = hashlib.sha256(raw).hexdigest()
+            else:
+                h, left = hashlib.sha256(), before.st_size
+                while left:
+                    block = f.read(min(MIB, left))
+                    if not block:
+                        raise ValueError("short read of a system anchor")
+                    h.update(block)
+                    left -= len(block)
+                sums[path] = h.hexdigest()
+            now = os.fstat(f.fileno())
+            if (now.st_size, now.st_mtime_ns, now.st_ctime_ns) != (
+                    before.st_size, before.st_mtime_ns, before.st_ctime_ns):
+                raise ValueError("retained system anchor changed while reading")
+    return release, sums
+
+
+def has_snapshot_client(root):
+    # The *trusted, already image-verified* new system must know how to seal a prepared checkpoint.
+    # This marker is a format compatibility check, not an authenticity check.
+    with fixed_root_file(root, "usr/sbin/mayos-linux-update") as (f, st):
+        if st.st_size > MIB:
+            raise ValueError("unexpected size of the installed system updater")
+        return SNAP_CLIENT_MARKER in f.read(MIB + 1).splitlines(keepends=True)
+
+
+def require_snapshot_client(root):
+    if not has_snapshot_client(root):
+        raise ValueError("candidate lacks the restore-point v1 client; trial not scheduled")
+
+
+def make_snapshot(disk, ids, retained, origin, root):
+    release, stamps = anchors(root)
+    return {"schema": SNAP_SCHEMA, "id": str(uuid.uuid4()), "disk": disk, "parts": ids,
+            "retained": retained, "release": release, "anchors": stamps, "origin": origin,
+            "phase": "prepared", "whole_slot_sha256": None}
+
+
+def permit_replacement(old, requested):
+    if old is None and requested is not None:
+        raise ValueError("there is no matching previous restore point to replace")
+    if old is not None and old["id"] != requested:
+        raise ValueError("a restore point is reserved; inspect snapshot-status, then explicitly "
+                         "supply --replace-snapshot ID only if the next upgrade may reuse that slot")
+
+
+def inactive_identity(device, part_id):
+    info = device.stat()
+    if (not stat.S_ISBLK(info.st_mode) or part(part_id).stat().st_rdev != info.st_rdev or
+            info.st_rdev in (Path("/").stat().st_dev, Path("/home").stat().st_dev)):
+        raise ValueError("retained slot is not the expected inactive system partition")
+    return info.st_rdev
+
+
+@contextmanager
+def writable_candidate(device, part_id):
+    # Only the validated inactive root slot, never the old root or user-data partition.
+    wanted = inactive_identity(device, part_id)
+    fd = os.open(device, os.O_RDWR | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(fd, "r+b") as target:
+        info = os.fstat(fd)
+        if (not stat.S_ISBLK(info.st_mode) or info.st_rdev != wanted or
+                int.from_bytes(fcntl.ioctl(fd, 0x80081272, bytes(8)), sys.byteorder) != SLOT_SIZE):
+            raise ValueError("inactive write target changed; no write")
+        yield target
+
+
+@contextmanager
+def whole_slot_seal(device, part_id):
+    """Exclusive READ-ONLY claim over the unmounted retained partition until the caller commits."""
+    wanted = inactive_identity(device, part_id)
+    fd = os.open(device, os.O_RDONLY | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb", buffering=0) as f:
+        info = os.fstat(fd)
+        if (not stat.S_ISBLK(info.st_mode) or info.st_rdev != wanted or
+                int.from_bytes(fcntl.ioctl(fd, 0x80081272, bytes(8)), sys.byteorder) != SLOT_SIZE):
+            raise ValueError("retained slot identity or length changed")
+        digest, remaining = hashlib.sha256(), SLOT_SIZE
+        while remaining:
+            chunk = f.read(min(MIB, remaining))
+            if not chunk:
+                raise OSError("short read hashing the retained system slot")
+            digest.update(chunk)
+            remaining -= len(chunk)
+        if f.read(1) or inactive_identity(device, part_id) != wanted:
+            raise ValueError("size or identity changed during snapshot seal")
+        yield digest.hexdigest()
+
+
+def confirm_with_snapshot(settings, rec, disk, ids, active, running, spare):
+    if rec is not None and rec["phase"] == "restore-intent":
+        if rec["retained"] != running or (rec["release"], rec["anchors"]) != anchors(Path("/")):
+            raise ValueError("running system does not match the explicitly requested restore")
+        replace_env(settings, "active", active_slot=running)
+        replace_env(settings, "trial")
+        return "MayOS Linux: recovered system confirmed; user partition was not restored or erased"
+    if rec is not None and rec["retained"] != active:
+        raise ValueError("restore point and confirmed system disagree")
+    inactive_identity(spare, ids[active])
+    with mounted(spare, "ext4", "ro,noload,nodev,nosuid,noexec", "/run") as prior:
+        if hardware_root(prior / "etc/mayos/edition"):
+            raise ValueError("restore points cannot cross editions")
+        if rec is None:  # A pre-R1 updater can stage this new client. Do not claim a pre-update capture.
+            if has_snapshot_client(prior):
+                raise ValueError("R1 source has no expected checkpoint; confirmation refused")
+            if version(prior / "etc/mayos-linux-release") >= version(Path("/etc/mayos-linux-release")):
+                raise ValueError("unrecorded trial is not a forward update; no implicit rollback")
+            rec = make_snapshot(disk, ids, active, "adopted-at-confirm", prior)
+        elif (rec["release"], rec["anchors"]) != anchors(prior):
+            raise ValueError("protected system boot anchors changed; no confirmation")
+    with whole_slot_seal(spare, ids[active]) as digest:
+        if rec["phase"] == "sealed" and rec["whole_slot_sha256"] != digest:
+            raise ValueError("retained slot no longer matches the previous seal")
+        save_snapshot(settings, dict(rec, phase="sealed", whole_slot_sha256=digest))
+        # Seal is durable before changing active. If interrupted here, the previous root stays bootable.
+        replace_env(settings, "active", active_slot=running)
+        replace_env(settings, "trial")
+    return "MayOS Linux: upgrade confirmed; retained system restore-point ID: " + rec["id"]
+
+
+def request_rollback(settings, rec, requested, active, trial, inactive):
+    if (rec is None or rec["id"] != requested or rec["phase"] not in ("sealed", "restore-intent")
+            or rec["retained"] != other(active) or any(trial.values())):
+        raise ValueError("no matching sealed restore point, or GRUB has an unresolved trial")
+    with whole_slot_seal(inactive, rec["parts"][rec["retained"]]) as digest:
+        if rec["whole_slot_sha256"] != digest:
+            raise ValueError("full-slot SHA-256 mismatch; boot selection was not changed")
+        # Persist intent BEFORE queueing a one-boot trial. Never force a permanent rollback.
+        save_snapshot(settings, dict(rec, phase="restore-intent"))
+        replace_env(settings, "trial", trial_slot=rec["retained"])
+    return "MayOS Linux: recovery trial queued. Reboot, inspect the old system, then explicitly confirm."
+
+
+def snapshot_report(rec, active, trial):
+    if rec is None:
+        return {"schema_version": 1, "state": "none", "verified_this_read": False}
+    retained = rec["retained"]
+    if rec["phase"] == "prepared":
+        state = "reserved-not-sealed"
+    elif rec["phase"] == "sealed":
+        if active == retained:
+            state = "previous-system-sealed-before-switch"
+        else:
+            state = "available" if not any(trial.values()) else "check-trial-state"
+    elif active == retained:
+        state = "recovered-confirmed" if not any(trial.values()) else "confirmation-cleanup-pending"
+    elif trial.get("trial_slot") == retained:
+        state = "recovery-queued"
+    elif trial.get("attempted_slot") == retained:
+        state = "recovery-attempt-recorded"
+    else:
+        state = "recovery-request-not-queued-or-discarded"
+    return {"schema_version": 1, "state": state, "id": rec["id"], "origin": rec["origin"],
+            "retained": retained, "confirmed": active, "release": rec["release"],
+            "whole_slot_sha256": rec["whole_slot_sha256"], "verified_this_read": False}
+
+
 def upgrade(args):
     if HARDWARE and args.action != "status":
         raise ValueError("hardware preview has no signed upgrade channel; only status is available")
     if os.geteuid() != 0:
         raise ValueError("system upgrades require local administrator access")
-    report = None
-    with open("/run/mayos-linux-update.lock", "a") as lock:
+    report, notice = None, None
+    with acquire_update_lock() as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        disk, slot, esp, spare = installed()
+        disk, slot, esp, spare, ids = installed(with_slot_ids=True)
         with tempfile.TemporaryDirectory(prefix="mayos-linux-", dir="/run") as scratch:
             mount = Path(scratch)
             settings = mount / ENV_PATH
             options = "nodev,nosuid,noexec,umask=077"
-            if args.action == "status":
+            if args.action in ("status", "snapshot-status"):
                 options = "ro," + options
             run("mount", "-t", "vfat", "-o", options, esp, mount)
             try:
@@ -901,26 +1189,35 @@ def upgrade(args):
                 trial = grub_env(settings, "trial")
                 if active not in {"A", "B"}:
                     raise ValueError("no confirmed slot")
+                rec = (load_snapshot(settings, disk, ids)
+                       if args.action not in ("status", "discard") else None)
                 if args.action == "status":
                     report = update_status(slot, active, trial)
+                elif args.action == "snapshot-status":
+                    report = snapshot_report(rec, active, trial)
+                    report["boot"] = update_status(slot, active, trial)
+                elif args.action == "rollback":
+                    if slot != active:
+                        raise ValueError("restart the confirmed system before requesting recovery")
+                    notice = request_rollback(settings, rec, args.id, active, trial, spare)
                 elif args.action == "confirm":
                     if slot == active or trial.get("trial_slot") or trial.get("attempted_slot") != slot:
                         raise ValueError("confirm from the started trial slot")
-                    replace_env(settings, "active", active_slot=slot)
-                    replace_env(settings, "trial")
-                    print("MayOS Linux: trial confirmed", flush=True)
+                    notice = confirm_with_snapshot(settings, rec, disk, ids, active, slot, spare)
                 elif args.action == "discard":
                     if slot != active:
                         raise ValueError("restart into the confirmed slot before discarding")
                     replace_env(settings, "trial")
-                    print("MayOS Linux: trial discarded", flush=True)
+                    notice = "MayOS Linux: trial discarded; any retained system slot was left untouched"
                 else:
                     if slot != active or any(trial.values()):
                         raise ValueError("boot confirmed slot and resolve pending trial first")
+                    permit_replacement(rec, args.replace_snapshot)
                     payload = verified(args.bundle, args.sha256)
                     try:
-                        fd = os.open(spare, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
-                        with os.fdopen(fd, "r+b") as target:
+                        checkpoint = make_snapshot(disk, ids, active, "pre-update", Path("/"))
+                        with writable_candidate(spare, ids[other(active)]) as target:
+                            save_snapshot(settings, checkpoint)
                             copy_slot(payload, target, args.sha256)
                     finally:
                         os.close(payload)
@@ -930,6 +1227,7 @@ def upgrade(args):
                         try:
                             if hardware_root(candidate / "etc/mayos/edition"):
                                 raise ValueError("cannot switch editions using a bundle")
+                            require_snapshot_client(candidate)
                             release = candidate / "etc/mayos-linux-release"
                             if version(release) <= version(Path("/etc/mayos-linux-release")):
                                 raise ValueError("installed update must be newer")
@@ -939,12 +1237,21 @@ def upgrade(args):
                         finally:
                             run("umount", candidate)
                     replace_env(settings, "trial", trial_slot="B" if slot == "A" else "A")
-                    print("MayOS Linux: trial queued; reboot to try the new slot", flush=True)
+                    notice = ("MayOS Linux: trial queued; previous system slot reserved as " +
+                              checkpoint["id"] + "; reboot, inspect the trial, then confirm")
             finally:
                 run("umount", mount)
     # A failed read or unmount must not emit a successful machine-readable report.
+    if notice is not None:
+        print(notice, flush=True)
     if report is not None:
-        if args.json:
+        if args.action == "snapshot-status" and not args.json:
+            print("Restore point: " + report["state"])
+            if "id" in report:
+                print(f"ID: {report['id']}  Retained: {report['retained']}  Version: {report['release']}")
+                print("Full-slot digest: " + (report["whole_slot_sha256"] or "not sealed"))
+            print("Status is metadata only. Requesting recovery rechecks the retained slot.")
+        elif args.json:
             print(json.dumps(report, sort_keys=True))
         else:
             print(f"Running: {report['running']}  Confirmed: {report['confirmed']}  "
@@ -963,15 +1270,15 @@ def mounted(device, filesystem, options, parent):
             run("umount", path)
 
 
-def upgrade_media(args):
+def media_recovery_target(target, media=None, *, inspect_only=False):
     if HARDWARE:
         raise ValueError("hardware preview is for fresh installations on blank disks only")
     if os.geteuid() != 0:
         raise ValueError("system upgrades require local administrator access")
-    disk = Path(args.target).resolve(strict=True)
-    if disk.parent != Path("/dev") or str(disk) != args.target or output("lsblk", "-dnro", "TYPE", disk) != "disk":
+    disk = Path(target).resolve(strict=True)
+    if disk.parent != Path("/dev") or str(disk) != target or output("lsblk", "-dnro", "TYPE", disk) != "disk":
         raise ValueError("select an exact whole disk path")
-    if output("blockdev", "--getro", disk) != "0":
+    if not inspect_only and output("blockdev", "--getro", disk) != "0":
         raise ValueError("destination is read-only")
     table = json.loads(output("sfdisk", "--json", disk))["partitiontable"]
     rows = table.get("partitions", [])
@@ -981,12 +1288,79 @@ def upgrade_media(args):
     if len(set(partitions)) != 4 or any(
             output("lsblk", "-dnro", "PKNAME", partition) != disk.name for partition in partitions):
         raise ValueError("partition identities do not match the selected disk")
-    if args.media.stat().st_dev in {device.stat().st_rdev for device in (disk, *partitions)}:
+    if media is not None and media.stat().st_dev in {device.stat().st_rdev for device in (disk, *partitions)}:
         raise ValueError("destination contains the booted installer media")
     run("sfdisk", "--verify", disk, stdout=subprocess.DEVNULL)
-    esp, slot_a, slot_b, _home = partitions
-    with open("/tmp/mayos-linux-iso-upgrade.lock", "a") as lock:
+    mounted_devices = {line.split()[2] for line in
+                       Path("/proc/self/mountinfo").read_text(errors="surrogateescape").splitlines()}
+    for node in (disk, *partitions):
+        dev = node.stat().st_rdev
+        if f"{os.major(dev)}:{os.minor(dev)}" in mounted_devices:
+            raise ValueError("a target partition is in use; boot a separate installer/rescue environment")
+    return disk, disk_id, partitions, slot_ids(table)
+
+
+def acquire_update_lock():
+    if os.geteuid() != 0:
+        raise ValueError("system upgrades require local administrator access")
+    # The installed client has a writable /run. In the stock ISO chroot /run is read-only
+    # squashfs and /tmp is tmpfs. Never follow an attacker-owned file or shared-tmp symlink.
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        fd = os.open("/run/mayos-linux-update.lock", flags, 0o600)
+    except OSError as err:
+        if err.errno != errno.EROFS:
+            raise
+        private = "/tmp/mayos-ab-recovery-root"
+        try:
+            os.mkdir(private, 0o700)
+        except FileExistsError:
+            pass
+        parent = os.open(private, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            st = os.fstat(parent)
+            if st.st_uid != 0 or stat.S_IMODE(st.st_mode) != 0o700:
+                raise ValueError("unsafe offline update lock directory")
+            fd = os.open("updater.lock", flags, 0o600, dir_fd=parent)
+        finally:
+            os.close(parent)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_nlink != 1 or st.st_mode & 0o022:
+        os.close(fd)
+        raise ValueError("unsafe update lock")
+    return os.fdopen(fd, "r+b")
+
+
+def snapshot_media(args):
+    # No disk discovery, formatting, OS installation, writes to root slots or automatic mount of /home.
+    notice = None
+    with acquire_update_lock() as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        inspect_only = args.action == "snapshot-status-media"
+        _disk, disk_id, partitions, ids = media_recovery_target(args.target, inspect_only=inspect_only)
+        mode = "ro" if inspect_only else "rw"
+        with mounted(partitions[0], "vfat", mode + ",nodev,nosuid,noexec,umask=077", "/tmp") as boot:
+            settings = boot / ENV_PATH
+            if (settings / f"disk-{disk_id}").read_text().strip() != disk_id:
+                raise ValueError("boot disk marker mismatch")
+            active = grub_env(settings, "active").get("active_slot")
+            trial = grub_env(settings, "trial")
+            if active not in ("A", "B"):
+                raise ValueError("invalid confirmed system")
+            rec = load_snapshot(settings, disk_id, ids)
+            if args.action == "snapshot-status-media":
+                notice = json.dumps(snapshot_report(rec, active, trial), sort_keys=True)
+            else:
+                spare = partitions[2] if active == "A" else partitions[1]
+                notice = request_rollback(settings, rec, args.id, active, trial, spare)
+    print(notice, flush=True)
+
+
+def upgrade_media(args):
+    with acquire_update_lock() as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        disk, disk_id, partitions, ids = media_recovery_target(args.target, args.media)
+        esp, slot_a, slot_b, _home = partitions
         with mounted(esp, "vfat", "nodev,nosuid,noexec,umask=077", "/tmp") as boot:
             settings = boot / ENV_PATH
             if (settings / f"disk-{disk_id}").read_text().strip() != disk_id:
@@ -995,11 +1369,18 @@ def upgrade_media(args):
             trial = grub_env(settings, "trial")
             if active not in {"A", "B"} or any(trial.values()):
                 raise ValueError("boot the confirmed system and resolve the previous trial before upgrading")
+            old = load_snapshot(settings, disk_id, ids)
+            replace = args.replace_snapshot
+            if old is not None and replace is None and sys.stdin.isatty():
+                print(f"The previous restore point is {old['id']} (system {old['release']}).")
+                replace = input("This upgrade may replace that restore point. Type its full ID or cancel: ")
+            permit_replacement(old, replace)
             active_root, spare = (slot_a, slot_b) if active == "A" else (slot_b, slot_a)
             next_slot = "B" if active == "A" else "A"
             with mounted(active_root, "ext4", "ro,noload,nodev,nosuid,noexec", "/tmp") as current:
                 if hardware_root(current / "etc/mayos/edition"):
                     raise ValueError("cannot switch editions using an ISO upgrade")
+                checkpoint = make_snapshot(disk_id, ids, active, "pre-update", current)
                 installed_release = current / "etc/mayos-linux-release"
                 next_release = Path("/etc/mayos-linux-release")
                 if version(next_release) <= version(installed_release):
@@ -1014,15 +1395,24 @@ def upgrade_media(args):
             print("Checking the ISO payload SHA-256...", flush=True)
             payload = verified(args.bundle, args.sha256, compressed=False)
             try:
-                fd = os.open(spare, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
-                with os.fdopen(fd, "r+b") as target:
-                    copy_slot(payload, target, args.sha256, compressed=False, show_progress=True)
+                # The old root is already offline, so seal it *before* the first candidate write.
+                with whole_slot_seal(active_root, ids[active]) as digest:
+                    checkpoint.update(phase="sealed", whole_slot_sha256=digest)
+                    with writable_candidate(spare, ids[next_slot]) as target:
+                        save_snapshot(settings, checkpoint)
+                        copy_slot(payload, target, args.sha256, compressed=False, show_progress=True)
             finally:
                 os.close(payload)
+            with mounted(spare, "ext4", "ro,noload,nodev,nosuid,noexec", "/tmp") as candidate:
+                require_snapshot_client(candidate)
+                if hardware_root(candidate / "etc/mayos/edition"):
+                    raise ValueError("candidate is a different edition")
+                if version(candidate / "etc/mayos-linux-release") != version(Path("/etc/mayos-linux-release")):
+                    raise ValueError("verified image does not match the booted upgrade media release")
             print(f"Scheduling trial boot for slot {next_slot}...", flush=True)
             replace_env(settings, "trial", trial_slot=next_slot)
-            print(f"Trial slot {next_slot} verified and queued. After booting it, run "
-                  "sudo mayos-linux-update confirm.", flush=True)
+    print(f"Trial slot {next_slot} verified and queued; previous system reserved as {checkpoint['id']}. "
+          "After booting and inspecting the trial, explicitly run sudo mayos-linux-update confirm.", flush=True)
 
 
 def main():
@@ -1045,15 +1435,28 @@ def main():
     offline.add_argument("--target", required=True)
     status = actions.add_parser("status", help="read-only A/B update and recovery status")
     status.add_argument("--json", action="store_true", help="print a versioned machine-readable status")
+    snap = actions.add_parser("snapshot-status", help="inspect retained system-slot metadata (no full scan)")
+    snap.add_argument("--json", action="store_true")
+    rollback = actions.add_parser("rollback", help="verify a retained slot and request one recovery boot")
+    rollback.add_argument("--id", required=True, help="exact restore-point ID shown by snapshot-status")
+    for name in ("snapshot-status-media", "rollback-media"):
+        rescue = actions.add_parser(name, help="inspect or request recovery from independent MayOS media")
+        rescue.add_argument("--target", required=True, help="exact whole MayOS disk path; no auto-selection")
+        if name == "rollback-media":
+            rescue.add_argument("--id", required=True, help="explicit exact restore-point ID")
     for name in ("confirm", "discard", "stage"):
         actions.add_parser(name)
+    for command in (offline, actions.choices["stage"]):
+        command.add_argument("--replace-snapshot", metavar="ID",
+                             help="allow this upgrade to replace that specific previous restore point")
     for command in (create, media, offline, actions.choices["stage"]):
         command.add_argument("--bundle", type=Path, required=True)
         command.add_argument("--sha256", required=True)
     args = parser.parse_args()
     try:
         {"create": provision, "deploy": deploy, "install-media": install_media,
-         "upgrade-media": upgrade_media}.get(args.action, upgrade)(args)
+         "upgrade-media": upgrade_media, "snapshot-status-media": snapshot_media,
+         "rollback-media": snapshot_media}.get(args.action, upgrade)(args)
     except (EOFError, KeyboardInterrupt):
         parser.exit(1, "\nMayOS Linux: installation interrupted\n")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

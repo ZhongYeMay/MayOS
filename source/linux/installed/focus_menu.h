@@ -23,7 +23,7 @@ enum { MENU_FRAME_LIMIT = 256 };
 static int menu_frame_valid, menu_frame_bounds[4];
 static int menu_origin_x, menu_origin_y, menu_client_left, menu_client_top;
 static int menu_client_right, menu_client_bottom;
-static int menu_revealed, menu_clear_buttons;
+static int menu_clear_buttons;
 
 const NativeMenu *platform_menu(void) { return &native_menu; }
 
@@ -55,7 +55,28 @@ static void x11_menu_init(void) {
         layers[i]->window = XCreateWindow(x_display, DefaultRootWindow(x_display), 0, 0, 1, 1, 0,
             CopyFromParent, InputOutput, CopyFromParent,
             CWOverrideRedirect | CWSaveUnder | CWCursor | CWEventMask, &options);
-        XStoreName(x_display, layers[i]->window, i ? "MayOS Application Menu" : "MayOS Menu Bar");
+        XStoreName(x_display,layers[i]->window,i?"MayOS Application Menu":"MayOS Taskbar");
+        if(!i){
+            /* Only the real bottom bar is managed and reserves the work area.
+             * The transient, no-focus popup remains override-redirect. */
+            XSetWindowAttributes managed={.override_redirect=False};
+            XChangeWindowAttributes(x_display,layers[i]->window,CWOverrideRedirect,&managed);
+            x_classic_dock=layers[i]->window;
+            Atom type=XInternAtom(x_display,"_NET_WM_WINDOW_TYPE",False);
+            Atom dock=XInternAtom(x_display,"_NET_WM_WINDOW_TYPE_DOCK",False);
+            XChangeProperty(x_display,x_classic_dock,type,XA_ATOM,32,PropModeReplace,(unsigned char *)&dock,1);
+            XWMHints hints={.flags=InputHint,.input=False};
+            XSetWMHints(x_display,x_classic_dock,&hints);
+            Atom states[]={XInternAtom(x_display,"_NET_WM_STATE_SKIP_TASKBAR",False),
+                           XInternAtom(x_display,"_NET_WM_STATE_SKIP_PAGER",False),
+                           XInternAtom(x_display,"_NET_WM_STATE_ABOVE",False)};
+            XChangeProperty(x_display,x_classic_dock,menu_state,XA_ATOM,32,PropModeReplace,
+                           (unsigned char *)states,3);
+            Atom motif=XInternAtom(x_display,"_MOTIF_WM_HINTS",False);
+            unsigned long noframe[]={2,0,0,0,0};
+            XChangeProperty(x_display,x_classic_dock,motif,motif,32,PropModeReplace,
+                           (unsigned char *)noframe,5);
+        }
     }
 }
 
@@ -88,7 +109,6 @@ void platform_menu_end(int activate_desktop) {
         XFlush(x_display);  /* Give the next key back before painting. */
         menu_grab = None;
         menu_clear_buttons = 1; /* The matching release can go to another client. */
-        menu_revealed = 0;
     }
     x11_menu_size(&menu_popup, 0, 0, 0, 0);
     if (activate_desktop)
@@ -115,88 +135,50 @@ static void x11_menu_popup(int x, int y, int width, int height) {
         return;
     x11_menu_size(&menu_popup, px, py, w, h);
 #ifdef MAYOS_MENU_SHAPE
-    if (!menu_shape || !menu_popup.width) return;
-    /* Only expose the card, not the desktop behind its rounded corners.
-     * Use the same logical radius and pixel sampling as ui_card. */
-    enum { R = 13 };
-    XRectangle bands[R];
-    int count = 0;
-    for (int row = 0; row < R; row++) {
-        int dy = R - row - 1, inset = 0;
-        while ((R - inset - 1) * (R - inset - 1) + dy * dy > R * R) inset++;
-        int left = x11_menu_edge(x + inset, 0), right = x11_menu_edge(x + width - inset, 0);
-        int top = x11_menu_edge(y + row, 1), bottom = x11_menu_edge(y + height - row, 1);
-        if (right > left && bottom > top)
-            bands[count++] = (XRectangle){left - px, top - py, right - left, bottom - top};
-        if (!inset) break;
-    }
-    XShapeCombineRectangles(x_display, menu_popup.window, ShapeBounding, 0, 0,
-                            bands, count, ShapeSet, Unsorted);
+    if(menu_shape&&menu_popup.width)XShapeCombineMask(x_display,menu_popup.window,ShapeBounding,0,0,None,ShapeSet);
 #endif
 }
 
-static void x11_menu_bar(int bar_end, int open) {
-    int left = x11_menu_edge(0, 0), top = x11_menu_edge(0, 1);
-    int bottom = x11_menu_edge(32, 1), right = x11_menu_edge(bar_end, 0);
-    int client_left = menu_frame_valid ? menu_frame_bounds[0] : menu_client_left;
-    int client_top = menu_frame_valid ? menu_frame_bounds[1] : menu_client_top;
-    int client_right = menu_frame_valid ? menu_frame_bounds[2] : menu_client_right;
-    int client_bottom = menu_frame_valid ? menu_frame_bounds[3] : menu_client_bottom;
-    int x1 = client_left > left ? client_left : left;
-    int y1 = client_top > top ? client_top : top + 1;
-    int x2 = client_right < right ? client_right : right;
-    int y2 = client_bottom < bottom ? client_bottom : bottom;
-    int collapsed = !native_menu.fullscreen && !menu_revealed && !open && x1 < x2 && y1 < y2;
-#ifdef MAYOS_MENU_SHAPE
-    /* A partially overlapping title bar must not turn the *visible* menu
-     * labels into clicks on the wallpaper. Leave only the overlap uncovered. */
-    static XRectangle last;
-    XRectangle clip = {0};
-    if (menu_shape && collapsed && (x1 > left || y1 > top + 1 || x2 < right || y2 < bottom)) {
-        clip = (XRectangle){x1 - left, y1 - top, x2 - x1, y2 - y1};
-        collapsed = 0;
-    }
-    int reshape = menu_shape && (memcmp(&clip, &last, sizeof clip) ||
-                                 (clip.width && (menu_bar.width != right - left ||
-                                                 menu_bar.height != bottom - top)));
-#endif
-    /* A maximized window keeps all its original title controls. Touch the
-     * top edge to reveal the menus; they retract after dismissal. */
-    x11_menu_size(&menu_bar, left, top, right - left, collapsed ? 1 : bottom - top);
-#ifdef MAYOS_MENU_SHAPE
-    if (reshape) {
-        XShapeCombineMask(x_display, menu_bar.window, ShapeBounding, 0, 0, None, ShapeSet);
-        if (clip.width)
-            XShapeCombineRectangles(x_display, menu_bar.window, ShapeBounding, 0, 0,
-                                    &clip, 1, ShapeSubtract, Unsorted);
-        last = clip;
-    }
-#endif
+static void x11_taskbar_strut(int reserve) {
+    static int previous=-1; static unsigned previous_width;
+    if(reserve==previous && previous_width==x_width)return;
+    previous=reserve;previous_width=x_width;
+    unsigned long strut[12]={0,0,0,(unsigned long)reserve,0,0,0,0,0,0,0,x_width?x_width-1:0};
+    Atom simple=XInternAtom(x_display,"_NET_WM_STRUT",False);
+    Atom partial=XInternAtom(x_display,"_NET_WM_STRUT_PARTIAL",False);
+    XChangeProperty(x_display,x_classic_dock,simple,XA_CARDINAL,32,PropModeReplace,(unsigned char *)strut,4);
+    XChangeProperty(x_display,x_classic_dock,partial,XA_CARDINAL,32,PropModeReplace,(unsigned char *)strut,12);
 }
 
 int platform_menu_overlay(int bar_end, int x, int y, int width, int height) {
-    if (native_menu.fullscreen && bar_end) bar_end = W;
-    if (!menu_owner || !bar_end || !width) platform_menu_end(0);
-    if (!menu_owner || !bar_end) {
-        x11_menu_size(&menu_bar, 0, 0, 0, 0);
+    if(!bar_end || native_menu.fullscreen) {
+        platform_menu_end(0);
+        x11_taskbar_strut(0);
+        x11_menu_size(&menu_bar,0,0,0,0);
         return 0;
     }
-    x11_menu_bar(bar_end, width != 0);
-    if (native_menu.fullscreen && menu_bar.width) XRaiseWindow(x_display, menu_bar.window);
-    if (width) {
-        if (!menu_grab) {
-            unsigned mask = ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
-            if (XGrabPointer(x_display, x_window, False, mask, GrabModeAsync, GrabModeAsync,
-                             None, menu_arrow, CurrentTime) != GrabSuccess) return -1;
-            if (XGrabKeyboard(x_display, x_window, False, GrabModeAsync,
-                              GrabModeAsync, CurrentTime) != GrabSuccess) {
-                XUngrabPointer(x_display, CurrentTime);
-                return -1;
-            }
-            menu_grab = menu_owner;
-        }
-        x11_menu_popup(x, y, width, height);
+    int top=x11_menu_edge(H-MAY_CLASSIC_TASKBAR_HEIGHT,1);
+    /* Strut covers the reserved physical bottom including possible letterbox
+     * rows. The canvas and inverse hit transform remain full-screen-sized. */
+    int reserve=(int)x_height-top;
+    x11_taskbar_strut(reserve);
+    int left=x11_menu_edge(0,0),right=x11_menu_edge(W,0),bottom=x11_menu_edge(H,1);
+    x11_menu_size(&menu_bar,left,top,right-left,bottom-top);
+    if(!menu_owner || !width){
+        platform_menu_end(0);
+        return 0; /* shell itself draws its popup; no need for duplicate overlay */
     }
+    if(!menu_grab){
+        unsigned mask=ButtonPressMask|ButtonReleaseMask|PointerMotionMask;
+        if(XGrabPointer(x_display,x_window,False,mask,GrabModeAsync,GrabModeAsync,
+                        None,menu_arrow,CurrentTime)!=GrabSuccess)return -1;
+        if(XGrabKeyboard(x_display,x_window,False,GrabModeAsync,GrabModeAsync,CurrentTime)!=GrabSuccess){
+            XUngrabPointer(x_display,CurrentTime);
+            return -1;
+        }
+        menu_grab=menu_owner;
+    }
+    x11_menu_popup(x,y,width,height);
     return 1;
 }
 
@@ -311,10 +293,9 @@ static void x11_menu_actions(void) {
     if (was_fullscreen != native_menu.fullscreen) {
         gui_cancel_menu(1);
         platform_menu_end(0);
-        menu_revealed = 0;
     }
     if (fullscreen_supported_app() || native_menu.app == NATIVE_FIREFOX)
-        fullscreen_layout(menu_owner, native_menu.fullscreen ? x11_menu_edge(32, 1) : 0);
+        fullscreen_layout(menu_owner,0);
 }
 
 /* The _NET_FRAME_EXTENTS property has CARDINAL[4] order left/right/top/bottom.
@@ -469,11 +450,11 @@ static void x11_menu_position(const XConfigureEvent *event) {
     x11_menu_update_frame();
     if (native_menu.fullscreen && !native_menu.dialog &&
         (fullscreen_supported_app() || native_menu.app == NATIVE_FIREFOX))
-        fullscreen_layout(menu_owner, x11_menu_edge(32, 1));
+        fullscreen_layout(menu_owner,0);
 }
 
 static void x11_menu_refresh(void) {
-    Window target = x_focused == x_window ? None : x_focused;
+    Window target = x_focused==x_window || x_focused==x_classic_dock ? None : x_focused;
     fullscreen_focus(x_focused);
     if (menu_owner != target) {
         fullscreen_finish();
@@ -483,7 +464,6 @@ static void x11_menu_refresh(void) {
          * itself. Do not dismiss the panel that click has just opened. */
         gui_cancel_menu(native_menu.fullscreen || target != None);
         platform_menu_end(0);
-        menu_revealed = 0;
         if (menu_owner) {
             long mask = 0;
             for (int i = 0; i < X_DOCK_COUNT; i++)

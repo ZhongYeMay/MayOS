@@ -35,6 +35,10 @@ PAM
 fi
 if [[ $# == 4 ]]; then
     "$source_dir/package-notifications" "$root"
+    # Local-only native power UI. No hooks run and no power settings are changed here.
+    install -D -m 0755 "$source_dir/../apps/mayos_power.py" "$root/usr/lib/mayos/apps/mayos_power.py"
+    install -D -m 0644 "$source_dir/../apps/power_native.py" "$root/usr/lib/mayos/apps/power_native.py"
+    install -D -m 0644 "$source_dir/org.mayos.Power.desktop" "$root/usr/share/applications/org.mayos.Power.desktop"
 fi
 install -D -m 0755 "$desktop" "$root/usr/bin/mayos-desktop"
 install -D -m 0755 "$wallpaper" "$root/usr/bin/mayos-bing-wallpaper"
@@ -63,12 +67,90 @@ for app in mayos_pdf mayos_clock mayos_paint mayos_player mayos_portable mayos_d
 done
 install -D -m 0644 "$source_dir/../../assets/linux-icons.png" "$root/usr/lib/mayos/apps/linux-icons.png"
 install -D -m 0644 "$source_dir/../apps/mayos_ui.py" "$root/usr/lib/mayos/apps/mayos_ui.py"
+install -D -m 0644 "$source_dir/classic-gtk.css" "$root/usr/share/themes/MayOS-Classic/gtk-3.0/gtk.css"
+install -D -m 0644 "$source_dir/classic-gtk.css" "$root/usr/share/themes/MayOS-Classic/gtk-3.0/gtk-dark.css"
+install -D -m 0644 "$source_dir/classic-controls.css" "$root/usr/share/themes/MayOS-Classic/gtk-3.0/classic-controls.css"
+install -D -m 0644 "$source_dir/classic-gtk-hc.css" "$root/usr/share/themes/MayOS-Classic-HC/gtk-3.0/gtk.css"
+install -D -m 0644 "$source_dir/classic-gtk-hc.css" "$root/usr/share/themes/MayOS-Classic-HC/gtk-3.0/gtk-dark.css"
+install -D -m 0644 "$source_dir/classic-controls.css" "$root/usr/share/themes/MayOS-Classic-HC/gtk-3.0/classic-controls.css"
+install -D -m 0644 "$source_dir/classic-openbox.themerc" "$root/usr/share/themes/MayOS-Classic/openbox-3/themerc"
+if [[ ! -L "$root/etc" && ! -L "$root/etc/gtk-3.0" &&
+      ! -L "$root/etc/gtk-3.0/settings.ini" && ! -e "$root/etc/gtk-3.0/settings.ini" ]]; then
+    install -D -m 0644 "$source_dir/classic-gtk-settings.ini" "$root/etc/gtk-3.0/settings.ini"
+fi
 install -D -m 0644 "$source_dir/../apps/mayos_theme_import.py" "$root/usr/lib/mayos/apps/mayos_theme_import.py"
 install -D -m 0644 "$source_dir/../../assets/themes/mayos-factory-4k.png" "$root/usr/share/mayos/wallpapers/mayos-factory-4k.png"
+# Optional owner-local preparation: no artwork bytes or download action.
+install -D -m 0755 "$source_dir/prepare-miku-theme.py" "$root/usr/bin/mayos-prepare-miku"
 install -D -m 0644 "$source_dir/../apps/mayos_media.py" "$root/usr/lib/mayos/apps/mayos_media.py"
 install -D -m 0644 "$source_dir/../apps/portable_store.py" "$root/usr/lib/mayos/apps/portable_store.py"
 install -D -m 0644 "$source_dir/../apps/deb_preview.py" "$root/usr/lib/mayos/apps/deb_preview.py"
 install -D -m 0644 "$source_dir/../apps/deb_portable.py" "$root/usr/lib/mayos/apps/deb_portable.py"
+# Optional release-engineering input: public trust only. Never accept a key from
+# selected media. Both unset keeps stock/legacy inspection fully operational.
+for helper in mayos_native_drivers mayos_driver_media; do
+    install -D -m 0644 "$source_dir/../apps/$helper.py" "$root/usr/lib/mayos/apps/$helper.py"
+done
+if [[ -n "${MAYOS_NATIVE_DRIVER_CATALOG_KEY:-}" || -n "${MAYOS_NATIVE_DRIVER_BASE_ID:-}" ]]; then
+    [[ -f ${MAYOS_NATIVE_DRIVER_CATALOG_KEY:-} && ! -L ${MAYOS_NATIVE_DRIVER_CATALOG_KEY:-} ]]
+    [[ ${MAYOS_NATIVE_DRIVER_BASE_ID:-} =~ ^[0-9a-f]{64}$ ]]
+    # Pin the exact public bytes we validate: never re-open the input path
+    # for a later install/copy. Both outputs are exclusive, nofollow writes
+    # to the already-staged canonical root-owned MayOS data directory.
+    python3 -I - "$MAYOS_NATIVE_DRIVER_CATALOG_KEY" "$root/usr/share/mayos" "$MAYOS_NATIVE_DRIVER_BASE_ID" <<'PYKEY'
+from pathlib import Path
+import os, re, stat, sys
+source, destination, base_id = sys.argv[1:]
+if not re.fullmatch(r"[0-9a-f]{64}", base_id):
+    raise SystemExit("Invalid driver catalog base identity")
+flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+with os.fdopen(os.open(source, flags), "rb") as f:
+    old = os.fstat(f.fileno())
+    if not stat.S_ISREG(old.st_mode) or old.st_size != 44:
+        raise SystemExit("Expected a bounded regular DER Ed25519 public key")
+    k = f.read(45)
+    now = os.fstat(f.fileno())
+    identity = lambda x: (x.st_dev, x.st_ino, x.st_size, x.st_mtime_ns, x.st_ctime_ns)
+    if len(k) != 44 or identity(now) != identity(old):
+        raise SystemExit("Driver catalog key changed during validation")
+if k[:12].hex() != "302a300506032b6570032100" or k[12:] in (
+        bytes(32), bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")):
+    raise SystemExit("Invalid or example key; catalog not enabled")
+folder = Path(destination)
+if not folder.is_absolute() or folder.resolve(strict=True) != folder:
+    raise SystemExit("Noncanonical driver catalog destination")
+pfd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+try:
+    st = os.fstat(pfd)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid or st.st_gid or st.st_mode & 0o022:
+        raise SystemExit("Unsafe driver catalog destination")
+    outputs = (("native-driver-ed25519.der", k),
+               ("native-driver-base.id", (base_id + "\n").encode("ascii")))
+    for name, data in outputs:
+        try:
+            os.stat(name, dir_fd=pfd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise SystemExit("Driver catalog destination already exists")
+    for name, data in outputs:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o644, dir_fd=pfd)
+        with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o644)
+            if f.write(data) != len(data):
+                raise OSError("Short driver catalog write")
+            f.flush()
+            os.fsync(f.fileno())
+    os.fsync(pfd)
+finally:
+    os.close(pfd)
+PYKEY
+else
+    # An existing orphaned profile is not an approved default.
+    [[ ! -L "$root/usr/share/mayos/native-driver-ed25519.der" && ! -e "$root/usr/share/mayos/native-driver-ed25519.der" ]]
+    [[ ! -L "$root/usr/share/mayos/native-driver-base.id" && ! -e "$root/usr/share/mayos/native-driver-base.id" ]]
+fi
 install -D -m 0644 "$source_dir/../apps/mayos_widgets.py" "$root/usr/lib/mayos/apps/mayos_widgets.py"
 install -D -m 0644 "$app_dir/device-probe.so" "$root/usr/lib/mayos/apps/device-probe.so"
 install -D -m 0644 "$source_dir/org.mayos.Devices.desktop" "$root/usr/share/applications/org.mayos.Devices.desktop"
@@ -106,6 +188,7 @@ fi
 # the owner's separately provisioned public key cannot accept a patch.
 install -D -m 0755 "$source_dir/feature_patch.py" "$root/usr/bin/mayos-feature-patch"
 install -D -m 0755 "$source_dir/feature_patch_ui.py" "$root/usr/lib/mayos/feature_patch_ui.py"
+"$source_dir/package-classic-icons" "$root"
 if [[ -n "${MAYOS_FEATURE_PATCH_PUBLIC_KEY:-}" ]]; then
     [[ -f $MAYOS_FEATURE_PATCH_PUBLIC_KEY && ! -L $MAYOS_FEATURE_PATCH_PUBLIC_KEY &&
        $(stat -c %s "$MAYOS_FEATURE_PATCH_PUBLIC_KEY") == 44 ]]

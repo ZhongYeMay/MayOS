@@ -10,7 +10,7 @@
 _Static_assert((int)APPEARANCE_COUNT==(int)MAY_THEME_PICTURE_SLOTS,"theme thumbnail slots");
 
 typedef enum {
-    PREF_SEARCH, PREF_PAGE, PREF_RENAME, PREF_SYNC, PREF_THEME, PREF_ACCENT,
+    PREF_SEARCH, PREF_PAGE, PREF_RENAME, PREF_SYNC,
     PREF_BACKGROUND, PREF_BRAND, PREF_CONTRAST, PREF_RESET, PREF_SCALE,
     PREF_PERSONAL_PAGE, PREF_THEME_APPLY, PREF_THEME_IMPORT,
     PREF_MODE, PREF_MODE_PAGE, PREF_MODE_SELECT, PREF_VOLUME, PREF_SLIDER, PREF_AUDIO_SCAN, PREF_AUDIO_MUTE, PREF_NET_REVEAL,
@@ -18,7 +18,7 @@ typedef enum {
     PREF_SOURCE, PREF_APPLY_CURSOR, PREF_LANGUAGE, PREF_CANCEL, PREF_APPLY,
     PREF_CHECK, PREF_DOWNLOAD, PREF_TIME_FORMAT, PREF_TIME_ZONE, PREF_TIME_SHIFT,
     PREF_HW_DEVICES, PREF_HW_SCAN, PREF_HW_SELECT, PREF_HW_NEXT, PREF_WIFI, PREF_WIFI_NET, PREF_WIFI_AUTO, PREF_DISC, PREF_ASSIST,
-    PREF_FEATURE_PATCH_VERIFY, PREF_USER_BACKUP, PREF_INPUT_OPTIONS
+    PREF_FEATURE_PATCH_VERIFY, PREF_USER_BACKUP, PREF_INPUT_OPTIONS, PREF_NATIVE_POWER
 } PrefAction;
 typedef struct {
     int x, y, w, h;
@@ -35,13 +35,16 @@ static const int pref_order[] = {
 };
 _Static_assert(sizeof(pref_order) / sizeof(*pref_order) == SETTINGS_TAB_COUNT,
                "Missing settings category");
-static PrefTarget pref_targets[48];
+/* The classic control panel adds eleven categories and one optional Power shortcut. */
+static PrefTarget pref_targets[64];
 static int pref_count, pref_body, pref_result, pref_logo_x, pref_logo_y;
 static int pref_network_ready;
 static int pref_personal_page;
 static u32 pref_network_time;
 static MayNetworkSnapshot pref_network;
 static void settings_browser_open(void);
+int platform_native_power_visible(void);
+int platform_native_power_open(void);
 int platform_input_options_ready(void);
 int platform_input_options_open(int chinese);
 int platform_feature_patch_ready(void);
@@ -50,19 +53,40 @@ int platform_backup_ready(void);
 int platform_backup_open(void);
 
 static u32 pref_tint(void) {
-    return accent_choice || high_contrast ? accent : dark ? 0x9cbdff : 0x245ba7;
+    return classic_ui() || accent_choice || high_contrast ? accent : dark ? 0x9cbdff : 0x245ba7;
 }
-static u32 pref_card_color(void) { return dark ? 0x1c1c20 : 0xf3f3f6; }
-static u32 pref_selected(void) { return blend(panel, pref_tint(), dark ? 49 : 31); }
+static u32 pref_card_color(void) { return panel; }
+static u32 pref_selected(void) { return hover_fill(); }
+/* The same palette as the real installed desktop, including high contrast.
+ * Do not infer colors from the selected wallpaper or introduce a second skin. */
+static u32 pref_whiteface(void) { return classic_ui() ? bg : panel; }
+static void pref_dotted(int x,int y,int w,int h,u32 color) {
+    if(w<3 || h<3) return;
+    for(int i=0;i<w;i+=2) { rect(x+i,y,1,1,color);rect(x+i,y+h-1,1,1,color); }
+    for(int j=0;j<h;j+=2) { rect(x,y+j,1,1,color);rect(x+w-1,y+j,1,1,color); }
+}
+static void pref_selection(int x,int y,int w,int h,int selected,int hover) {
+    if (selected) rect(x,y,w,h,selected_fill);
+    else if(hover) pref_dotted(x,y,w,h,ink);
+}
 static void pref_card(int x, int y, int w, int h) {
-    soft_roundrect(x,y,w,h,13,high_contrast ? line : blend(panel,line,144));
-    soft_roundrect(x+1,y+1,w-2,h-2,12,pref_card_color());
+    /* Etched group box, not a floating rounded modern card. */
+    rect(x,y,w,h,panel);
+    rect(x,y,w,1,line);rect(x,y,1,h,line);
+    rect(x,y+h-1,w,1,high_contrast?ink:MAY_CLASSIC_HIGHLIGHT);
+    rect(x+w-1,y,1,h,high_contrast?ink:MAY_CLASSIC_HIGHLIGHT);
+    if(w>4&&h>4){rect(x+1,y+1,w-2,1,high_contrast?ink:MAY_CLASSIC_HIGHLIGHT);
+                 rect(x+1,y+1,1,h-2,high_contrast?ink:MAY_CLASSIC_HIGHLIGHT);}
 }
-static void pref_rule(int x, int y, int w) {
-    rect(x+14,y,w-28,1,high_contrast ? line : blend(pref_card_color(),ink,25));
+static void pref_rule(int x,int y,int w) {
+    if(classic_ui()&&w<=20)return;
+    rect(x+10,y,w-20,1,line);
+    if(classic_ui())rect(x+10,y+1,w-20,1,high_contrast?ink:MAY_CLASSIC_HIGHLIGHT);
 }
 static void pref_fit(int x, int y, int w, const char *label, u32 color) {
+    if (classic_ui() && w<=0) return;
     if (text_width(label) <= w) { text(x,y,label,color); return; }
+    if(classic_ui() && w<APP_CELL*3)return;
     char shown[144];
     int width = 0;
     const char *at=label;
@@ -77,8 +101,38 @@ static void pref_fit(int x, int y, int w, const char *label, u32 color) {
     text(x,y,shown,color);
 }
 static void pref_right(int right, int y, int max, const char *value, u32 color) {
+    if(classic_ui() && max<=0)return;
     int width=text_width(value);
     pref_fit(right-(width<max?width:max),y,max,value,color);
+}
+/* An actual etched group label: the text interrupts the top bevel, as in
+ * classic property sheets; no floating white card or promotional hero. */
+static void pref_box_label(int x,int y,int w,int h,const char *title) {
+    pref_card(x,y,w,h);
+    if(classic_ui() && w>48){
+        int tw=text_width(title);
+        if(tw>w-30)tw=w-30;
+        rect(x+8,y-7,tw+9,16,panel);
+        pref_fit(x+12,y-9,tw,title,ink);
+    }
+}
+static const int pref_icons[]={1,23,24,8,25,26,27,28,5,0,LINUX_ICON_DIRECT+LINUX_ICON_CLOCK,11};
+_Static_assert(sizeof(pref_icons)/sizeof(*pref_icons)==SETTINGS_TAB_COUNT,"Missing settings icon");
+static void pref_category_icon(int x,int y,int size,int tab,u32 tint) {
+    if(tab==SETTINGS_POINTER) {
+        /* Original arrow outline; the actual pointer in this panel is not recolored. */
+        int points[][2]={{0,0},{12,6},{7,8},{10,14},{7,15},{4,9},{0,13},{0,0}};
+        int xx=x+size/6, yy=y+size/12;
+        for(int k=0;k<7;k++)
+            stroke(xx+points[k][0]*size/18,yy+points[k][1]*size/18,
+                   xx+points[k+1][0]*size/18,yy+points[k+1][1]*size/18,1,tint);
+    } else symbol(x,y,pref_icons[tab],size,tint);
+}
+static int pref_matches(int tab) {
+    if(classic_ui() && tab==SETTINGS_GENERAL && platform_native_power_visible() && settings_search[0] &&
+       (contains("power energy battery sleep suspend wake dianyuan dianchi shuimian",settings_search) ||
+        contains(S("电源 电池 睡眠","Power Battery Sleep"),settings_search)))return 1;
+    return settings_match(tab);
 }
 /* Register the actual painted hit area. Disabled and invisible controls never
  * enter keyboard traversal. A tab change invalidates the old order immediately. */
@@ -92,41 +146,80 @@ static int pref_target(int x, int y, int w, int h, PrefAction action, int value)
 static void pref_button(int x, int y, int w, const char *label, PrefAction action,
                         int value, int primary) {
     int hover=pref_target(x,y,w,28,action,value);
-    u32 base=primary?pref_tint():blend(pref_card_color(),ink,dark?18:24);
-    soft_roundrect(x,y,w,28,8,hover ? blend(base,primary?on_accent:ink,26) : base);
-    if (text_width(label)<=w-10) center_text(x,w,y+5,label,primary?on_accent:ink);
-    else pref_fit(x+6,y+5,w-12,label,primary?on_accent:ink);
+    ui_bevel(x,y,w,28,classic_ui()?panel:hover?hover_fill():panel,0);
+    if(classic_ui() && w>12){
+        if(primary)border(x,y,w,28,ink);
+        if(hover)pref_dotted(x+4,y+4,w-8,20,ink);
+    } else if(primary)rect(x+3,y+24,w-6,1,pref_tint());
+    if(text_width(label)<=w-10)center_text(x,w,y+5,label,ink);
+    else pref_fit(x+6,y+5,w-12,label,ink);
 }
-static void pref_group(int x, int y, int w, int count, const char *const *labels,
-                       int current, PrefAction action) {
-    soft_roundrect(x,y,w,32,10,dark?0x111114:0xe4e4e9);
-    for (int i=0;i<count;i++) {
-        int left=x+w*i/count, size=x+w*(i+1)/count-left;
+static void pref_group(int x,int y,int w,int count,const char *const *labels,int current,PrefAction action) {
+    int tabs=action==PREF_PERSONAL_PAGE;
+    if(tabs || !classic_ui())rect(x,y+31,w,1,line);
+    for(int i=0;i<count;i++){
+        int left=x+w*i/count,size=x+w*(i+1)/count-left,selected=i==current;
         int hover=pref_target(left,y,size,32,action,i);
-        if (i==current || hover)
-            soft_roundrect(left+2,y+2,size-4,28,8,i==current ?
-                           (dark ? 0x414149 : 0xffffff) : selected_fill);
-        center_text(left,size,y+7,labels[i],i==current || hover ? ink : muted);
+        if(classic_ui()&&!tabs){
+            /* Independent, mutually exclusive radio choices; selected item
+             * is not confused with keyboard/hover focus. */
+            int cx=left+12,cy=y+15;
+            for(int dy=-7;dy<=7;dy++)for(int dx=-7;dx<=7;dx++){
+                int squared=dx*dx+dy*dy;
+                if(squared>49)continue;
+                u32 pixel=squared>=36?((dx+dy)<0?line:
+                    high_contrast?ink:MAY_CLASSIC_HIGHLIGHT):bg;
+                if(selected&&squared<=9)pixel=ink;
+                rect(cx+dx,cy+dy,1,1,pixel);
+            }
+            pref_fit(left+24,y+7,size-28,labels[i],ink);
+            if(hover)pref_dotted(left+2,y+3,size-4,26,ink);
+        } else {
+            ui_bevel(left,y+(selected?0:3),size-1,selected?32:29,classic_ui()?panel:hover?hover_fill():panel,0);
+            if(classic_ui()){
+                if(selected)rect(left+2,y+29,size-5,3,panel);
+                if(hover&&!selected)pref_dotted(left+4,y+7,size-9,19,ink);
+                if(text_width(labels[i])<=size-6)center_text(left,size,y+7,labels[i],ink);
+                else pref_fit(left+4,y+7,size-8,labels[i],ink);
+            }else{
+                if(selected)rect(left+2,y+30,size-5,2,panel);
+                center_text(left,size,y+7,labels[i],ink);
+            }
+        }
     }
 }
 static void pref_check(int x, int y, u32 color) {
     stroke(x,y+4,x+4,y+8,2,color);
     stroke(x+4,y+8,x+11,y,2,color);
 }
-static void pref_toggle(int x, int y, int w, const char *name, int value, PrefAction action) {
+static void pref_toggle(int x,int y,int w,const char *name,int value,PrefAction action) {
     int hover=pref_target(x+4,y,w-8,36,action,0);
-    text(x+16,y+9,name,hover ? pref_tint() : ink);
-    int left=x+w-50;
-    soft_roundrect(left,y+9,34,18,9,value ? pref_tint() : dark ? 0x55555c : 0x8a8a93);
-    soft_roundrect(left+(value?18:2),y+11,14,14,7,value && dark ? 0x141418 : 0xffffff);
+    if(classic_ui()){
+        int left=x+15,label=x+43;
+        pref_fit(label,y+9,w-58,name,ink);
+        ui_bevel(left,y+9,16,16,bg,1);
+        if(value)pref_check(left+2,y+12,ink);
+        if(hover)pref_dotted(label-2,y+5,w-48,24,ink);
+    }else{
+        text(x+16,y+9,name,hover?pref_tint():ink);
+        int left=x+w-36;
+        ui_bevel(left,y+8,18,18,bg,1);
+        if(value)pref_check(left+3,y+12,ink);
+    }
 }
 static void pref_info(int x, int y, int w, const char *name, const char *value) {
-    text(x+16,y,name,muted);
-    pref_right(x+w-16,y,w-48-text_width(name),value,ink);
+    if(classic_ui()){
+        int split=w*2/5;
+        pref_fit(x+16,y,split-24,name,ink);
+        pref_fit(x+split+8,y,w-split-24,value,ink);
+    } else {
+        text(x+16,y,name,muted);
+        pref_right(x+w-16,y,w-48-text_width(name),value,ink);
+    }
 }
 static void pref_link(int x, int y, int w, int h, int icon, int page, const char *detail) {
     int over=pref_target(x+4,y+2,w-8,h-4,PREF_PAGE,page);
-    if (over) soft_roundrect(x+4,y+2,w-8,h-4,9,selected_fill);
+    if (over) ui_rect(x+4,y+2,w-8,h-4,9,hover_fill());
     int mid=y+h/2;
     symbol(x+16,mid-9,icon,18,pref_tint());
     text(x+45,mid-9,settings_label(page),ink);
@@ -173,10 +266,20 @@ static void pref_screen(int x, int y, int w, int h, int night, int style) {
     }
 }
 static void pref_monitor(int x, int y) {
-    soft_roundrect(x+55,y+61,13,13,3,muted);
-    soft_roundrect(x+40,y+72,43,3,1,muted);
-    soft_roundrect(x,y,123,67,7,blend(ink,pref_card_color(),111));
-    soft_roundrect(x+1,y+1,121,65,6,0x050509);
+    if(classic_ui()){
+        /* W2K-style CRT with sunken screen and raised plastic surround. */
+        ui_bevel(x+51,y+62,20,11,panel,0);
+        ui_bevel(x+34,y+71,55,5,panel,0);
+        ui_bevel(x,y,123,67,panel,0);
+        ui_bevel(x+8,y+7,107,52,high_contrast?bg:0x303030,1);
+        pref_screen(x+10,y+9,103,48,dark,desktop_style);
+        rect(x+102,y+61,8,2,pref_tint());
+        return;
+    }
+    ui_rect(x+55,y+61,13,13,3,muted);
+    ui_rect(x+40,y+72,43,3,1,muted);
+    ui_rect(x,y,123,67,7,blend(ink,pref_card_color(),111));
+    ui_rect(x+1,y+1,121,65,6,0x050509);
     pref_screen(x+4,y+4,115,59,dark,desktop_style);
     if (desktop_style!=DESKTOP_FACTORY && desktop_style!=DESKTOP_BING && appearance_slot(desktop_style)<0)
         linux_wordmark(x+39,y+26,46,dark?0xf3f3fb:0x101118);
@@ -187,54 +290,76 @@ static int pref_sidebar(const Window *w) {
     int x=left+11, width=side-22;
     int row=(h-46-3*22-4)/SETTINGS_TAB_COUNT;
     if (row>37) row=37;
-    rect(left,top,side,h,dark?0x161619:0xf6f6f8);
-    rect(left+side-1,top,1,h,dark?0x29292e:line);
+    rect(left,top,side,h,ui_surface(dark?0x161619:0xf6f6f8,MAY_CLASSIC_SIDEBAR));
+    rect(left+side-1,top,1,h,ui_surface(dark?0x29292e:line,line));
+    /* Preserve gui_ime_target()'s existing search anchor at top+42.
+     * The classic heading sits below the 30px search box, not above it. */
     int y=top+12;
+    if(classic_ui()){
+        row=(h-100)/SETTINGS_TAB_COUNT;
+        if(row<19)row=19;
+        if(row>33)row=33;
+    }
     int hover=pref_target(x,y,width,30,PREF_SEARCH,0);
-    soft_roundrect(x,y,width,30,9,settings_search_active ? pref_tint() : hover ? muted : line);
-    soft_roundrect(x+1,y+1,width-2,28,8,dark?0x0e0e11:0xffffff);
+    ui_bevel(x,y,width,30,bg,1);
+    if(hover||settings_search_active){
+        if(classic_ui())pref_dotted(x+3,y+3,width-6,24,ink);
+        else rect(x+2,y+27,width-4,1,pref_tint());
+    }
     symbol(x+9,y+7,19,16,muted);
     if (settings_search_active || settings_search[0]) {
-        text(x+32,y+6,settings_search,ink);
-        if (settings_search_active)
-            rect(x+33+text_width(settings_search),y+7,1,16,pref_tint());
+        if(classic_ui())pref_fit(x+32,y+6,width-55,settings_search,ink);
+        else text(x+32,y+6,settings_search,ink);
+        if (settings_search_active) {
+            int cursor=text_width(settings_search);
+            if(classic_ui()&&cursor>width-57)cursor=width-57;
+            rect(x+33+cursor,y+7,1,16,pref_tint());
+        }
         if (settings_search[0]) symbol(x+width-22,y+8,14,14,muted);
     } else pref_fit(x+32,y+6,width-39,L(SEARCH_SETTINGS),muted);
     y+=34;
-    const int icons[]={1,23,24,8,25,26,27,28,5,0,LINUX_ICON_DIRECT+LINUX_ICON_CLOCK,11};
-    _Static_assert(sizeof(icons)/sizeof(*icons)==SETTINGS_TAB_COUNT, "Missing settings icon");
+    if(classic_ui()){
+        text(x+3,y+1,settings_search[0]?S("搜索结果","Results"):S("控制面板","Control Panel"),ink);
+        y+=22;
+        ui_bevel(x,y-3,width,top+h-y-4,pref_whiteface(),1);
+    }
     const char *headings[]={S("设备","Device"),S("个性化","Personal"),S("系统","System")};
     int count=0;
     for (int n=0;n<SETTINGS_TAB_COUNT;n++) {
         int i=pref_order[n];
         if (settings_search[0]) {
-            if (!settings_match(i)) continue;
-            if (!count) { text(x+7,y+4,S("搜索结果","Results"),muted); y+=26; }
-        } else if (n==0 || n==4 || n==7) {
+            if (!pref_matches(i)) continue;
+            if (!count && !classic_ui()) { text(x+7,y+4,S("搜索结果","Results"),muted); y+=26; }
+        } else if (!classic_ui() && (n==0 || n==4 || n==7)) {
             text(x+7,y+4,headings[n==0?0:n==4?1:2],muted);
             y+=22;
         }
         int active=settings_search_active ? count==pref_result : i==settings_tab;
         int over=pref_target(x,y,width,row-1,PREF_PAGE,i);
-        if (active || over)
-            soft_roundrect(x,y,width,row-1,8,active?pref_selected():selected_fill);
         int mid=y+(row-1)/2;
-        u32 tint=active?pref_tint():over?ink:muted;
-        if (i==SETTINGS_POINTER) {
-            /* Seven-segment outline arrow in the same scale as other glyphs. */
-            int xx=x+11,yy=mid-7;
-            int pts[][2]={{0,0},{12,6},{7,8},{10,14},{7,15},{4,9},{0,13},{0,0}};
-            for (int k=0;k<7;k++)
-                stroke(xx+pts[k][0],yy+pts[k][1],xx+pts[k+1][0],yy+pts[k+1][1],1,tint);
-        } else symbol(x+9,mid-9,icons[i],18,tint);
-        pref_fit(x+36,mid-9,width-42,settings_label(i),active?pref_tint():ink);
+        if(classic_ui()){
+            pref_selection(x+4,y+1,width-8,row-3,active,over);
+            u32 tint=active?selection_ink():ink;
+            pref_category_icon(x+9,mid-9,18,i,tint);
+            pref_fit(x+34,mid-9,width-42,settings_label(i),tint);
+        } else{
+            if(active||over)ui_rect(x,y,width,row-1,8,active?selected_fill:hover_fill());
+            u32 tint=active?selection_ink():over?ink:muted;
+            if(i==SETTINGS_POINTER){
+                int xx=x+11,yy=mid-7;
+                int pts[][2]={{0,0},{12,6},{7,8},{10,14},{7,15},{4,9},{0,13},{0,0}};
+                for(int k=0;k<7;k++)
+                    stroke(xx+pts[k][0],yy+pts[k][1],xx+pts[k+1][0],yy+pts[k+1][1],1,tint);
+            } else symbol(x+9,mid-9,pref_icons[i],18,tint);
+            pref_fit(x+36,mid-9,width-42,settings_label(i),active?selection_ink():ink);
+        }
         y+=row;
         count++;
     }
     if (!count) text(x+7,y+12,S("没有匹配项目","No results"),muted);
     return side;
 }
-static void pref_general(PrefPane p) {
+static void pref_general_legacy(PrefPane p) {
     int x=p.x,y=p.y,w=p.w, extra=p.extra;
     int card=105+extra/4;
     pref_card(x,y,w,card);
@@ -255,7 +380,7 @@ static void pref_general(PrefPane p) {
     snprintf(value,sizeof(value),"%u × %u  ·  %u%%",info.width,info.height,info.scale_percent);
     pref_link(x,y,w,row,23,SETTINGS_DISPLAY,value);
     pref_rule(x,y+row,w);
-    pref_link(x,y+row,w,row,25,SETTINGS_PERSONAL,dark?L(DARK):L(LIGHT));
+    pref_link(x,y+row,w,row,25,SETTINGS_PERSONAL,S("经典","Classic"));
     pref_rule(x,y+row*2,w);
     pref_link(x,y+row*2,w,row,28,SETTINGS_LANGUAGE,languages[display_language].name);
     y+=3*row+12+extra/12;
@@ -269,12 +394,61 @@ static void pref_general(PrefPane p) {
         pref_button(x+w-225,y+(h-28)/2,104,S("同步磁盘","Sync disk"),PREF_SYNC,0,0);
     pref_button(x+w-113,y+(h-28)/2,99,S("关于本机","About"),PREF_PAGE,SETTINGS_ABOUT,0);
 }
+/* Control Panel icon view. All names are real settings applets with existing
+ * PREF_PAGE routes, not new features or decorative tiles. The navigation list
+ * remains visible for keyboard/search access, including the original pages. */
+static void pref_general(PrefPane p) {
+    if(!classic_ui()){pref_general_legacy(p);return;}
+    int x=p.x,y=p.y,w=p.w;
+    int info_h=76+p.extra/12;
+    pref_box_label(x,y,w,info_h,S("计算机","Computer"));
+    symbol(x+21,y+(info_h-48)/2,23,48,ink);
+    pref_fit(x+83,y+12,w-240,device,ink);
+    char account[96];
+    snprintf(account,sizeof(account),"%s  /  MayOS %s",profile_name,MAYOS_VERSION);
+    pref_fit(x+83,y+35,w-240,account,muted);
+    pref_button(x+w-151,y+(info_h-28)/2,140,S("重命名…","Rename…"),PREF_RENAME,0,0);
+    y+=info_h+12;
+    int columns=3,rows=4,cell_h=31+p.extra/12, list_h=rows*cell_h+8;
+    pref_box_label(x,y,w,list_h+2,S("控制面板项目","Control Panel items"));
+    ui_bevel(x+7,y+10,w-14,list_h-10,pref_whiteface(),1);
+    int item=0;
+    for(int j=0;j<SETTINGS_TAB_COUNT;j++){
+        int tab=pref_order[j];
+        if(tab==SETTINGS_GENERAL)continue;
+        int ix=item%columns,iy=item/columns;
+        int gx=x+10+(w-20)*ix/columns, gw=(w-20)*(ix+1)/columns-(w-20)*ix/columns;
+        int gy=y+13+iy*(cell_h-2), gh=cell_h-3;
+        int hover=pref_target(gx,gy,gw-2,gh,PREF_PAGE,tab);
+        pref_selection(gx,gy,gw-2,gh,0,hover);
+        pref_category_icon(gx+4,gy+(gh-20)/2,20,tab,ink);
+        pref_fit(gx+30,gy+(gh-18)/2,gw-34,settings_label(tab),ink);
+        item++;
+    }
+    if(platform_native_power_visible()){
+        int ix=item%columns,iy=item/columns;
+        int gx=x+10+(w-20)*ix/columns,gw=(w-20)*(ix+1)/columns-(w-20)*ix/columns;
+        int gy=y+13+iy*(cell_h-2),gh=cell_h-3;
+        int hover=pref_target(gx,gy,gw-2,gh,PREF_NATIVE_POWER,0);
+        pref_selection(gx,gy,gw-2,gh,0,hover);
+        symbol(gx+4,gy+(gh-20)/2,LINUX_ICON_DIRECT+LINUX_ICON_POWER,20,ink);
+        pref_fit(gx+30,gy+(gh-18)/2,gw-34,S("电源管理","Power Options"),ink);
+    }
+    y+=list_h+15;
+    pref_box_label(x,y,w,60+p.extra/16,S("用户配置","User profile"));
+    pref_fit(x+12,y+12,w-132,disk_ready?S("配置保存在本机","Profile stored locally"):
+             S("仅在当前会话保留设置","Settings retained for this session"),ink);
+    MayDisplayInfo info;display_get_info(&info);
+    snprintf(account,sizeof(account),"%u × %u · %u%%",info.width,info.height,info.scale_percent);
+    pref_fit(x+12,y+35,w-132,account,muted);
+    if(disk_ready)pref_button(x+w-117,y+15,105,S("同步磁盘","Sync disk"),PREF_SYNC,0,0);
+}
 /* Tiles use only the real factory frame or a validated local picture.
  * The owner can override a prepared theme through Settings / Wallpaper. */
 static void pref_theme_thumbnail(int x,int y,int w,int h,const u32 *picture,int iw,int ih) {
-    soft_roundrect(x,y,w+2,h+2,5,blend(pref_card_color(),line,195));
+    ui_rect(x,y,w+2,h+2,5,blend(pref_card_color(),line,195));
     if (!picture) {
-        soft_roundrect(x+1,y+1,w,h,4,dark?0x141417:0xe7e7ea);
+        ui_rect(x+1,y+1,w,h,4,ui_surface(dark?0x141417:0xe7e7ea,MAY_CLASSIC_SURFACE));
         center_text(x+1,w,y+(h-APP_GLYPH_HEIGHT)/2+1,
                     high_contrast?S("预览已隐藏","Preview hidden"):S("未设置壁纸","No local wallpaper"),muted);
         return;
@@ -289,41 +463,25 @@ static const char *appearance_preset_name(int slot) {
     return S(appearance_presets[slot].zh,appearance_presets[slot].en);
 }
 static void pref_theme_catalog(int x,int y,int w) {
-    text(x+2,y,S("出厂主题","Factory theme"),muted);
-    y+=21;
-    int over=pref_target(x,y,w,66,PREF_THEME_APPLY,0);
-    pref_card(x,y,w,66);
-    pref_theme_thumbnail(x+9,y+5,96,54,high_contrast?NULL:factory_frame(),W,H);
-    pref_fit(x+118,y+12,w-223,appearance_preset_name(0),over?pref_tint():ink);
-    pref_fit(x+118,y+34,w-133,S("黑色背景，白色 MayOS 字标","Black background and white MayOS wordmark"),muted);
-    if (!appearance_theme) pref_right(x+w-13,y+12,100,S("使用中","Active"),pref_tint());
-    y+=77;
-    text(x+2,y,S("动漫主题","Anime themes"),muted);
-    pref_right(x+w-2,y,w-117,S("点击切换 · 可替换壁纸","Select a theme · wallpaper can be replaced"),muted);
-    y+=22;
-    enum { COLS=4,GAP=8,CARD_H=80,THUMB_W=96,THUMB_H=54 };
-    for (int i=1;i<APPEARANCE_COUNT;i++) {
-        int col=(i-1)%COLS;
-        int available=w-(COLS-1)*GAP;
-        int tx=x+available*col/COLS+GAP*col;
-        int tw=available*(col+1)/COLS-available*col/COLS;
-        int top=y+(CARD_H+GAP)*((i-1)/COLS);
-        int active=appearance_theme==i;
-        int hover=pref_target(tx,top,tw,CARD_H,PREF_THEME_APPLY,i);
-        pref_card(tx,top,tw,CARD_H);
-        if (active || hover)
-            soft_roundrect(tx+1,top+1,tw-2,CARD_H-2,12,active?pref_selected():selected_fill);
-        pref_theme_thumbnail(tx+(tw-THUMB_W-2)/2,top+3,THUMB_W,THUMB_H,
-                             high_contrast?NULL:platform_appearance_preview(i),MAY_THEME_THUMB_W,MAY_THEME_THUMB_H);
-        if (active) {
-            soft_roundrect(tx+tw-18,top+5,14,14,7,pref_tint());
-            pref_check(tx+tw-17,top+7,on_accent);
-        }
-        const char *name=appearance_preset_name(i);
-        int name_width=text_width(name);
-        pref_fit(tx+(name_width<tw-10?(tw-name_width)/2:5),top+60,tw-10,name,
-                 active?pref_tint():ink);
+    text(x+2,y,S("桌面主题 · 界面统一经典","Desktop themes · shared Classic"),ink);
+    y+=25;
+    /* Compact details-style list with real decoded backgrounds. No generated stand-ins. */
+    ui_bevel(x,y,w,232,bg,1);
+    for(int i=0;i<APPEARANCE_COUNT;i++){
+        int col=i%2,row=i/2, left=x+3+col*(w-6)/2, ww=(w-6)/2, top=y+3+row*56;
+        int active=appearance_theme==i,hover=pref_target(left,top,ww,55,PREF_THEME_APPLY,i);
+        rect(left,top,ww-1,54,active?selected_fill:hover?hover_fill():bg);
+        const u32 *pic=high_contrast?NULL:i==0?factory_frame():platform_appearance_preview(i);
+        int iw=i==0?W:MAY_THEME_THUMB_W,ih=i==0?H:MAY_THEME_THUMB_H;
+        if(pic)pref_theme_thumbnail(left+5,top+5,76,43,pic,iw,ih);
+        else {ui_bevel(left+5,top+5,78,45,panel,1);symbol(left+32,top+15,0,22,ink);}
+        u32 fg=active?selection_ink():ink;
+        pref_fit(left+92,top+8,ww-102,appearance_preset_name(i),fg);
+        pref_fit(left+92,top+30,ww-102,high_contrast?S("预览已隐藏","Preview hidden"):pic?S("本地图片","Wallpaper"):S("未设置壁纸","No local wallpaper"),fg);
     }
+    y+=243;
+    pref_button(x+2,y,w/2-4,S("导入壁纸","Import wallpaper"),PREF_THEME_IMPORT,appearance_theme,0);
+    pref_button(x+w/2+2,y,w/2-4,S("壁纸来源","Wallpaper sources"),PREF_PERSONAL_PAGE,1,0);
 }
 static void pref_wallpaper_sources(int x,int y,int w) {
     char saved[86];
@@ -378,32 +536,32 @@ static void pref_theme_accessibility(int x,int y,int w) {
     pref_rule(x,y+36,w);
     pref_toggle(x,y+36,w,S("显示 MayOS 标识","Show MayOS logo"),show_brand,PREF_BRAND);
     y+=82;
-    pref_card(x,y,w,44);
-    const char *modes[]={L(LIGHT),L(DARK)};
-    text(x+13,y+14,S("窗口明暗","Window appearance"),ink);
-    pref_group(x+w-199,y+6,185,2,modes,dark,PREF_THEME);
-    y+=54;
-    pref_card(x,y,w,46);
-    text(x+15,y+14,S("强调色","Accent"),ink);
-    for (int i=0;i<7;i++) {
-        int left=x+w-14-(7-i)*36;
-        int hover=pref_target(left,y+5,35,36,PREF_ACCENT,i);
-        if (i==accent_choice || hover) {
-            soft_roundrect(left+2,y+8,30,30,15,i==accent_choice?ink:muted);
-            soft_roundrect(left+4,y+10,26,26,13,pref_card_color());
-        }
-        soft_roundrect(left+6,y+12,22,22,11,theme_accent(dark,i));
-        if (i==accent_choice) pref_check(left+12,y+19,on_accent);
-    }
+    pref_card(x,y,w,64);
+    text(x+13,y+11,S("经典主题","Classic theme"),ink);
+    pref_fit(x+13,y+35,w-26,S("所有桌面主题使用相同的经典界面。","One classic interface for every wallpaper theme."),muted);
+}
+static void pref_window_styles(int x,int y,int w) {
+    text(x+4,y,S("系统界面风格","System interface style"),ink);
+    pref_fit(x+4,y+25,w-8,S("经典外观 · 更换壁纸不改变任何控件","Classic appearance · independent of wallpaper"),muted);
+    y+=59;
+    ui_bevel(x+12,y,w-24,109,panel,0);
+    classic_strip(x+15,y+3,w-30,20,1);
+    text(x+22,y+5,S("经典蓝","Classic"),high_contrast?panel:0xffffff);
+    ui_bevel(x+42,y+42,160,32,panel,0);
+    center_text(x+42,160,y+48,S("确定","OK"),ink);
+    ui_bevel(x+220,y+42,w-270,32,bg,1);
+    pref_fit(x+228,y+49,w-286,S("所有主题","All themes"),ink);
+    pref_fit(x+12,y+125,w-24,S("不可切换回旧版界面；高对比度可在无障碍设置中启用。","The old style is disabled. High contrast remains available in Accessibility."),muted);
 }
 static void pref_appearance(PrefPane p) {
     int x=p.x,y=p.y,w=p.w;
-    const char *tabs[]={S("主题","Themes"),S("壁纸","Wallpaper"),S("无障碍","Accessibility")};
-    pref_group(x,y,w,3,tabs,pref_personal_page,PREF_PERSONAL_PAGE);
+    const char *tabs[]={S("主题","Themes"),S("壁纸","Wallpaper"),S("无障碍","Accessibility"),S("界面","Interface")};
+    pref_group(x,y,w,4,tabs,pref_personal_page,PREF_PERSONAL_PAGE);
     y+=43;
     if (pref_personal_page==0) pref_theme_catalog(x,y,w);
     else if (pref_personal_page==1) pref_wallpaper_sources(x,y,w);
-    else pref_theme_accessibility(x,y,w);
+    else if (pref_personal_page==2) pref_theme_accessibility(x,y,w);
+    else pref_window_styles(x,y,w);
 }
 /* The preview belongs to the shell, not the Settings window: the same
  * protection applies to View > Use automatic scaling and in fullscreen.
@@ -489,9 +647,15 @@ static void display_preview_draw(void) {
         int selected=preview_keep==i;
         u32 base=selected?pref_tint():blend(pref_card_color(),ink,28);
         u32 label=selected?on_accent:ink;
-        soft_roundrect(x,PREVIEW_TOP,PREVIEW_WIDTH,PREVIEW_HEIGHT,9,
-                       display_preview_hit(i)?blend(base,label,28):base);
-        center_text(x,PREVIEW_WIDTH,PREVIEW_TOP+8,i?S("保留更改","Keep changes"):S("恢复原设置","Revert"),label);
+        if(classic_ui()){
+            ui_bevel(x,PREVIEW_TOP,PREVIEW_WIDTH,PREVIEW_HEIGHT,panel,0);
+            if(selected)border(x,PREVIEW_TOP,PREVIEW_WIDTH,PREVIEW_HEIGHT,ink);
+            if(display_preview_hit(i))pref_dotted(x+4,PREVIEW_TOP+4,PREVIEW_WIDTH-8,PREVIEW_HEIGHT-8,ink);
+            center_text(x,PREVIEW_WIDTH,PREVIEW_TOP+8,i?S("保留更改","Keep changes"):S("恢复原设置","Revert"),ink);
+        }else{
+            ui_rect(x,PREVIEW_TOP,PREVIEW_WIDTH,PREVIEW_HEIGHT,9,display_preview_hit(i)?blend(base,label,28):base);
+            center_text(x,PREVIEW_WIDTH,PREVIEW_TOP+8,i?S("保留更改","Keep changes"):S("恢复原设置","Revert"),label);
+        }
     }
 }
 
@@ -546,8 +710,13 @@ static int pref_mode_list(int x, int y, int w, int bottom, const MayDisplayInfo 
         snprintf(name,sizeof(name),"%u × %u%s",d.width,d.height,
                  is_current ? S(" · 当前"," · Current") : "");
         if (is_current) {
-            soft_roundrect(xx,yy,ww,28,8,pref_selected());
-            pref_fit(xx+8,yy+5,ww-16,name,pref_tint());
+            if(classic_ui()){
+                ui_bevel(xx,yy,ww,28,selected_fill,1);
+                pref_fit(xx+8,yy+5,ww-16,name,selection_ink());
+            }else{
+                ui_rect(xx,yy,ww,28,8,pref_selected());
+                pref_fit(xx+8,yy+5,ww-16,name,pref_tint());
+            }
         } else pref_button(xx,yy,ww,name,PREF_MODE_SELECT,i,0);
     }
     return 1;
@@ -563,14 +732,15 @@ static void pref_display(PrefPane p, int bottom) {
     int ty=y+(h-76)/2;
     text(x+166,ty,S("当前显示器","Current display"),muted);
     snprintf(value,sizeof(value),"%u × %u",info.width,info.height);
-    heading_text(x+166,ty+20,value,ink);
+    if(classic_ui())text(x+166,ty+24,value,ink);
+    else heading_text(x+166,ty+20,value,ink);
     snprintf(value,sizeof(value),"%u-bit",info.bpp);
     text(x+166,ty+54,value,muted);
     if (info.refresh_known) snprintf(value,sizeof(value),"%u Hz",info.refresh_hz);
     else copy(value,S("未报告刷新率","Refresh rate unavailable"),sizeof(value));
     pref_right(x+w-18,ty+54,w-300,value,muted);
     y+=h+gap;
-    pref_card(x,y,w,113);
+    pref_box_label(x,y,w,113,S("显示属性","Display properties"));
     snprintf(value,sizeof(value),"%u%%",info.scale_percent);
     pref_info(x,y+12,w,S("实际缩放","Effective scale"),value);
     const char *modes[]={S("自动","Auto"),"100%",S("适合","Fit"),S("填满","Fill")};
@@ -618,7 +788,7 @@ static void pref_pointer(PrefPane p) {
          preview_cursor.steps>1?S("动画指针预览","Animated preview"):S("静态指针预览","Static preview");
     pref_fit(x+16,ty+115,w-200,status,muted);
     int px=x+w-166, py=ty+6;
-    soft_roundrect(px-5,py-5,150,94,8,panel);
+    ui_rect(px-5,py-5,150,94,8,panel);
     for (int row=0;row<6;row++)
         for (int col=0;col<10;col++)
             rect(px+col*14,py+row*14,14,14,(row+col)%2 ? surface_high : selected_fill);
@@ -653,14 +823,14 @@ static void pref_network_page(PrefPane p) {
     }
     int ready=pref_network_ready;
     pref_card(x,y,w,82);
-    soft_roundrect(x+16,y+17,48,48,13,pref_selected());
+    ui_rect(x+16,y+17,48,48,13,pref_selected());
     symbol(x+26,y+27,ready?4:13,28,pref_tint());
     text(x+79,y+17,ready?S("已分配 IP 地址","IP address assigned"):S("未分配 IP 地址","Waiting for an IP address"),ink);
     text(x+79,y+44,S("仅显示本机网卡状态，未测试互联网连接。","Local interfaces only; internet not tested."),muted);
     pref_button(x+w-110,y+26,94,S("刷新","Refresh"),PREF_NET_REFRESH,0,0);
     y+=95+p.extra/10;
     int row=36+p.extra/12;
-    pref_card(x,y,w,row*5);
+    pref_box_label(x,y,w,row*5,S("连接详细信息","Connection details"));
     const char *labels[]={S("网络接口","Interface"),"IPv4","IPv6",S("IPv4 网关","IPv4 gateway"),"DNS"};
     const char *values[]={pref_network.device,pref_network.ipv4,pref_network.ipv6,pref_network.gateway,pref_network.dns};
     for (int i=0;i<5;i++) {
@@ -768,16 +938,21 @@ static void pref_hardware(PrefPane p) {
         const MayHardwareDevice *d=pref_hw_device(i,selected?pref_hw_index:0,&count);
         if (selected) { active=d; n=count; }
         int hover=pref_target(x+4,yy+2,w-8,row-4,PREF_HW_SELECT,i);
-        if (selected || hover)
-            soft_roundrect(x+4,yy+2,w-8,row-4,9,selected?pref_selected():selected_fill);
-        if (i) pref_rule(x,yy,w);
-        symbol(x+16,mid-9,icons[i],18,selected?pref_tint():muted);
-        text(x+46,mid-9,names[i],selected?pref_tint():ink);
+        if(classic_ui()){
+            if(i)pref_rule(x,yy,w);
+            pref_selection(x+4,yy+2,w-8,row-4,selected,hover);
+        }else{
+            if(selected||hover)ui_rect(x+4,yy+2,w-8,row-4,9,hover_fill());
+            if(i)pref_rule(x,yy,w);
+        }
+        u32 fg=selected?(classic_ui()?selection_ink():pref_tint()):ink;
+        symbol(x+16,mid-9,icons[i],18,classic_ui()?fg:selected?pref_tint():muted);
+        text(x+46,mid-9,names[i],fg);
         const char *driver=d && d->binding==MAY_HW_BOUND ? d->driver : "";
         if (count>1) snprintf(info,sizeof(info),"%d / %d   %s",selected?pref_hw_index+1:1,count,driver);
         else snprintf(info,sizeof(info),"%s",driver);
-        pref_fit(x+160,mid-9,w-350,info,muted);
-        pref_right(x+w-18,mid-9,160,pref_hw_state(d,i),selected?pref_tint():ink);
+        pref_fit(x+160,mid-9,w-350,info,selected&&classic_ui()?fg:muted);
+        pref_right(x+w-18,mid-9,160,pref_hw_state(d,i),fg);
     }
     y+=row*MAY_HW_KINDS+12+p.extra/16;
     int kind=pref_hw_kind, h=117+p.extra/6;
@@ -823,14 +998,14 @@ static void pref_sound(PrefPane p) {
     int bottom=p.y+p.h;
     if ((u32)(ticks-sound_mute_checked)>=100) sound_mute_refresh();
     pref_card(x,y,w,105);
-    soft_roundrect(x+16,y+24,56,56,14,pref_selected());
+    ui_rect(x+16,y+24,56,56,14,pref_selected());
     symbol(x+28,y+36,24,32,pref_tint());
     text(x+91,y+27,S("声音输出","Sound output"),ink);
     text(x+91,y+56,sound_level>=0 ? S("已检测到可调节的输出设备","Output volume control detected") :
          S("未检测到可调节的输出设备","No adjustable output detected"),muted);
     pref_button(x+w-134,y+38,118,S("重新检测","Scan again"),PREF_AUDIO_SCAN,0,0);
     y+=121+p.extra/8;
-    pref_card(x,y,w,111);
+    pref_box_label(x,y,w,111,S("音量控制","Volume control"));
     text(x+16,y+16,S("输出音量","Output volume"),ink);
     if (sound_level>=0) {
         char value[24];
@@ -839,9 +1014,15 @@ static void pref_sound(PrefPane p) {
         int span=w-136, fill=span*sound_level/100;
         pref_button(x+16,y+55,36,"-",PREF_VOLUME,-10,0);
         pref_target(x+68,y+55,span+1,28,PREF_SLIDER,0);
-        soft_roundrect(x+68,y+66,span,6,3,line);
-        soft_roundrect(x+68,y+66,fill,6,3,pref_tint());
-        soft_roundrect(x+60+fill,y+61,16,16,8,ink);
+        if(classic_ui()){
+            ui_bevel(x+68,y+66,span,6,bg,1);
+            for(int t=0;t<=10;t++)rect(x+68+t*span/10,y+77,1,t%5?3:5,line);
+            ui_bevel(x+60+fill,y+57,16,23,panel,0);
+        }else{
+            ui_rect(x+68,y+66,span,6,3,line);
+            ui_rect(x+68,y+66,fill,6,3,pref_tint());
+            ui_rect(x+60+fill,y+61,16,16,8,ink);
+        }
         pref_button(x+w-52,y+55,36,"+",PREF_VOLUME,10,0);
     } else {
         text(x+16,y+49,S("暂不可用。请确认声卡驱动和设备访问权限。","Unavailable. Check the audio driver and device permissions."),muted);
@@ -875,7 +1056,7 @@ static void pref_about(PrefPane p) {
                          S("架构","Architecture"),S("图形会话","Session")};
     const char *values[]={cpu_name,memory,platform_kernel(),"x86_64","X11"};
     int row=36+p.extra/11;
-    pref_card(x,y,w,row*5);
+    pref_box_label(x,y,w,row*5,S("系统信息","System information"));
     for (int i=0;i<5;i++) {
         pref_info(x,y+i*row+row/2-9,w,names[i],values[i]);
         if (i<4) pref_rule(x,y+(i+1)*row,w);
@@ -948,8 +1129,8 @@ static void pref_updates(PrefPane p) {
         snprintf(progress,sizeof(progress),"%s  %d%%",media_state==3 ? S("正在写入备用槽","Installing to spare slot") :
                  S("正在下载并校验","Downloading and verifying"),media_percent);
         text(x,y,progress,ink);
-        soft_roundrect(x,y+25,w,7,3,line);
-        soft_roundrect(x,y+25,w*media_percent/100,7,3,pref_tint());
+        ui_rect(x,y+25,w,7,3,line);
+        ui_rect(x,y+25,w*media_percent/100,7,3,pref_tint());
     } else if (media_state==4) {
         text(x,y,S("安装完成，重启后试用新版","Installed. Restart to try the new version."),ink);
     } else if (media_state==2) {
@@ -967,11 +1148,20 @@ static void pref_languages(PrefPane p) {
     const char *name=languages[display_language].name;
     text_face(x+w-text_width(name),y+4,name,ink,display_language);
     y+=40+p.extra/8;
-    language_grid(x,y,w,language_choice,ink,muted);
     int cell=(w-LANGUAGE_GAP)/2;
+    if(classic_ui())ui_bevel(x,y-2,w,4*LANGUAGE_ROW_H-1,pref_whiteface(),1);
+    else language_grid(x,y,w,language_choice,ink,muted);
     for (int i=0;i<MAY_LOCALE_COUNT;i++) {
         int xx=x+i%2*(cell+LANGUAGE_GAP),yy=y+i/2*LANGUAGE_ROW_H;
-        pref_target(xx,yy,cell,LANGUAGE_CELL_H,PREF_LANGUAGE,i);
+        int selected=i==(int)language_choice;
+        if(classic_ui()){
+            int hover=pref_target(xx+2,yy+2,cell-4,LANGUAGE_CELL_H-4,PREF_LANGUAGE,i);
+            pref_selection(xx+3,yy+3,cell-6,LANGUAGE_CELL_H-6,selected,hover);
+            u32 fg=selected?selection_ink():ink;
+            text_face(xx+12,yy+6,languages[i].name,fg,(enum MayLocale)i);
+            text(xx+12,yy+26,languages[i].tag,fg);
+            if(selected)pref_check(xx+cell-29,yy+17,fg);
+        }else pref_target(xx,yy,cell,LANGUAGE_CELL_H,PREF_LANGUAGE,i);
     }
     y+=4*LANGUAGE_ROW_H+10;
     if (settings_grid && settings_focus<0)
@@ -990,14 +1180,16 @@ static void pref_datetime(PrefPane p) {
     pref_card(x,y,w,hero);
     int mid=y+hero/2;
     symbol(x+17,mid-22,LINUX_ICON_DIRECT+LINUX_ICON_CLOCK,44,pref_tint());
-    reference_text(x+78,mid-34,desktop_time.watch,ink,1);
+    if(classic_ui())text(x+79,mid-15,desktop_time.watch,ink);
+    else reference_text(x+78,mid-34,desktop_time.watch,ink,1);
     text(x+79,mid+10,desktop_time.date,muted);
     const char *formats[]={S("24 小时","24-hour"),S("12 小时","12-hour")};
     pref_group(x+w-202,mid-16,186,2,formats,clock_prefs.twelve,PREF_TIME_FORMAT);
     y+=hero+gap;
     int card=132+p.extra/7;
     pref_card(x,y,w,card);
-    pref_info(x,y+10,w,S("顶栏时区","Menu bar time zone"),desktop_time.zone);
+    pref_info(x,y+10,w,classic_ui()?S("任务栏时区","Taskbar time zone"):
+              S("顶栏时区","Menu bar time zone"),desktop_time.zone);
     const char *zones[]={S("跟随系统","System"),"UTC",S("北京","Beijing"),S("东京","Tokyo")};
     int selected=-1;
     for (int i=0;i<4;i++) if (clock_prefs.offset==pref_zones[i]) selected=i;
@@ -1047,11 +1239,21 @@ static void settings(Window *w) {
     int left=w->x+side+1+(inner-width)/2;
     int y=top+12+extra/9;
     pref_body=pref_count;
-    heading_text(left,y,settings_tab==SETTINGS_NETWORK && wf_help==WF_DOWNLOAD ?
+    const char *title=settings_tab==SETTINGS_NETWORK && wf_help==WF_DOWNLOAD ?
                  S("下载驱动光盘","Driver download") : settings_tab==SETTINGS_NETWORK && wf_help ?
                  S("Wi-Fi 兼容助手","Wi-Fi assistant") : settings_tab==SETTINGS_HARDWARE && disc_page ?
                  S("驱动光盘","Driver disc") : settings_tab==SETTINGS_HARDWARE ?
-                 S("硬件兼容性中心","Hardware compatibility") : settings_label(settings_tab),ink);
+                 S("硬件兼容性中心","Hardware compatibility") : settings_label(settings_tab);
+    if(classic_ui()){
+        int h=w->y+w->h-y-37;
+        ui_bevel(left-6,y+29,width+12,h,panel,0);
+        int tw=text_width(title)+24;
+        if(tw>width-195)tw=width-195;
+        if(tw<95)tw=95;
+        ui_bevel(left,y,tw,32,panel,0);
+        rect(left+2,y+29,tw-4,3,panel); /* tab open into raised property sheet */
+        pref_fit(left+11,y+7,tw-22,title,ink);
+    } else heading_text(left,y,title,ink);
     if (settings_tab==SETTINGS_PERSONAL)
         pref_button(left+width-165,y,165,pref_reset_armed?S("再次点击确认重置","Confirm reset"):
                     S("还原默认外观","Reset appearance"),PREF_RESET,0,pref_reset_armed);
@@ -1059,11 +1261,19 @@ static void settings(Window *w) {
     else if (settings_tab==SETTINGS_UPDATES) pref_feature_patch_header(left,y,width);
     else if (settings_tab==SETTINGS_GENERAL) {
         const char *status=disk_ready?S("本地配置","Local profile"):S("临时会话","Temporary session");
-        pref_right(left+width,y+5,222,status,muted);
-        soft_roundrect(left+width-text_width(status)-14,y+11,7,7,3,
-                       disk_ready ? (dark?0x81d1af:0x277757) : muted);
+        int show_power=platform_native_power_visible(), right=left+width;
+        if (show_power) {
+            pref_button(right-126,y,126,S("电源管理","Power settings"),PREF_NATIVE_POWER,0,0);
+            right-=138;
+        }
+        if (!classic_ui() && (!show_power || width>=510)) {
+            pref_right(right,y+5,222,status,muted);
+            ui_rect(right-text_width(status)-14,y+11,7,7,3,
+                           disk_ready ? (dark?0x81d1af:0x277757) : muted);
+        }
     }
-    PrefPane pane={left,y+42+extra/16,width,w->h-SETTINGS_ORIGIN-54,extra};
+    int pane_y=y+42+extra/16;
+    PrefPane pane={left,pane_y,width,classic_ui()?w->y+w->h-pane_y-5:w->h-SETTINGS_ORIGIN-54,extra};
     switch (settings_tab) {
         case SETTINGS_GENERAL: pref_general(pane); break;
         case SETTINGS_DISPLAY: pref_display(pane,w->y+w->h-8); break;
@@ -1081,7 +1291,8 @@ static void settings(Window *w) {
     if (settings_focus>=pref_count-pref_body) settings_focus=-1;
     if (focus==1 && !settings_search_active && settings_focus>=0) {
         PrefTarget t=pref_targets[pref_body+settings_focus];
-        rect(t.x+6,t.y+t.h-1,t.w-12,2,pref_tint());
+        if(classic_ui())pref_dotted(t.x+3,t.y+3,t.w-6,t.h-6,ink);
+        else border(t.x+2,t.y+2,t.w-4,t.h-4,pref_tint());
     }
 }
 
@@ -1140,13 +1351,11 @@ static void pref_action(PrefTarget t, int px) {
     case PREF_RENAME: begin_modal(4,-1); break;
     case PREF_SYNC: notify(sync_workspace()?S("同步完成","Synced"):L(SAVE_ERROR)); break;
     case PREF_PERSONAL_PAGE:
-        if (i>=0 && i<=2) { pref_personal_page=i;settings_focus=-1; }
+        if (i>=0 && i<=3) { pref_personal_page=i;settings_focus=-1; }
         break;
     case PREF_THEME_APPLY:
         if (i<0 || i>=APPEARANCE_COUNT) break;
         appearance_theme=i;
-        dark=appearance_presets[i].dark;
-        accent_choice=appearance_presets[i].accent;
         /* An explicit theme selection switches its wallpaper. The Bing
          * preference/cache and any manual imports still belong to the owner. */
         desktop_style=i?DESKTOP_ANIME_FIRST+i-1:DESKTOP_FACTORY;
@@ -1155,12 +1364,6 @@ static void pref_action(PrefTarget t, int px) {
         break;
     case PREF_THEME_IMPORT:
         if (!platform_appearance_import_open(i)) notify(S("无法打开本地图片选择器","Could not open local image picker"));
-        break;
-    case PREF_THEME: dark=i; pref_save(); break;
-    case PREF_ACCENT:
-        accent_choice=i;
-        if (i==6) serial("MayOS: Miku accent toggled\n");
-        pref_save();
         break;
     case PREF_BACKGROUND:
         if (i==DESKTOP_FACTORY || i==DESKTOP_BING || appearance_slot(i)>=0 ||
@@ -1289,6 +1492,10 @@ static void pref_action(PrefTarget t, int px) {
     case PREF_CANCEL: language_choice=display_language; language_save_failed=0; break;
     case PREF_APPLY: locale_apply(); break;
     case PREF_FEATURE_PATCH_VERIFY: pref_feature_patch_action(); break;
+    case PREF_NATIVE_POWER:
+        if (settings_tab==SETTINGS_GENERAL && !platform_native_power_open())
+            notify(S("无法打开电源管理","Could not open power settings"));
+        break;
     case PREF_INPUT_OPTIONS:
         if (settings_tab==SETTINGS_LANGUAGE && !platform_input_options_open(
                 display_language==MAY_ZH_HANS || display_language==MAY_ZH_HANT))
@@ -1335,7 +1542,7 @@ static int settings_key(int k) {
     int matches[SETTINGS_TAB_COUNT], count=0, index=0;
     for (int n=0;n<SETTINGS_TAB_COUNT;n++) {
         int tab=pref_order[n];
-        if (!settings_match(tab)) continue;
+        if (!pref_matches(tab)) continue;
         if (tab==settings_tab) index=count;
         matches[count++]=tab;
     }
