@@ -136,12 +136,12 @@ static void linux_shell_draw(const Window *w) {
     char row[MAY_TERM_COLS * 4 + 1];
     for (unsigned i = begin; i < bottom; ++i) {
         may_term_row(&linux_term, i, row);
-        text(x, y + (int)(i - begin) * LINUX_TERM_ROW, row, ink);
+        text(x,y+(int)(i-begin)*LINUX_TERM_ROW,row,classic_ui()?0xe8e8e8:ink);
     }
     if (linux_pty.fd >= 0 && !linux_pty.exited && gui_native_shell_front() &&
         !linux_term.scroll && ticks % 100 < 55 && linux_term.col < cols)
         rect(x + (int)linux_term.col * APP_CELL, y + (int)(bottom - begin - 1) * LINUX_TERM_ROW + 2,
-             APP_PX(7), APP_PX(15), accent);
+             APP_PX(7),APP_PX(15),classic_ui()?(high_contrast?0xffff00:0xffffff):accent);
     int footer = w->y + w->h - 29;
     rect(x, footer, w->w - 2 * LINUX_TERM_EDGE, 1, line);
     char status[80];
