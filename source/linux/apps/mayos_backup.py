@@ -308,7 +308,7 @@ def main():
     from tkinter import filedialog,messagebox,simpledialog
     from mayos_ui import setup
     from mayos_widgets import NativeStyle,HEADING,SUBHEAD,BODY
-    root=setup("MayOS Backup","890x588",(740,520),icon_name="Portable")
+    root=setup("MayOS Backup","890x588",(740,520),icon_name="Backup")
     root.title("备份与恢复")
     if hasattr(root,"mayos_titlebar"):root.mayos_titlebar.title="备份与恢复"
     skin=NativeStyle(root)

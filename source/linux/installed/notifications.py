@@ -284,10 +284,255 @@ def center_record(role,state):
     except OSError:
         pass  # logging is never a prerequisite for showing a user's window
 
+# TEST ONLY: QA13 disposable-guest marker observation. This source must never
+# be merged into, or published as, a production MayOS image.
+import weakref
+import select
+
+_QA13_PREFIX = 'MayOS QA13 marker trace v1: '
+_QA13_ENUMS = (
+    ('ingress', ('seen','not-observed','ambiguous')),
+    ('reply', ('returned','not-observed','unknown')),
+    ('store', ('history','active-only','neither','unknown')),
+    ('show-history', ('same','missing','changed','unknown')),
+    ('row', ('exact-label','missing','changed','unknown')),
+    ('viewport', ('inside','partial','outside','unmapped','unknown')),
+)
+
+def _qa13_call(observer, method, *args):
+    """Only diagnostic side effects; an observer exception never alters the
+    production handler's return value or interrupts its normal GUI/DBus work."""
+    if observer is None:
+        return None
+    try:
+        return getattr(observer,method)(*args)
+    except Exception:
+        try:
+            observer.invalid()
+        except Exception:
+            pass
+        return None
+
+class _QA13Marker:
+    """Only a single, exact, synthetic summary-only Notify in this guest.
+    No other notifications are inspected, no client/row IDs, raw messages,
+    label text, geometry, times, exceptions or user/account data are emitted."""
+    def __init__(self, clock=time.monotonic, stream=None):
+        self.clock, self.stream = clock, stream
+        self.ingress, self.reply = 'not-observed', 'not-observed'
+        self.store = self.show_history = 'unknown'
+        self.ident = self.original = self.label = None
+        self.started = self.first_at = self.first = None
+        self.returned = self.rebuilt = self.done = False
+
+    def invalid(self):
+        if self.done:
+            return
+        self.ingress = 'ambiguous'
+        self.reply = self.store = self.show_history = 'unknown'
+        self.ident = self.original = self.label = None
+        self.first = self.first_at = None
+        self.rebuilt = False
+
+    def begin(self):
+        if self.done:
+            return False
+        if self.started is not None or self.ingress != 'not-observed':
+            self.invalid()
+            return False
+        self.ingress = 'seen'
+        return True
+
+    def posted(self, hub, i):
+        if self.ingress != 'seen' or self.ident is not None or self.done:
+            self.invalid()
+            return
+        # Keep the exact own ID and weak object reference internally only.
+        # Never enumerate history or read any other notification content.
+        if type(i) is not int or not 0 < i <= 0xffffffff:
+            self.invalid()
+            return
+        self.ident = i
+        n = hub.history.get(i)
+        if n is not None:
+            self.store = 'history'
+        else:
+            n = hub.active.get(i)
+            self.store = 'active-only' if n is not None else 'neither'
+        if n is not None:
+            if n.title != 'W2KQA' or n.body != '':
+                self.invalid()
+                return
+            self.original = weakref.ref(n)
+
+    def replied(self):
+        if not self.done and self.ingress == 'seen' and self.ident is not None:
+            self.reply = 'returned'
+
+    def history_state(self,hub):
+        if self.ingress != 'seen' or self.ident is None:
+            return 'unknown'
+        n=hub.history.get(self.ident)
+        if n is None:
+            return 'missing'
+        if self.original is not None and self.original() is n and n.title=='W2KQA' and n.body=='':
+            return 'same'
+        return 'changed'
+
+    def show(self,hub):
+        if self.done:
+            return
+        if self.started is not None:
+            self.invalid()
+            return
+        self.started = self.clock()
+        self.show_history = self.history_state(hub)
+        self.label = None
+        self.rebuilt = False
+
+    def show_returned(self):
+        if self.started is not None and not self.done:
+            self.returned = True
+
+    def rebuild_start(self):
+        if self.started is not None and not self.done:
+            self.label = None
+            self.rebuilt = False
+
+    def row_label(self, note, widget):
+        # Do not read text or identity of unrelated rows: pointer identity
+        # with this one weak reference is the first and only comparison.
+        if (self.started is not None and not self.done and
+                self.original is not None and note is self.original()):
+            if self.label is not None:
+                self.invalid()
+                return
+            self.label = weakref.ref(widget)
+
+    def rebuild_end(self):
+        if self.started is not None and not self.done:
+            self.rebuilt = True
+
+    @staticmethod
+    def viewport_state(view,label):
+        """Allocation geometry only, not proof of paint, foreground or OCR."""
+        if not (label.get_realized() and label.get_mapped() and label.get_visible()):
+            return 'unmapped'
+        listing=view.listing
+        if not (listing.get_realized() and listing.get_mapped() and label.is_ancestor(listing)):
+            return 'unknown'
+        viewport=listing.get_parent()
+        if not isinstance(viewport,view.Gtk.Viewport) or viewport.get_child() is not listing:
+            return 'unknown'
+        if not (viewport.get_realized() and viewport.get_mapped()):
+            return 'unmapped'
+        # PyGObject's GTK3 binding reports success plus coordinates; any
+        # unexpected return shape or invalid scroll allocation fails closed.
+        pos=label.translate_coordinates(listing,0,0)
+        if not isinstance(pos,tuple):
+            return 'unknown'
+        if len(pos)!=3 or pos[0] is not True or any(type(v) is not int for v in pos[1:]):
+            return 'unknown'
+        x,y=pos[1:]
+        a=label.get_allocation()
+        w,h=a.width,a.height
+        if type(w) is not int or type(h) is not int or min(w,h)<=0:
+            return 'unknown'
+        listing_size=(listing.get_allocated_width(),listing.get_allocated_height())
+        if any(type(v) is not int or not 0 < v <= 65536 for v in listing_size):
+            return 'unknown'
+        if not (0<=x<x+w<=listing_size[0] and 0<=y<y+h<=listing_size[1]):
+            return 'unknown'
+        win=viewport.get_view_window()
+        if win is None:
+            return 'unknown'
+        window_size=(win.get_width(),win.get_height())
+        axes=[]
+        for adj,extent,actual in zip((viewport.get_hadjustment(),viewport.get_vadjustment()),listing_size,window_size):
+            if adj is None or type(actual) is not int or actual<=0:
+                return 'unknown'
+            lower,upper,value,page=(adj.get_lower(),adj.get_upper(),adj.get_value(),adj.get_page_size())
+            if not all(type(v) in (int,float) and math.isfinite(v) for v in (lower,upper,value,page)):
+                return 'unknown'
+            if not (lower==0 and 0<page<=upper<=65536 and 0<=value<=upper-page and
+                    abs(upper-extent)<=1 and abs(page-actual)<=1):
+                return 'unknown'
+            axes.append((value,value+page))
+        # Refuse ellipsized marker, stale, unallocated or out-of-bounds label.
+        layout=label.get_layout()
+        if layout is None or layout.is_ellipsized():
+            return 'unknown'
+        overlap=all(max(lo,p)<min(hi,p+s) for (lo,hi),p,s in zip(axes,(x,y),(w,h)))
+        if not overlap:
+            return 'outside'
+        inside=all(lo<=p and p+s<=hi for (lo,hi),p,s in zip(axes,(x,y),(w,h)))
+        return 'inside' if inside else 'partial'
+
+    def sample(self,hub,view):
+        if self.ingress != 'seen' or self.show_history != 'same':
+            return ('unknown','unknown')
+        if self.history_state(hub)!='same':
+            return ('changed','unknown')
+        if not self.rebuilt:
+            return ('unknown','unknown')
+        if self.label is None:
+            return ('missing','unknown')
+        widget=self.label()
+        if widget is None:
+            return ('unknown','unknown')
+        if widget.get_text()!='W2KQA':
+            return ('changed','unknown')
+        return ('exact-label',self.viewport_state(view,widget))
+
+    def emit(self,row,viewport):
+        if self.done:
+            return
+        self.done=True  # no repeat if a partial write or flush fails
+        values=(self.ingress,self.reply,self.store,self.show_history,row,viewport)
+        if any(type(v) is not str or v not in vals for v,(_,vals) in zip(values,_QA13_ENUMS)):
+            return
+        text=_QA13_PREFIX+' '.join(k+'='+v for (k,_),v in zip(_QA13_ENUMS,values))+'\n'
+        # Only this short, exact enum line can enter existing guest stderr.
+        try:
+            if self.stream is not None:
+                self.stream.write(text);self.stream.flush()
+            else:
+                fd=sys.stderr.fileno()
+                # Single best-effort ready write. Do not change shared fd
+                # flags, retry or wait for diagnostic I/O readiness.
+                if select.select([], [fd], [], 0)[1]:
+                    os.write(fd,text.encode('ascii'))
+        except Exception:
+            pass
+        self.ident=self.original=self.label=None
+
+    def tick(self,hub,view):
+        # Existing 200 ms native service tick, no timers/process/extra guest
+        # query. Two samples separated by >=1 second, valid only in [1,5].
+        if self.done or self.started is None or not self.returned:
+            return
+        now=self.clock();age=now-self.started
+        if not math.isfinite(age) or age<0 or age>5:
+            self.emit('unknown','unknown')
+            return
+        if age<1:
+            return
+        if self.first is None:
+            self.first=self.sample(hub,view);self.first_at=now
+            return
+        if age<3 or now-self.first_at<1:
+            return
+        second=self.sample(hub,view)
+        row=second[0] if self.first[0]==second[0] else 'unknown'
+        viewport=second[1] if row=='exact-label' and self.first[1]==second[1] else 'unknown'
+        self.emit(row,viewport)
+
+
 class Server:
     def __init__(self, hub, show_center=lambda: None):
         self.hub, self.show_center, self.conn = hub, show_center, None
         self.hub.signal = self.emit
+        self.qa13 = None
 
     def emit(self, owner, name, signature, values):
         if self.conn is not None:
@@ -298,6 +543,7 @@ class Server:
 
     def call(self, conn, sender, path, iface, method, params, invocation):
         V = GLib.Variant
+        qa_marker = qa_show = False
         def err(s, msg):
             invocation.return_dbus_error('org.freedesktop.DBus.Error.' + s, msg)
         if path != PATH or not sender or not sender.startswith(':'):
@@ -314,7 +560,8 @@ class Server:
             get = params.get_child_value
             strings = lambda x: get(x).get_string()
             aa, hh = get(5), get(6)
-            actions = [aa.get_child_value(j).get_string() for j in range(min(16, aa.n_children()))]
+            action_count = aa.n_children()
+            actions = [aa.get_child_value(j).get_string() for j in range(min(16, action_count))]
             # Do not unpack image-data blobs, file paths, URLs or custom sounds.
             hints = {}
             for k, typ in [('urgency','y'), ('resident','b'), ('transient','b'), ('suppress-sound','b'), ('desktop-entry','s')]:
@@ -322,11 +569,14 @@ class Server:
                 if v is not None:
                     hints[k] = v.unpack()
             try:
-                i = self.hub.post(sender, strings(0), get(1).get_uint32(), strings(3),
-                                  strings(4), actions, hints, get(7).get_int32())
+                app, replaces, title, body, timeout = strings(0), get(1).get_uint32(), strings(3), strings(4), get(7).get_int32()
+                if self.qa13 is not None and app == "notify-send" and title == "W2KQA" and body == "" and replaces == 0 and action_count == 0 and timeout == -1:
+                    qa_marker = _qa13_call(self.qa13,"begin") is True
+                i = self.hub.post(sender,app,replaces,title,body,actions,hints,timeout)
             except (KeyError, ValueError):
                 return err('InvalidArgs', 'Invalid notification ID or expiration')
             out = V('(u)', (i,))
+            if qa_marker:_qa13_call(self.qa13,'posted',self.hub,i)
         elif iface == BUS and method == 'CloseNotification' and t == '(u)':
             try:
                 self.hub.from_client(sender, params.unpack()[0])
@@ -336,6 +586,8 @@ class Server:
         elif iface == CENTER and method in ('Ping', 'Show') and t == '()':
             if method == 'Show':
                 center_record('show-server','entered')
+                qa_show = self.qa13 is not None
+                if qa_show:_qa13_call(self.qa13,'show',self.hub)
                 try:
                     self.show_center()
                 except Exception as exc:
@@ -349,6 +601,8 @@ class Server:
         else:
             return err('UnknownMethod', 'Unknown notification method/signature')
         invocation.return_value(out)
+        if qa_marker:_qa13_call(self.qa13,'replied')
+        if qa_show:_qa13_call(self.qa13,'show_returned')
 
     def register(self, conn):
         self.conn = conn
@@ -361,11 +615,16 @@ class Server:
             for i in ids: conn.unregister_object(i)
             raise RuntimeError('An existing notification provider owns the session bus name')
 
+class PreferenceSyncUncertain(OSError):
+    """The atomic rename succeeded; durable storage is not yet confirmed."""
+
+
 class Preferences:
     """Two global switches and explicitly chosen source rules; never save notification history."""
     def __init__(self, config=None):
         root = config or GLib.get_user_config_dir()
         self.path = os.path.join(root, 'mayos-notifications')
+        self.rules_sync_pending = False
     def directory(self, create):
         if create:
             os.makedirs(self.path, mode=0o700, exist_ok=True)
@@ -375,7 +634,7 @@ class Preferences:
             os.close(fd)
             raise OSError('Unsafe preference directory')
         return fd
-    def _read(self, name, limit):
+    def _read(self, name, limit, *, synchronize=None):
         d = self.directory(False)
         try:
             f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
@@ -387,7 +646,31 @@ class Preferences:
                 data = stream.read(limit + 1)
                 if len(data) > limit:
                     raise ValueError('Preference file too large')
-                return json.loads(data)
+                value = json.loads(data)
+                if synchronize is not None:
+                    # Retry durability of the exact selected rule file, not a
+                    # rewrite which might overwrite changes from another process.
+                    validate_rules(value)
+                    message = 'App settings changed; reopen the session'
+                    if value != synchronize:
+                        raise ValueError(message)
+                    fingerprint = lambda st: (st.st_dev, st.st_ino, st.st_mode,
+                                               st.st_uid, st.st_nlink, st.st_size,
+                                               st.st_mtime_ns, st.st_ctime_ns)
+                    if len(data) != s.st_size or fingerprint(s) != fingerprint(os.fstat(f)):
+                        raise ValueError(message)
+                    os.fsync(f)
+                    os.fsync(d)
+                    visible = self.directory(False)
+                    try:
+                        if (not os.path.samestat(os.fstat(d), os.fstat(visible))
+                                or fingerprint(s) != fingerprint(os.fstat(f))
+                                or fingerprint(s) != fingerprint(os.stat(name, dir_fd=visible,
+                                                                        follow_symlinks=False))):
+                            raise ValueError(message)
+                    finally:
+                        os.close(visible)
+                return value
         finally:
             os.close(d)
     def load(self):
@@ -409,7 +692,16 @@ class Preferences:
         self._write('controls.json', {'dnd':bool(dnd), 'sound':bool(sound)})
     def save_rules(self, rules):
         validate_rules(rules)
-        self._write('apps-v1.json', rules)
+        try:
+            self._write('apps-v1.json', rules)
+        except PreferenceSyncUncertain:
+            self.rules_sync_pending = True
+            raise
+        self.rules_sync_pending = False
+    def confirm_rules(self, expected):
+        validate_rules(expected)
+        self._read('apps-v1.json', RULE_BYTES, synchronize=expected)
+        self.rules_sync_pending = False
     def _write(self, target, data):
         d = self.directory(True)
         name = '.controls-' + secrets.token_hex(8)
@@ -423,7 +715,12 @@ class Preferences:
                 os.fsync(f)
             os.replace(name, target, src_dir_fd=d, dst_dir_fd=d)
             made = False
-            os.fsync(d)
+            try:
+                os.fsync(d)
+            except OSError as exc:
+                # The new file can already be visible. Do not report durable
+                # success and never try to undo the committed rename.
+                raise PreferenceSyncUncertain(exc.errno, 'Preference published; durability unconfirmed') from exc
         finally:
             if made:
                 os.unlink(name, dir_fd=d)
@@ -459,8 +756,25 @@ def change_app_mode(hub, prefs, key, mode):
         updated[key] = mode
     if updated != current:
         validate_rules(updated)
-        prefs.save_rules(updated)
+        try:
+            prefs.save_rules(updated)
+        except PreferenceSyncUncertain:
+            # Reconcile only a validated, exact copy of this user's requested
+            # change. A missing, invalid or externally changed file is not
+            # authority for changing the in-memory policy.
+            try:
+                observed = prefs.read_rules()
+            except (ValueError, OSError, RecursionError):
+                pass
+            else:
+                if observed == updated:
+                    hub.use_rules(observed)
+            raise  # The existing Apply UI must still report uncertainty.
         hub.use_rules(updated)
+    elif prefs.rules_sync_pending:
+        # An explicit second Apply of the same setting must actually check
+        # durability. No automatic retry, rollback, or config overwrite.
+        prefs.confirm_rules(current)
 
 class Sound:
     def __init__(self):
@@ -523,6 +837,7 @@ class DesktopView:
         self.popups, self.center = {}, None
         self.center_resume = None
         self.last_anchor = None
+        self.qa13 = None
         self.hub.changed = self.schedule
         self.mon = self.display.get_primary_monitor() or self.display.get_monitor(0)
         if self.mon is None:
@@ -647,7 +962,10 @@ class DesktopView:
             x.get_accessible().set_name(tr('关闭通知','Dismiss notification'))
             header.pack_end(x,False,False,0)
         col.pack_start(header,False,False,0)
-        if n.title or not n.body: col.pack_start(self.label(n.title or n.app,1,True),False,False,0)
+        if n.title or not n.body:
+            title_label=self.label(n.title or n.app,1,True)
+            col.pack_start(title_label,False,False,0)
+            if not toast:_qa13_call(getattr(self,'qa13',None),'row_label',n,title_label)
         if n.body: col.pack_start(self.label(n.body,2 if toast else 5),False,False,0)
         if n.id in self.hub.active and n.actions:
             actions=Gtk.Box(spacing=4)
@@ -714,6 +1032,7 @@ class DesktopView:
         sig=tuple((n.id,n.revision,n.seen,n.id in self.hub.active) for n in self.hub.history.values())
         if self.center and self.center.get_visible() and sig!=self.rows_version:
             self.rows_version=sig
+            _qa13_call(getattr(self,'qa13',None),'rebuild_start')
             for obj in self.listing.get_children(): obj.destroy()
             unread=sum(not n.seen for n in self.hub.history.values())
             self.count.set_text(tr(f'{unread} 条未读 · 仅此会话',f'{unread} unread · this session'))
@@ -725,6 +1044,7 @@ class DesktopView:
                 frame.add(self.content(n,False))
                 self.listing.pack_start(frame,False,False,0)
             self.listing.show_all()
+            _qa13_call(getattr(self,'qa13',None),'rebuild_end')
         return False
     def center_event(self,window,event,name):
         if window is not self.center:
@@ -761,6 +1081,7 @@ class DesktopView:
     def make_center(self):
         Gtk=self.Gtk
         w=Gtk.Window(title=tr('通知中心','Notification center'))
+        w.set_icon_name('org.mayos.NotificationCenter')
         # Publish one complete window and all its controls, or nothing. A
         # first-open exception must not turn a later request into a blank shell.
         try:
@@ -1005,6 +1326,9 @@ def main(args):
         h.chime=sound.play
         view=DesktopView(h,prefs)
         server=Server(h,view.show_center)
+        try:qa13=_QA13Marker()  # diagnostic-only source; never in production
+        except Exception:qa13=None
+        server.qa13=view.qa13=qa13
         server.register(conn)
         center_record('daemon','started')
         def tick():
@@ -1014,6 +1338,7 @@ def main(args):
                 view.last_anchor=anchor
                 view.schedule()
             h.refresh(False)
+            _qa13_call(qa13,'tick',h,view)
             return True
         GLib.timeout_add(200,tick)
         loop=GLib.MainLoop()
