@@ -115,10 +115,13 @@ static void paint_field(int y, const char *text, int active) {
         room -= size.xOff;
         start = previous;
     }
-    text_paint(&typography, typography.normal, 34, y + 20, width - 68, start, fg);
+    text_paint(&typography, typography.normal, 34, y + 20, width - 68, start, active ? from_hex(MAY_DARK_ON_ACTION) : fg);
 }
 
 static void draw(void) {
+    panel=from_hex(MAY_DARK_PANEL);fg=from_hex(MAY_DARK_INK);muted=from_hex(MAY_DARK_MUTED);
+    bg=from_hex(MAY_DARK_BACKGROUND);button=from_hex(MAY_DARK_SURFACE);
+
     unsigned actions = MAY_BIT(MAY_CMD_SOURCE) | MAY_BIT(MAY_CMD_DESTINATION);
     if (scroll > 0) actions |= MAY_BIT(MAY_CMD_PREVIOUS);
     if (scroll + visible_rows() < row_count) actions |= MAY_BIT(MAY_CMD_NEXT);
@@ -127,7 +130,7 @@ static void draw(void) {
     const char *tabs[] = {"Browse & extract", "Create ZIP"};
     for (int i = 0; i < 2; i++) {
         rounded(24 + i * 153, TAB_TOP, 143, FIELD_HEIGHT, 8, (mode == CREATE) == i ? from_hex(MAY_DARK_SELECTION) : button);
-        label(36 + i * 153, TAB_TOP + 20, tabs[i], fg);
+        label(36 + i * 153, TAB_TOP + 20, tabs[i], (mode == CREATE) == i ? from_hex(MAY_DARK_ON_ACTION) : fg);
     }
     label(25, SOURCE_TOP - 8, mode == CREATE ? "Local file path" : "Archive path (ZIP, 7z, tar, tar.gz)", muted);
     paint_field(SOURCE_TOP, source, field == 0);
@@ -136,7 +139,7 @@ static void draw(void) {
 
     int right = width - 125;
     rounded(right, TAB_TOP, 101, FIELD_HEIGHT, 8, worker ? button : from_hex(MAY_DARK_SELECTION));
-    label(right + 13, TAB_TOP + 20, mode == CREATE ? "Create" : "Extract", worker ? muted : fg);
+    label(right + 13, TAB_TOP + 20, mode == CREATE ? "Create" : "Extract", worker ? muted : from_hex(MAY_DARK_ON_ACTION));
     if (mode != CREATE) {
         rounded(right - 94, TAB_TOP, 84, FIELD_HEIGHT, 8, button);
         label(right - 81, TAB_TOP + 20, "Open", worker ? muted : fg);
@@ -364,7 +367,12 @@ int main(int argc, char **argv) {
             height = event.xconfigure.height;
             chrome_shape();
             move_scroll(0);
-        } else if (event.type == PropertyNotify && event.xproperty.atom == chrome_state) chrome_update_state();
+        } else if (event.type == PropertyNotify) {
+            if (!chrome_frame_event(&event.xproperty)) {
+                if (event.xproperty.atom!=chrome_state) continue;
+                chrome_update_state();
+            }
+        }
         else if (event.type == KeyPress) key_press(&event.xkey);
         else if (event.type == ButtonPress) mouse_press(&event.xbutton);
         else if (event.type == ButtonRelease) chrome_release(&event.xbutton);

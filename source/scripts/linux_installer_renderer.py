@@ -42,10 +42,10 @@ def build(output, *, hardware=False):
     qa_no_easter = os.environ.get("MAYOS_PUBLIC_QA_NO_EASTER_ART") == "1"
     if qa_no_easter and hardware:
         raise ValueError("the no-Easter native QA variant is Linux64 C only")
-    deps = ["build/boot_logo.h"]
+    deps = ["build/boot_logo.h", "build/factory_wallpaper.h"]
     if not qa_no_easter:
         deps.append("build/cat_image.h")
-    deps.extend(("build/ime_data.h", "build/linux_icons.h"))
+    deps.extend(("build/ime_data.h", "build/linux_icons.h", "build/linux_classic_icons.h"))
     subprocess.run(["make", "PYTHON=" + sys.executable, *deps], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix=".installer-paint-", dir=output.parent) as temp:
         path = Path(temp)

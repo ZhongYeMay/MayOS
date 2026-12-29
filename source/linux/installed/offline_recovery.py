@@ -134,15 +134,30 @@ def gui():
     root.title("MayOS · 离线数据救援")
     root.geometry("780x520")
     root.minsize(590, 440)
-    panel = ttk.Frame(root, padding=22)
+    # Apply classic style to this process only. Keep native host file dialogs,
+    # safety checks and ordinary-user recovery behavior independent.
+    palette = {"bg": "#d4d0c8", "fg": "#141414", "select": "#0a246a"}
+    root.configure(background=palette["bg"])
+    root.option_add("*Background", palette["bg"], 60)
+    root.option_add("*Foreground", palette["fg"], 60)
+    root.option_add("*selectBackground", palette["select"], 60)
+    root.option_add("*selectForeground", "#ffffff", 60)
+    style = ttk.Style(root)
+    if "classic" in style.theme_names():
+        style.theme_use("classic")
+    style.configure(".", background=palette["bg"], foreground=palette["fg"])
+    style.configure("TButton", relief="raised", padding=(8,3))
+    style.map("TButton", relief=[("pressed","sunken")],
+              foreground=[("disabled","#67645e")])
+    panel = ttk.Frame(root, padding=12)
     panel.pack(fill="both", expand=True)
-    ttk.Label(panel, text="导出用户备份", font=("sans-serif", 19, "bold")).pack(anchor="w")
+    ttk.Label(panel, text="导出用户备份", font=("sans-serif", 13, "bold")).pack(anchor="w")
     ttk.Label(panel, text="不会挂载磁盘、安装系统或替换现有文件。请确保故障系统盘已拔出或只读。").pack(anchor="w", pady=(4, 14))
     source = tk.StringVar(value="未选择备份库")
     note = tk.StringVar(value="选择包含 b-… 快照目录的备份库。")
     ttk.Label(panel, textvariable=source, wraplength=710).pack(anchor="w")
     toolbar = ttk.Frame(panel); toolbar.pack(fill="x", pady=(6, 2))
-    bookmarks = tk.Listbox(panel, exportselection=False, height=7); bookmarks.pack(fill="both", expand=True, pady=8)
+    bookmarks = tk.Listbox(panel, exportselection=False, height=7, background="#ffffff", relief="sunken", borderwidth=2); bookmarks.pack(fill="both", expand=True, pady=8)
     ttk.Label(panel, textvariable=note, wraplength=710).pack(anchor="w", pady=(2, 6))
     actions = ttk.Frame(panel); actions.pack(fill="x")
     messages = Queue()

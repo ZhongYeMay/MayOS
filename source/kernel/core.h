@@ -24,6 +24,13 @@ typedef unsigned long uptr;
 #define MAYOS_KEY_SCREENSHOT 0x113
 #define MAYOS_KEY_FULLSCREEN 0x114
 #ifdef MAYOS_INSTALLED_X11
+/* Installed Classic has one bottom taskbar and no independent top strip. */
+#define MAY_CLASSIC_TASKBAR_HEIGHT 43
+#define MAY_CLASSIC_TASK_LIMIT 128
+typedef struct { uptr id; int state; char name[48]; } MayClassicTask;
+const MayClassicTask *platform_classic_tasks(int *count);
+void platform_classic_task_activate(uptr id);
+int platform_classic_battery(void);
 #define MAYOS_KEY_TERM_SWITCH 0x115
 #define MAYOS_KEY_TERM_PREV 0x116
 #define MAYOS_KEY_TERM_NEXT 0x117
@@ -119,6 +126,7 @@ void gui_cancel_menu(int dismiss_status);
 void gui_cancel_title_press(void);
 int gui_notes_close_from_wm(void);
 int gui_terminal_close_from_wm(void);
+void gui_close_from_wm(void);
 void gui_desktop_lost_focus(void);
 enum MayNotesClipResult {
     MAY_NOTES_CLIP_TEXT, MAY_NOTES_CLIP_EMPTY, MAY_NOTES_CLIP_UNSUPPORTED,
@@ -136,7 +144,11 @@ void gui_ime_commit(int field, const char *utf8, int bytes);
 void gui_exit_fullscreen(void);
 void platform_fullscreen(int entering, int cx, int cy, int animate);
 void platform_fullscreen_motion(int enabled);
+/* Frame style is independent of the wallpaper, scaling, and existing palette protocol. */
 void platform_native_appearance(int dark, int contrast);
+int platform_classic_read(void);
+int platform_classic_save(int classic);
+void platform_classic_hint(int classic);
 int platform_files_location(enum FilesPlace place);
 enum { MAY_LINK_LIMIT=15 };
 typedef struct { char id[132], name[193]; unsigned char mask[64]; } MayPortableLink;

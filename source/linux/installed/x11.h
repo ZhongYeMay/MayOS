@@ -65,6 +65,11 @@ static Window x_firefox, x_photos, x_files, x_archive, x_focused;
 static int x_focused_external;
 static int firefox_ready;
 static unsigned int x_width, x_height;
+static unsigned int x_canvas_width, x_canvas_height;
+static Atom x_wm_state;
+static Window x_classic_dock; /* managed EWMH taskbar; excluded from application identities */
+static MayClassicTask x_classic_tasks[MAY_CLASSIC_TASK_LIMIT];
+static int x_classic_count, x_battery_percent=-1;
 static pid_t firefox_children[8];
 static pid_t photos_child, screenshot_child, archive_child, files_child;
 /* Thunar can forward a folder request to the running instance. Reap each
@@ -76,9 +81,51 @@ static int screenshot_pending;
 
 static int keycode(unsigned int code, int value);
 
+#include "classic_xsettings.h"
+static Atom x_frame_style, x_theme_selection;
+static Window x_theme_owner;
+static int x_theme_contrast;
+/* Acquire only when there is no session settings daemon. No config file
+ * edits, environment override, external service launch or profile mutation. */
+static unsigned x_theme_serial;
+static void x11_classic_toolkit(int mode) {
+    if(!x_display)return;
+    if(!mode){
+        if(x_theme_owner){XDestroyWindow(x_display,x_theme_owner);x_theme_owner=None;XFlush(x_display);}
+        return;
+    }
+    char name[48];snprintf(name,sizeof name,"_XSETTINGS_S%d",DefaultScreen(x_display));
+    x_theme_selection=XInternAtom(x_display,name,False);
+    XGrabServer(x_display);
+    Window owner=XGetSelectionOwner(x_display,x_theme_selection);
+    /* If another program took over our selection, do not write its window,
+     * overwrite its profile, or announce ourselves as the owner again. */
+    if(x_theme_owner && owner!=x_theme_owner){
+        XDestroyWindow(x_display,x_theme_owner);x_theme_owner=None;
+    }
+    if(owner==None || (x_theme_owner && owner==x_theme_owner)){
+        Window root=DefaultRootWindow(x_display);
+        int fresh=!x_theme_owner;
+        if(fresh)x_theme_owner=XCreateSimpleWindow(x_display,root,-2,-2,1,1,0,0,0);
+        unsigned char data[64];unsigned len=classic_xsettings_packet(data,mode,++x_theme_serial);
+        Atom settings=XInternAtom(x_display,"_XSETTINGS_SETTINGS",False);
+        XChangeProperty(x_display,x_theme_owner,settings,settings,8,PropModeReplace,data,(int)len);
+        if(fresh){
+            XSetSelectionOwner(x_display,x_theme_selection,x_theme_owner,CurrentTime);
+            XEvent e={0};e.xclient.type=ClientMessage;e.xclient.window=root;
+            e.xclient.message_type=XInternAtom(x_display,"MANAGER",False);e.xclient.format=32;
+            e.xclient.data.l[0]=CurrentTime;e.xclient.data.l[1]=(long)x_theme_selection;
+            e.xclient.data.l[2]=(long)x_theme_owner;
+            XSendEvent(x_display,root,False,StructureNotifyMask,&e);
+        }
+    }
+    XUngrabServer(x_display);XFlush(x_display);
+}
 static void x11_close(void) {
     if (x_image) XDestroyImage(x_image);
     if (x_display) {
+        x11_classic_toolkit(0);
+        if (x_frame_style) XDeleteProperty(x_display, DefaultRootWindow(x_display), x_frame_style);
         if (x_appearance) XDeleteProperty(x_display, DefaultRootWindow(x_display), x_appearance);
         may_xim_close(&x_ime, x_display);
         XCloseDisplay(x_display);
@@ -89,6 +136,7 @@ static void x11_close(void) {
 void platform_native_appearance(int dark, int contrast) {
     static int last = -1;
     int value = (dark != 0) + 2 * (contrast != 0);
+    x_theme_contrast=!!contrast;
     if (!x_appearance || last == value) return;
     last = value;
     unsigned long hint[] = {1, (unsigned long)!!dark, (unsigned long)!!contrast};
@@ -96,6 +144,20 @@ void platform_native_appearance(int dark, int contrast) {
                     PropModeReplace, (const unsigned char *)hint, sizeof hint / sizeof hint[0]);
 }
 
+void platform_classic_hint(int classic) {
+    static int last=-1, last_toolkit=-1;
+    if (!x_display || !x_window) return;
+    /* Wallpaper and old style preferences cannot switch the toolkit out of Classic. */
+    (void)classic;
+    int toolkit=x_theme_contrast ? 2 : 1;
+    if(last_toolkit!=toolkit){x11_classic_toolkit(toolkit);last_toolkit=toolkit;}
+    if (last==1) return;
+    if (!x_frame_style) x_frame_style=XInternAtom(x_display,"_MAYOS_CLASSIC_WINDOWS",False);
+    unsigned long value=1;
+    XChangeProperty(x_display,DefaultRootWindow(x_display),x_frame_style,XA_CARDINAL,32,
+                    PropModeReplace,(const unsigned char *)&value,1);
+    last=(int)value;
+}
 static int x11_surface(unsigned int width, unsigned int height) {
     if (width < 200 || height < 150 || width > 8192 || height > 4320) return 0;
     Visual *visual = DefaultVisual(x_display, DefaultScreen(x_display));
@@ -120,6 +182,19 @@ static int x11_surface(unsigned int width, unsigned int height) {
     return 1;
 }
 
+/* The ordinary maximized desktop client becomes shorter when the WM honors
+ * the taskbar strut. Keep one full-screen logical canvas, crop only the
+ * desktop blit, and present the same pixels in the separate dock window. */
+static int x11_canvas(unsigned int width,unsigned int height) {
+    XWindowAttributes screen;
+    if(XGetWindowAttributes(x_display,DefaultRootWindow(x_display),&screen)){
+        unsigned int w=(unsigned int)screen.width,h=(unsigned int)screen.height;
+        if((w!=x_width || h!=x_height) && !x11_surface(w,h)) return 0;
+    }else if((width!=x_width || height!=x_height) && !x11_surface(width,height))return 0;
+    x_canvas_width=width; x_canvas_height=height;
+    return 1;
+}
+
 static Window *x11_windows(Atom property, unsigned long *count) {
     Atom type;
     int format;
@@ -135,11 +210,103 @@ static Window *x11_windows(Atom property, unsigned long *count) {
     return NULL;
 }
 
+/* Enumerate actual top-level managed windows; do not infer that a pinned
+ * shortcut is running. Use bounded class labels rather than document titles. */
+static int classic_window_task(Window window) {
+    if(!window || window==x_window || window==x_classic_dock)return 0;
+    Window parent;
+    if(XGetTransientForHint(x_display,window,&parent)&&parent&&parent!=window&&
+       parent!=DefaultRootWindow(x_display))return 0;
+    Atom prop=XInternAtom(x_display,"_NET_WM_WINDOW_TYPE",False);
+    Atom skip=XInternAtom(x_display,"_NET_WM_STATE_SKIP_TASKBAR",False);
+    Atom normal=XInternAtom(x_display,"_NET_WM_WINDOW_TYPE_NORMAL",False);
+    Atom dialog=XInternAtom(x_display,"_NET_WM_WINDOW_TYPE_DIALOG",False);
+    Atom kind; int format;unsigned long n,tail;unsigned char *data=NULL;
+    int include=1;
+    if(XGetWindowProperty(x_display,window,prop,0,32,False,XA_ATOM,&kind,&format,&n,&tail,&data)==Success
+       && kind==XA_ATOM&&format==32&&n){
+        include=0;
+        for(unsigned long i=0;i<n;i++)if(((Atom *)data)[i]==normal||((Atom *)data)[i]==dialog)include=1;
+    }
+    if(data)XFree(data);
+    data=NULL;
+    if(XGetWindowProperty(x_display,window,XInternAtom(x_display,"_NET_WM_STATE",False),0,64,False,
+       XA_ATOM,&kind,&format,&n,&tail,&data)==Success&&kind==XA_ATOM&&format==32)
+        for(unsigned long i=0;i<n;i++)if(((Atom *)data)[i]==skip)include=0;
+    if(data)XFree(data);
+    return include;
+}
+
+static int x11_classic_refresh_tasks(void) {
+    MayClassicTask next[MAY_CLASSIC_TASK_LIMIT]={0};
+    unsigned long n=0;Window *clients=x11_windows(x_clients,&n);
+    int count=0;
+    Window focused=x_focused_dialog_owner?x_focused_dialog_owner:x_focused;
+    for(unsigned long i=0;i<n&&count<MAY_CLASSIC_TASK_LIMIT;i++){
+        Window window=clients[i];
+        if(!classic_window_task(window))continue;
+        MayClassicTask *row=&next[count++];
+        row->id=(uptr)window;row->state=window==focused?MAY_WINDOW_FOCUSED:MAY_WINDOW_RUNNING;
+        strcpy(row->name,"Application");
+        XClassHint hint;
+        if(XGetClassHint(x_display,window,&hint)){
+            unsigned int at=0;
+            for(;hint.res_class&&hint.res_class[at]&&at<sizeof row->name-1;at++){
+                unsigned char c=hint.res_class[at];
+                if(c<32||c>=127)break;
+                row->name[at]=(char)c;
+            }
+            if(at)row->name[at]=0;
+            if(hint.res_name)XFree(hint.res_name);
+            if(hint.res_class)XFree(hint.res_class);
+        }
+        Atom kind;int format; unsigned long items,tail;unsigned char *bytes=NULL;
+        if(XGetWindowProperty(x_display,window,x_wm_state,0,1,False,x_wm_state,&kind,&format,
+            &items,&tail,&bytes)==Success&&kind==x_wm_state&&format==32&&items&&
+            ((long *)bytes)[0]==IconicState)row->state=MAY_WINDOW_MINIMIZED;
+        if(bytes)XFree(bytes);
+    }
+    if(clients)XFree(clients);
+    int changed=count!=x_classic_count;
+    for(int i=0;i<count&&!changed;i++)changed=next[i].id!=x_classic_tasks[i].id||
+         next[i].state!=x_classic_tasks[i].state||strcmp(next[i].name,x_classic_tasks[i].name);
+    if(changed){memcpy(x_classic_tasks,next,sizeof next);x_classic_count=count;}
+    return changed;
+}
+
+const MayClassicTask *platform_classic_tasks(int *count){
+    *count=x_classic_count;
+    return x_classic_tasks;
+}
+
+static int classic_read_battery(void) {
+    /* Multiple battery packs require a weighted capacity and are not
+     * represented by a fictitious aggregate percentage. */
+    DIR *dir=opendir("/sys/class/power_supply");
+    if(!dir)return -1;
+    struct dirent *e;int found=0,value=-1;
+    while((e=readdir(dir))!=NULL){
+        if(e->d_name[0]=='.'||strchr(e->d_name,'/'))continue;
+        char path[512],kind[32];int n=snprintf(path,sizeof path,"/sys/class/power_supply/%s/type",e->d_name);
+        if(n<0||(size_t)n>=sizeof path)continue;
+        FILE *f=fopen(path,"r");if(!f)continue;
+        int battery=fgets(kind,sizeof kind,f)&&!strcmp(kind,"Battery\n");
+        fclose(f);if(!battery)continue;
+        if(++found!=1){value=-1;break;}
+        n=snprintf(path,sizeof path,"/sys/class/power_supply/%s/capacity",e->d_name);
+        if(n<0||(size_t)n>=sizeof path)continue;
+        f=fopen(path,"r"); if(!f)continue;
+        int v; if(fscanf(f,"%d",&v)==1&&v>=0&&v<=100)value=v;
+        fclose(f);
+    }
+    closedir(dir);return value;
+}
+int platform_classic_battery(void){return x_battery_percent;}
+
 /* Openbox does not change _NET_CLIENT_LIST when a background window is
  * minimized. Watch ICCCM WM_STATE on the selected client of each Dock app;
  * drawing, hit testing and hover animation must never query X synchronously. */
 enum { X_DOCK_FILES = SYSTEM_APP_COUNT, X_DOCK_PHOTOS, X_DOCK_ARCHIVE, X_DOCK_FIREFOX, X_DOCK_COUNT };
-static Atom x_wm_state;
 static struct { Window window; int minimized; } x_dock[X_DOCK_COUNT];
 
 static void x11_read_dock_state(unsigned slot) {
@@ -206,7 +373,8 @@ static void x11_menu_refresh(void);
 static void x11_refresh_apps(void) {
     unsigned long count;
     Window *active = x11_windows(x_active, &count);
-    x_focused = count ? active[0] : None;
+    Window next_focus=count?active[0]:None;
+    if(next_focus!=x_classic_dock)x_focused=next_focus;
     if (active) XFree(active);
     x_focused_dialog_owner = None;
     Window app_focus = x_focused;
@@ -252,7 +420,8 @@ static void x11_refresh_apps(void) {
     unsigned long layers = 0;
     while (count > 0) {
         Window window = clients[--count];
-        if (window != x_window && window == x_focused) x_focused_external = 1;
+        if (window != x_window && window!=x_classic_dock && window == x_focused) x_focused_external = 1;
+        if(window==x_classic_dock)continue;
         XClassHint hint;
         if (!XGetClassHint(x_display, window, &hint)) continue;
         int firefox = hint.res_class && (!strcasecmp(hint.res_class, "firefox") ||
@@ -292,6 +461,7 @@ static void x11_refresh_apps(void) {
     x11_watch_dock(X_DOCK_ARCHIVE, x_archive);
     x11_watch_dock(X_DOCK_FIREFOX, x_firefox);
     for (unsigned i = 0; i < SYSTEM_APP_COUNT; i++) x11_watch_dock(i, x_system_apps[i]);
+    x11_classic_refresh_tasks();
     x11_menu_refresh();
 }
 
@@ -307,6 +477,18 @@ static void x11_window_message(Window target, Atom message, long first, long sec
     XSendEvent(x_display, DefaultRootWindow(x_display), False,
                SubstructureRedirectMask | SubstructureNotifyMask, &event);
     XFlush(x_display);
+}
+
+void platform_classic_task_activate(uptr id) {
+    if(!x_display||!id)return;
+    unsigned long n=0;Window *clients=x11_windows(x_clients,&n);
+    int present=0;
+    for(unsigned long i=0;i<n;i++)if(clients[i]==(Window)id){present=1;break;}
+    if(clients)XFree(clients);
+    if(!present||!classic_window_task((Window)id))return;
+    /* Never activate a stale row's replacement by index. If the application
+     * owns an active modal, let Openbox preserve the modal focus chain. */
+    x11_window_message((Window)id,x_active,2,CurrentTime,x_focused);
 }
 
 #include "focus_menu.h"
@@ -397,7 +579,7 @@ static void x11_wait_desktop(int managed) {
             XGetInputFocus(x_display,&target,&revert);
             if (target==x_window) {
                 if ((unsigned)attr.width!=x_width || (unsigned)attr.height!=x_height)
-                    x11_surface(attr.width,attr.height);
+                    x11_canvas(attr.width,attr.height);
                 char line[96];
                 snprintf(line,sizeof(line),"MayOS X11: keyboard ready at %ux%u\n",x_width,x_height);
                 serial(line);
@@ -440,6 +622,7 @@ static int x11_open(void) {
     unsigned int width = setup ? DisplayWidth(x_display,screen) : W;
     unsigned int height = setup ? DisplayHeight(x_display,screen) : H;
     if (!x11_surface(width,height) && !x11_surface(W,H)) return 0;
+    x_canvas_width=x_width;x_canvas_height=x_height;
     x_window = XCreateSimpleWindow(x_display, RootWindow(x_display, screen),
                                    0, 0, x_width, x_height, 0, 0, BlackPixel(x_display, screen));
     if (!x_window) return 0;
@@ -511,7 +694,9 @@ static void x11_present(u32 *pixels) {
      * and an optional popover above it still need their current pixels. */
     if ((!native_menu.fullscreen || screenshot_pending) && !fullscreen_present())
         XPutImage(x_display, x_window, DefaultGC(x_display, DefaultScreen(x_display)),
-                  x_image, 0, 0, 0, 0, x_width, x_height);
+                  x_image, 0, 0, 0, 0,
+                  x_canvas_width<x_width?x_canvas_width:x_width,
+                  x_canvas_height<x_height?x_canvas_height:x_height);
     x11_menu_present();
     XFlush(x_display);
     x11_start_screenshot();
@@ -520,6 +705,13 @@ static void x11_present(u32 *pixels) {
 static void x11_mouse(int x, int y, int *mouse_x, int *mouse_y) {
     *mouse_x = surface_screen_to_desktop(&display, display_scale_mode, x < 0 ? 0 : (u32)x, 0);
     *mouse_y = surface_screen_to_desktop(&display, display_scale_mode, y < 0 ? 0 : (u32)y, 1);
+}
+
+/* The managed taskbar is anchored in the root screen, unlike the ordinary
+ * document canvas and its transient popup. Use the matching inverse map. */
+static void x11_event_mouse(Window window,int x,int y,int *mouse_x,int *mouse_y) {
+    if(!x_classic_dock || window!=x_classic_dock){x-=menu_origin_x;y-=menu_origin_y;}
+    x11_mouse(x,y,mouse_x,mouse_y);
 }
 
 int platform_ime_available(void) { return x_ime.ic != NULL; }
@@ -583,6 +775,20 @@ static int x11_reap_thunar(void) {
     return failed;
 }
 
+/* Openbox sends WM_DELETE_WINDOW for Alt+F4, including to the shared
+ * desktop surface. A queued close is not authority to tear down a session
+ * or act on an embedded window after focus has moved to an external app. */
+static int x11_wm_close(const XClientMessageEvent *event) {
+    if (event->window != x_window || event->message_type != menu_protocols ||
+        event->format != 32 || (Atom)event->data.l[0] != x_close) return 0;
+    unsigned long count = 0;
+    Window *active = x11_windows(x_active, &count);
+    int owns_focus = active && count == 1 && active[0] == x_window;
+    if (active) XFree(active);
+    if (owns_focus) gui_close_from_wm();
+    return 1;
+}
+
 static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
     may_notice_reap();
     x_notes_action_time = CurrentTime;
@@ -616,6 +822,9 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
     time_t now = time(NULL);
     if (now != last_check) {
         last_check = now;
+        repaint |= x11_classic_refresh_tasks();
+        int battery=classic_read_battery();
+        if(battery!=x_battery_percent){x_battery_percent=battery;repaint=1;}
         may_links_reap();
         if (may_links_refresh()) return 1;
         int ready = geteuid() != 0 && access("/usr/bin/firefox-esr", X_OK) == 0;
@@ -652,6 +861,10 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
             continue;
         }
 #endif
+        if(x11_taskbar_geometry_event(&event)){
+            repaint=1;
+            continue;
+        }
         switch (event.type) {
         case PropertyNotify:
             if (event.xproperty.window == menu_owner &&
@@ -697,20 +910,16 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
                 Window child;
                 XTranslateCoordinates(x_display, x_window, DefaultRootWindow(x_display), 0, 0,
                                       &menu_origin_x, &menu_origin_y, &child);
-                x11_menu_size(&menu_bar, 0, 0, 0, 0);
+                /* Avoid unmapping/recreating the dock in response to its own
+                 * strut-induced desktop resize; otherwise Openbox can loop. */
                 x11_menu_size(&menu_popup, 0, 0, 0, 0);
             }
-            if ((unsigned)event.xconfigure.width != x_width || (unsigned)event.xconfigure.height != x_height)
-                x11_surface(event.xconfigure.width, event.xconfigure.height);
+            x11_canvas(event.xconfigure.width,event.xconfigure.height);
             x11_menu_position(NULL);
             repaint = 1; break;
         case EnterNotify: case LeaveNotify:
             if (event.xcrossing.window != menu_bar.window || menu_grab) break;
-            menu_revealed = event.type == EnterNotify;
-            if (menu_revealed)
-                x11_mouse(event.xcrossing.x_root - menu_origin_x, event.xcrossing.y_root - menu_origin_y,
-                          mouse_x, mouse_y);
-            else *mouse_y = 32;
+            x11_event_mouse(event.xcrossing.window,event.xcrossing.x_root,event.xcrossing.y_root,mouse_x,mouse_y);
             return 1;
         case Expose:
             if (event.xexpose.count) break;
@@ -734,13 +943,14 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
             *buttons = 0;
             return 1;
         case MotionNotify:
-            x11_mouse(event.xmotion.x_root - menu_origin_x, event.xmotion.y_root - menu_origin_y, mouse_x, mouse_y);
+            x11_event_mouse(event.xmotion.window,event.xmotion.x_root,event.xmotion.y_root,mouse_x,mouse_y);
             return 1;
         case ButtonPress: case ButtonRelease: {
             x_notes_action_time = event.xbutton.time;
             unsigned int click = event.xbutton.button;
+            if(event.xbutton.window==x_classic_dock && (click==Button4||click==Button5))break;
             int bit = click == Button1 ? 1 : click == Button3 ? 2 : click == Button2 ? 4 : 0;
-            x11_mouse(event.xbutton.x_root - menu_origin_x, event.xbutton.y_root - menu_origin_y, mouse_x, mouse_y);
+            x11_event_mouse(event.xbutton.window,event.xbutton.x_root,event.xbutton.y_root,mouse_x,mouse_y);
             if (event.type == ButtonPress) *buttons |= bit; else *buttons &= ~bit;
             if (event.type == ButtonPress && (click == Button4 || click == Button5))
                 *key = click == Button4 ? 0x101 : 0x102;
@@ -803,12 +1013,7 @@ static int x11_input(int *mouse_x, int *mouse_y, int *buttons, int *key) {
             break;
         }
         case ClientMessage:
-            if (event.xclient.window == x_window && event.xclient.message_type == menu_protocols &&
-                event.xclient.format == 32 && (Atom)event.xclient.data.l[0] == x_close) {
-                if (x_focused == x_window &&
-                    (gui_notes_close_from_wm() || gui_terminal_close_from_wm())) return 1;
-                exit(0);
-            }
+            if (x11_wm_close(&event.xclient)) return 1;
             break;
         }
     }

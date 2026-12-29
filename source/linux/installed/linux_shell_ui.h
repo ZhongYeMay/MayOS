@@ -115,14 +115,28 @@ static int linux_shell_key(int key) {
 static void linux_shell_tabs(const Window *w) {
     int x = w->x + LINUX_TERM_EDGE;
     int y = w->y + APP_ORIGIN + LINUX_TERM_MODE_Y;
-    button(x, y, 143, pointer_label("MayOS 命令", "MayOS commands"), !linux_term_view);
-    button(x + 155, y, 145, pointer_label("Linux Shell", "Linux Shell"), linux_term_view);
+    /* Notebook tabs share the pre-existing Linux PTY/MayShell hit targets:
+     * only the active tab opens into the recessed console. */
+    classic_rule(x,y+31,w->w-2*LINUX_TERM_EDGE);
+    for(int k=0;k<2;k++){
+        int active=(linux_term_view!=0)==k;
+        int xx=x+(k?155:0),ww=k?145:143,dy=active?0:3;
+        ui_bevel(xx,y+dy,ww,32-dy,panel,0);
+        if(active){
+            rect(xx+2,y+29,ww-4,4,panel);
+            /* A solid inner keyline is the native "current default" cue.
+             * Leave the text layout and clickable bounds unchanged. */
+            int old_height=COMPACT_CONTENT?APP_PX(30):30;
+            rect(xx+3,y+3,ww-6,1,accent);
+            rect(xx+3,y+old_height-4,ww-6,1,accent);
+        }
+        text(xx+12,y+4,k?"Linux Shell":pointer_label("MayOS 命令","MayOS commands"),ink);
+    }
     if (linux_term_view) {
         char grid[24];
         snprintf(grid, sizeof grid, "%u x %u", linux_term_cols, linux_term_rows);
         text(x + 317, y + 8, grid, muted);
     }
-    rect(x, y + 37, w->w - 2 * LINUX_TERM_EDGE, 1, line);
 }
 
 static void linux_shell_draw(const Window *w) {
@@ -130,23 +144,23 @@ static void linux_shell_draw(const Window *w) {
     int y = w->y + APP_ORIGIN + LINUX_TERM_TOP;
     unsigned rows, cols;
     linux_shell_geometry(w, &rows, &cols);
-    if (!linux_term.count) return;
-    unsigned bottom = linux_term.count > linux_term.scroll ? linux_term.count - linux_term.scroll : 1;
+    /* Empty PTY output must still expose its real start/error/exit status. */
+    unsigned bottom = !linux_term.count ? 0u : linux_term.count > linux_term.scroll ? linux_term.count - linux_term.scroll : 1u;
     unsigned begin = bottom > rows ? bottom - rows : 0;
     char row[MAY_TERM_COLS * 4 + 1];
     for (unsigned i = begin; i < bottom; ++i) {
         may_term_row(&linux_term, i, row);
-        text(x, y + (int)(i - begin) * LINUX_TERM_ROW, row, ink);
+        text(x,y+(int)(i-begin)*LINUX_TERM_ROW,row,classic_ui()?0xe8e8e8:ink);
     }
-    if (linux_pty.fd >= 0 && !linux_pty.exited && gui_native_shell_front() &&
+    if (bottom>begin && linux_pty.fd >= 0 && !linux_pty.exited && gui_native_shell_front() &&
         !linux_term.scroll && ticks % 100 < 55 && linux_term.col < cols)
         rect(x + (int)linux_term.col * APP_CELL, y + (int)(bottom - begin - 1) * LINUX_TERM_ROW + 2,
-             APP_PX(7), APP_PX(15), accent);
+             APP_PX(7),APP_PX(15),classic_ui()?(high_contrast?0xffff00:0xffffff):accent);
     int footer = w->y + w->h - 29;
-    rect(x, footer, w->w - 2 * LINUX_TERM_EDGE, 1, line);
-    char status[80];
+    ui_bevel(w->x+5,footer-1,w->w-10,26,panel,1);
+    char status[80];const char *message;
     if (linux_term_failed) {
-        text(x, footer + 6, pointer_label("Linux Shell 未能启动", "Linux Shell could not start"), muted);
+        message=pointer_label("Linux Shell 未能启动", "Linux Shell could not start");
     } else if (linux_pty.exited) {
         const char *s = pointer_label("已结束。点 Linux Shell 重开。", "Exited. Click Linux Shell to restart.");
         if (linux_pty.status >= 0 && WIFEXITED(linux_pty.status)) {
@@ -158,13 +172,15 @@ static void linux_shell_draw(const Window *w) {
                      pointer_label("信号结束", "Exited by signal"), WTERMSIG(linux_pty.status));
             s = status;
         }
-        text(x, footer + 6, s, muted);
+        message=s;
     } else if (linux_term_full) {
-        text(x, footer + 6, pointer_label("输入暂满", "Input queue full"), muted);
+        message=pointer_label("输入暂满","Input queue full");
     } else {
-        text(x, footer + 6, pointer_label("普通用户 · 不提权", "User shell, no elevation"), muted);
+        message=pointer_label("普通用户 · 不提权","User shell, no elevation");
     }
     const char *keys = pointer_label("Ctrl+C 中断  ·  PgUp/Dn 回看  ·  F6 切换",
                                      "Ctrl+C interrupt  /  PgUp/Dn scroll  /  F6 switch");
-    text(w->x + w->w - LINUX_TERM_EDGE - text_width(keys), footer + 6, keys, muted);
+    text(x,footer+6,message,muted);
+    if(text_width(message)+text_width(keys)+12<=w->w-2*LINUX_TERM_EDGE)
+        text(w->x+w->w-LINUX_TERM_EDGE-text_width(keys),footer+6,keys,muted);
 }
