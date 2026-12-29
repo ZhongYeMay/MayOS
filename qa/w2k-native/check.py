@@ -80,7 +80,7 @@ def main(argv):
     if argv==["--check-contract"]:
         print("Only 17 original native 1080p PNGs and bounded sanitized acceptance summary; no ISO, raw disk, UART, credentials, public release.")
         return
-    required={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS","GITHUB_REF":"refs/heads/ci/mayos-w2k-native-qa22-focus-close","GITHUB_EVENT_NAME":"push","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_RUN_ATTEMPT":"1","MAYOS_QA_BOTH_PHASES":"approved","MAYOS_PUBLIC_QA_NO_EASTER_ART":"1"}
+    required={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS","GITHUB_REF":"refs/heads/ci/mayos-w2k-r2-release-candidate","GITHUB_EVENT_NAME":"push","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_RUN_ATTEMPT":"1","MAYOS_QA_BOTH_PHASES":"approved","MAYOS_PUBLIC_QA_NO_EASTER_ART":"1"}
     require(len(argv)==1 and all(os.environ.get(k)==v for k,v in required.items()),"reviewed CI entry only")
     work=Path(argv[0]);want=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"mayos-w2k-qa"
     require(work==want and work.resolve(strict=True)==work and work.stat().st_uid==os.getuid(),"wrong owned run root")

@@ -12,7 +12,7 @@ if [[ ${1-} == --check-contract && $# == 1 ]]; then
   exit 0
 fi
 [[ $# == 1 && ${GITHUB_ACTIONS-} == true && ${GITHUB_REPOSITORY-} == ZhongYeMay/MayOS &&
-   ${GITHUB_REF-} == refs/heads/ci/mayos-w2k-native-qa22-focus-close && ${GITHUB_EVENT_NAME-} == push &&
+   ${GITHUB_REF-} == refs/heads/ci/mayos-w2k-r2-release-candidate && ${GITHUB_EVENT_NAME-} == push &&
    ${GITHUB_RUN_ATTEMPT-} == 1 && ${RUNNER_ENVIRONMENT-} == github-hosted &&
    ${RUNNER_OS-} == Linux && ${RUNNER_ARCH-} == X64 &&
    ${MAYOS_PUBLIC_QA_NO_EASTER_ART-} == 1 ]] || die 'reviewed CI entry point only'
