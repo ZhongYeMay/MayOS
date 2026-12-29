@@ -142,7 +142,7 @@ static const char *wa_disc(void) {
 static void wa_guide(PrefPane p) {
     const int x=p.x,w=p.w,step=3,n=(int)(sizeof(wifi_qr)/sizeof(*wifi_qr)),size=(n+8)*step;
     int y=p.y;
-    pref_button(x+w-136,y-42-p.extra/16,136,S("返回助手","Back"),PREF_ASSIST,WA_BACK,0);
+    pref_button(x+w-136,y-(classic_ui()?66:42)-p.extra/16,136,S("返回助手","Back"),PREF_ASSIST,WA_BACK,0);
     int h=151+p.extra/6;
     pref_card(x,y,w,h);
     int qx=x+14,qy=y+(h-size)/2;
@@ -169,13 +169,13 @@ static void wa_guide(PrefPane p) {
 }
 static void wa_render(PrefPane p) {
     if (wf_help==WF_DOWNLOAD) { wa_guide(p); return; }
-    int x=p.x,y=p.y,w=p.w,top=y-42-p.extra/16,count;
+    int x=p.x,y=p.y,w=p.w,top=y-(classic_ui()?66:42)-p.extra/16,count;
     const MayHardwareDevice *d=wa_device(&count);
     pref_button(x+w-212,top,98,S("返回","Back"),PREF_ASSIST,WA_BACK,0);
     pref_button(x+w-105,top,105,S("重新检测","Refresh"),PREF_ASSIST,WA_REFRESH,0);
     int h=68+p.extra/10,cy=y+h/2;
     pref_card(x,y,w,h);
-    soft_roundrect(x+13,cy-20,40,40,11,pref_selected());
+    ui_rect(x+13,cy-20,40,40,11,pref_selected());
     symbol(x+21,cy-12,8,24,pref_tint());
     pref_fit(x+65,cy-22,w-76,wa_title(d),ink);
     pref_fit(x+65,cy+3,w-76,wa_hint(d),muted);
