@@ -1,0 +1,25 @@
+/* MayOS Classic GTK3: common control geometry for every wallpaper. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+@define-color theme_bg_color #d4d0c8;
+@define-color theme_fg_color #141414;
+@define-color theme_base_color #ffffff;
+@define-color theme_text_color #141414;
+@define-color theme_selected_bg_color #0a246a;
+@define-color theme_selected_fg_color #ffffff;
+@define-color theme_unfocused_bg_color #d4d0c8;
+@define-color theme_unfocused_fg_color #141414;
+@define-color theme_unfocused_base_color #ffffff;
+@define-color theme_unfocused_text_color #141414;
+@define-color theme_unfocused_selected_bg_color #626262;
+@define-color theme_unfocused_selected_fg_color #ffffff;
+@define-color borders #808080;
+@define-color classic_edge #404040;
+@define-color classic_highlight #ffffff;
+@define-color classic_raised #e9e6df;
+@define-color classic_focus #0a246a;
+@define-color classic_disabled #555555;
+@define-color classic_active_start #0a2867;
+@define-color classic_active_end #819ec1;
+@define-color classic_inactive_start #687687;
+@define-color classic_inactive_end #a5afb8;
+@import url("classic-controls.css");

@@ -117,7 +117,7 @@ def main(argv=None):
     from tkinter import filedialog,ttk
     from mayos_ui import setup
     # The shell's X11 identity is ASCII; localized presentation is independent.
-    root=setup("MayOS Theme Import","550x446",(460,410),icon_name="Photos")
+    root=setup("MayOS Theme Import","550x446",(460,410),icon_name="ThemeImport")
     visible_title="MayOS 本地主题图片"
     root.title(visible_title)
     if hasattr(root,"mayos_titlebar"):root.mayos_titlebar.title=visible_title

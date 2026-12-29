@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Power Management
+Name[zh_CN]=电源管理
+Comment=Battery measurements, native Linux profiles, sleep and wake
+Exec=/usr/bin/python3 -I /usr/lib/mayos/apps/mayos_power.py
+Icon=org.mayos.Power
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupWMClass=MayOSPower

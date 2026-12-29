@@ -27,8 +27,8 @@ def main():
     assert lib.mayos_present(frame, 1920, 1080, 1920*4) == -1
     assert lib.mayos_render(logical, None) == -1
     state = [''] * 41
-    state[3:13] = ['09:41', 'VIRTUAL DISK  ·  16.0 GiB', '/dev/vda', '12CD34AB',
-                   '4096', '9149', '13245', '4096', '64', '正在写入系统槽 A']
+    state[3:13] = ['09:41', 'VIRTUAL DISK  ·  32.0 GiB', '/dev/vda', '12CD34AB',
+                   '4096', '25533', '29629', '4096', '64', '正在写入系统槽 A']
     state[13:20] = ['*'*12, '*'*12, '0', '', '1', '1', '1 / 1']
     state[20:24] = [state[4], state[5], state[6], '']
     state[24:28] = ['Example Storage 1234  ·  512.0 GiB', '/dev/nvme0n1', 'BA012345', '已有分区']
@@ -55,8 +55,9 @@ def main():
             img.save(args.screens / (screenshot + '.png'))
         return set(actions)
 
-    expected = {'next', 'text', 'quit'} if args.hardware else {'next', 'upgrade', 'text', 'quit'}
+    expected = {'next', 'text', 'quit'} if args.hardware else {'next', 'upgrade', 'text', 'quit', 'recoveryhelp'}
     assert paint('welcome', 'next', '01-welcome') == expected
+    if not args.hardware: assert paint('recoveryhelp', 'back', '01-recovery') == {'back'}
     assert paint('preferences', 'next', '02-preferences') == {'next','back'}
     for index, page in ((17,'media'), (18,'check')):
         state[index] = '0'
@@ -68,7 +69,7 @@ def main():
     assert {'prevpage','nextpage'} <= paint('disks')
     state[19] = '1 / 1'
     assert paint('partition','home','06-partition') == {'home','reset','maxhome','next','back'}
-    state[10] = '13246'
+    state[10] = '29630'
     state[2] = '请在允许的范围内输入 /home 容量。'
     state[40] = '1'
     assert 'next' not in paint('partition', 'home', '06-limit')
@@ -103,7 +104,7 @@ def main():
     assert lib.mayos_present(dest, 800, 600, 832*4) == 0
     assert all(dest[y*832+800] == pad for y in range(600))
     assert dest[-1] == pad
-    print("13 screens: action gates, masking, pitch, scaling and bounds passed")
+    print('PASS installer: all routes, action gates, masking, pitch, scaling and bounds')
 
 
 if __name__ == '__main__':
