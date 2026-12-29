@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Embed the eight approved installer/OOBE PNGs in the native desktop painter."""
+"""Embed the nine MayOS Classic installer/OOBE PNGs in the native desktop painter."""
 from argparse import ArgumentParser
 from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = "region keyboard display disk network account privacy appearance".split()
+NAMES = "region keyboard display disk network account privacy appearance warning".split()
 SIZE = 128
 
 DRAW = r"""

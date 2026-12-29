@@ -153,6 +153,11 @@ static int bing_loaded, bing_allowed;
 static int bing_profile_open(void) {
     return bing_open_dir(getenv("MAYOS_PROFILE_DIR"));
 }
+/* Installed MayOS now uses one interface. The R2 marker is retired:
+ * leave old profile files untouched for downgrade, including malformed ones.
+ * There is no writable preference capable of disabling Classic. */
+int platform_classic_read(void) { return 1; }
+int platform_classic_save(int classic) { return classic==1; }
 static int bing_cache_dir(void) {
     int fd=bing_profile_open();
     return fd>=0?fd:bing_open_dir("/run/mayos-wallpaper");
@@ -428,6 +433,36 @@ int platform_backup_open(void) {
     child=fork();
     if (child==0) {
         execl("/usr/bin/python3","python3","-I","/usr/lib/mayos/apps/mayos_backup.py",(char *)NULL);
+        _exit(127);
+    }
+    return child>0;
+}
+/* Debian-kernel power window: never launch a shell, sudo or a configurable helper. */
+static int native_power_files_ready(void) {
+    return getuid()!=0 && getuid()==geteuid() && getgid()==getegid() &&
+           feature_patch_directory("/usr") && feature_patch_directory("/usr/lib") &&
+           feature_patch_directory("/usr/lib/mayos") && feature_patch_directory("/usr/lib/mayos/apps") &&
+           feature_patch_executable("/usr/lib/mayos/apps/mayos_power.py");
+}
+int platform_native_power_visible(void) {
+    static u32 checked; static int known, ready;
+    if (!known || (u32)(ticks-checked)>=500U) {
+        checked=ticks; known=1; ready=native_power_files_ready();
+    }
+    return ready;
+}
+int platform_native_power_open(void) {
+    static pid_t child;
+    if (!native_power_files_ready()) return 0;
+    if (child>0) {
+        pid_t ended=waitpid(child,NULL,WNOHANG);
+        if (!ended) return 1;
+        if (ended<0 && errno!=ECHILD) return 0;
+    }
+    child=fork();
+    if (!child) {
+        closefrom(3);
+        execl("/usr/bin/python3","python3","-I","/usr/lib/mayos/apps/mayos_power.py",(char *)NULL);
         _exit(127);
     }
     return child>0;

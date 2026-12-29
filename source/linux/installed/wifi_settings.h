@@ -140,7 +140,7 @@ static const char *wf_subtitle(void) {
 static void wf_bar(int x,int y,int signal) {
     for (int i=0;i<4;i++) {
         int h=5+i*4;
-        soft_roundrect(x+i*5,y+17-h,3,h,1,signal>=i*25?(signal>=0?pref_tint():muted):line);
+        ui_rect(x+i*5,y+17-h,3,h,1,signal>=i*25?(signal>=0?pref_tint():muted):line);
     }
 }
 static int wf_needs_password(const WifiNetwork *n) {
@@ -149,8 +149,8 @@ static int wf_needs_password(const WifiNetwork *n) {
 }
 static void wf_field(int x,int y,int w) {
     int hover=pref_target(x,y,w,36,PREF_WIFI,WF_FIELD);
-    soft_roundrect(x,y,w,36,8,!settings_focus?pref_tint():hover?muted:line);
-    soft_roundrect(x+1,y+1,w-2,34,7,dark?0x101014:0xffffff);
+    ui_rect(x,y,w,36,8,!settings_focus?pref_tint():hover?muted:line);
+    ui_rect(x+1,y+1,w-2,34,7,ui_surface(dark?0x101014:0xffffff,bg));
     char mask[65]={0};
     int chars=(int)strlen(wf_secret),max=(w-26)/APP_CELL;
     if (chars>max) chars=max;
@@ -222,7 +222,7 @@ static void wf_detail(PrefPane p,const WifiNetwork *n) {
     pref_fit(x,y+286+extra,w,S("Esc 返回   ·   Tab 切换   ·   Enter 确认","Esc back   ·   Tab move   ·   Enter select"),muted);
 }
 static void wf_render(PrefPane p) {
-    int x=p.x,y=p.y,w=p.w,top=y-42-p.extra/16;
+    int x=p.x,y=p.y,w=p.w,top=y-(classic_ui()?66:42)-p.extra/16;
     const WifiNetwork *selected=wf_net();
     if (wf_view && selected) { wf_detail(p,selected); return; }
     int state=wf_snapshot.state;
@@ -237,7 +237,7 @@ static void wf_render(PrefPane p) {
     int h=74+p.extra/8;
     pref_card(x,y,w,h);
     int cy=y+h/2;
-    soft_roundrect(x+15,cy-22,44,44,12,pref_selected());
+    ui_rect(x+15,cy-22,44,44,12,pref_selected());
     symbol(x+24,cy-13,8,26,pref_tint());
     int button=!wf_child.pid && !diagnostics;
     pref_fit(x+74,cy-23,w-(button?226:90),wf_title(),ink);
@@ -271,7 +271,7 @@ static void wf_render(PrefPane p) {
         const WifiNetwork *n=&wf_snapshot.items[first+i];
         int yy=y+4+i*row,mid=yy+row/2;
         int over=pref_target(x+4,yy,w-8,row-1,PREF_WIFI_NET,first+i);
-        if (over) soft_roundrect(x+4,yy,w-8,row-1,9,selected_fill);
+        if (over) ui_rect(x+4,yy,w-8,row-1,9,hover_fill());
         if (i) pref_rule(x,yy,w);
         wf_bar(x+16,mid-9,n->signal);
         pref_fit(x+49,mid-9,w-269,n->name,n->active?pref_tint():ink);

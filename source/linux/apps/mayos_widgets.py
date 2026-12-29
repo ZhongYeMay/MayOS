@@ -1,10 +1,6 @@
-"""Opt-in MayOS Linux window and form components.
-
-Existing system apps keep their appearance until they opt in. The desktop
-publishes visual preferences only; never use the property as authorization.
-"""
+"""Unified classic controls for MayOS Linux apps; appearance hints are visual only."""
 import ctypes as c
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import tkinter as tk
 from tkinter import font, ttk
 from weakref import WeakKeyDictionary
@@ -27,6 +23,7 @@ class Palette:
     line: str
     border: str
     selection: str
+    selection_ink: str
     accent: str
     on_accent: str
     accent_hover: str
@@ -36,23 +33,16 @@ class Palette:
     error: str
 
 
-DARK = Palette("#101013", "#18181b", "#f5f5f6", "#b6b6bf", "#35353c", "#71717d",
-               "#26484c", "#88ced1", "#101013", "#a6dfe1", "#25252a", "#a2a2ad",
-               "#a5dec3", "#f4abab")
-LIGHT = Palette("#ffffff", "#f0f0f2", "#19191c", "#56565e", "#d9d9dd", "#70707a",
-                "#d2eff0", "#28676c", "#ffffff", "#1e5154", "#e7e7eb", "#5f5f68",
-                "#24674e", "#983944")
+CLASSIC = Palette("#d4d0c8", "#ffffff", "#141414", "#444444", "#808080", "#404040",
+                  "#0a246a", "#ffffff", "#0a246a", "#ffffff", "#183d8f", "#e4e0d8", "#545454",
+                  "#205c45", "#983944")
+HIGH_CONTRAST = Palette("#000000", "#000000", "#ffffff", "#ffffff", "#ffffff", "#ffffff",
+                        "#ffff00", "#000000", "#ffff00", "#000000", "#ffff00", "#000000", "#cccccc",
+                        "#b9ffb9", "#ffb9b9")
 
-
-def palette(dark, high_contrast):
-    normal = DARK if dark else LIGHT
-    if not high_contrast:
-        return normal
-    return replace(normal, ink="#ffffff" if dark else "#08080a",
-                   muted="#f1f1f3" if dark else "#222225",
-                   line="#96969b" if dark else "#59595d",
-                   border="#b3b3b8" if dark else "#424247",
-                   disabled_ink="#c9c9cc" if dark else "#353538")
+def palette(dark=False, high_contrast=False, classic=True):
+    """Historical wallpaper/appearance flags cannot opt out of classic."""
+    return HIGH_CONTRAST if high_contrast else CLASSIC
 
 
 class Appearance:
@@ -98,10 +88,52 @@ class Appearance:
             if data:
                 self.x.XFree(data)
 
+    def classic(self):
+        return True
+
     def close(self):
         if self.d:
             self.x.XCloseDisplay(self.d)
             self.d = None
+
+
+class WindowFrames(Appearance):
+    """X11 property notifications, not a background polling timer. No WM edits."""
+    def __init__(self, root, apply):
+        super().__init__(root)
+        if not self.d:
+            return
+        x, d = self.x, self.d
+        self.root,self.apply=root,apply
+        for name,args in (("XSelectInput",[c.c_void_p,c.c_ulong,c.c_long]),
+                          ("XConnectionNumber",[c.c_void_p]),("XPending",[c.c_void_p]),
+                          ("XNextEvent",[c.c_void_p,c.c_void_p])):
+            getattr(x,name).argtypes=args
+            getattr(x,name).restype=c.c_int
+        x.XSelectInput(d,self.window,1 << 22)  # PropertyChangeMask
+        self.fd=x.XConnectionNumber(d)
+        root.tk.createfilehandler(self.fd,tk.READABLE,self.ready)
+        root.bind("<Destroy>",self.destroy,add="+")
+        self.update()
+
+    def update(self):
+        self.apply(self.classic())
+        dark,contrast=self.read()
+        controls=getattr(self.root,"mayos_classic_controls",None)
+        if controls:controls.request(contrast)
+
+    def ready(self, fd, mask):
+        # XEvent is a union of 24 machine longs. Read notifications only on
+        # this dedicated connection; do not steal events from Tk itself.
+        event=(c.c_long*24)()
+        while self.x.XPending(self.d):
+            self.x.XNextEvent(self.d,c.byref(event))
+        self.update()
+
+    def destroy(self,event):
+        if event.widget is self.root and self.d:
+            self.root.tk.deletefilehandler(self.fd)
+            self.close()
 
 
 class NativeStyle:
@@ -109,6 +141,7 @@ class NativeStyle:
 
     def __init__(self, root):
         self.root = root
+        root.mayos_native_style=self
         self.watch = Appearance(root)
         self.widgets = WeakKeyDictionary()
         self.refreshers = []
@@ -135,7 +168,7 @@ class NativeStyle:
         return widget
 
     def poll(self):
-        scheme = self.watch.read()
+        scheme = (*self.watch.read(),self.watch.classic())
         if scheme != self.scheme:
             self.scheme, self.colors = scheme, palette(*scheme)
             self._ttk()
@@ -152,19 +185,19 @@ class NativeStyle:
 
     def _ttk(self):
         p, s = self.colors, self.styles
-        button = dict(font=BODY, padding=(10, 6), relief="flat", borderwidth=1,
-                      lightcolor=p.surface, darkcolor=p.surface, focusthickness=2)
-        s.configure("Native.TButton", background=p.surface, foreground=p.ink, bordercolor=p.border,
+        button = dict(font=BODY, padding=(10, 6), relief="raised", borderwidth=2,
+                      lightcolor="#ffffff", darkcolor=p.border, focusthickness=2)
+        s.configure("Native.TButton", background=p.bg, foreground=p.ink, bordercolor=p.border,
                     focuscolor=p.accent, **button)
         s.map("Native.TButton", background=[("disabled", p.disabled), ("pressed", p.selection), ("active", p.selection)],
-              foreground=[("disabled", p.disabled_ink)], bordercolor=[("focus", p.accent), ("disabled", p.line)])
+              foreground=[("disabled", p.disabled_ink), ("pressed", p.selection_ink), ("active",p.selection_ink)], bordercolor=[("focus", p.accent), ("disabled", p.line)])
         s.configure("Native.Primary.TButton", background=p.accent, foreground=p.on_accent, bordercolor=p.accent,
                     focuscolor=p.on_accent, **button)
         s.map("Native.Primary.TButton", background=[("disabled", p.disabled), ("active", p.accent_hover)],
               foreground=[("disabled", p.disabled_ink)], bordercolor=[("disabled", p.line)])
-        s.configure("Native.TEntry", font=BODY, padding=6, fieldbackground=p.surface, foreground=p.ink,
-                    insertcolor=p.ink, selectbackground=p.selection, selectforeground=p.ink,
-                    lightcolor=p.surface, darkcolor=p.surface, bordercolor=p.border, borderwidth=1)
+        s.configure("Native.TEntry", font=BODY, padding=(5,4), fieldbackground=p.surface, foreground=p.ink,
+                    insertcolor=p.ink, selectbackground=p.selection, selectforeground=p.selection_ink,
+                    relief="sunken",lightcolor=p.border,darkcolor=p.surface,bordercolor=p.line,borderwidth=2)
         s.map("Native.TEntry", foreground=[("disabled", p.disabled_ink)], bordercolor=[
             ("disabled", p.line), ("focus", p.accent)], fieldbackground=[("disabled", p.disabled)])
         s.configure("Native.Vertical.TScrollbar", background=p.surface, troughcolor=p.bg, arrowcolor=p.muted,
@@ -189,15 +222,15 @@ class NativeStyle:
         return ttk.Scrollbar(parent, command=command, style="Native.Vertical.TScrollbar")
 
     def listing(self, parent, **kwargs):
-        widget = tk.Listbox(parent, font=BODY, activestyle="none", exportselection=False, selectmode="browse",
-                            relief="flat", borderwidth=6, highlightthickness=1, **kwargs)
+        widget = tk.Listbox(parent, font=BODY, activestyle="dotbox", exportselection=False, selectmode="browse",
+                            relief="sunken", borderwidth=2, highlightthickness=1, **kwargs)
         return self.paint(widget, bg="surface", fg="ink", highlightbackground="border", highlightcolor="accent",
-                          selectbackground="selection", selectforeground="ink")
+                          selectbackground="selection", selectforeground="selection_ink")
 
     def checkbox(self, parent, text, variable):
         widget = tk.Checkbutton(parent, text=text, variable=variable, font=BODY, takefocus=True, anchor="w",
                                 borderwidth=0, highlightthickness=2, padx=3)
-        return self.paint(widget, bg="bg", fg="ink", activebackground="selection", activeforeground="ink",
+        return self.paint(widget, bg="bg", fg="ink", activebackground="selection", activeforeground="selection_ink",
                           highlightbackground="bg", highlightcolor="accent", selectcolor="surface",
                           disabledforeground="disabled_ink")
 
@@ -258,7 +291,7 @@ class Sheet:
         if win.tk.call("tk", "windowingsystem") == "x11":
             from mayos_ui import _x11_hints
             win.update_idletasks()
-            _x11_hints(win, self.klass)
+            _x11_hints(win, self.klass, True)
         win.deiconify()
         win.wait_visibility()
         win.grab_set()
