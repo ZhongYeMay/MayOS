@@ -1,7 +1,6 @@
 /* Linux64 ISO installer view only. The controller owns validation, input and
  * device access. Nothing here enumerates, reads or writes target disks.
- * Use the same bitmap text renderer, icon atlas, colors, compact metrics,
- * antialiased rounded rects and framebuffer adapter as installed Settings. */
+ * Use classic wizard controls, the system bitmap font and framebuffer adapter. */
 #include <stdint.h>
 #include <string.h>
 #include <limits.h>
@@ -13,14 +12,14 @@ enum { hardware_preview=0 };
 #endif
 #include "../../kernel/gui.c"
 #include "framebuffer.h"
-#include "installer_icons.h"
 #undef memcpy
 #undef memset
 #undef strlen
 #undef strcmp
+#include "classic_setup_paint.h"
 #define EXPORT __attribute__((visibility("default")))
 #define GLYPH(name) (LINUX_ICON_DIRECT+LINUX_ICON_##name)
-#define ART(name) (INSTALL_ICON_##name)
+#define ART(name) SW_##name
 enum { IX=452, IY=165, IW=576, IB=511 };
 /* Wire format: 41 UTF-8 strings; disk rows use four fields, at most four rows.
  * The two password strings are masked by the controller. The painter also
@@ -74,95 +73,71 @@ static void add_hit(const char *cmd,int x,int y,int w,int h) {
 }
 static void focus_mark(void) {
     if(hot_w<=0)return;
-    /* Draw just the outline, leaving the control and its label untouched. */
-    int x=hot_x-2,y=hot_y-2,w=hot_w+4,h=hot_h+4;
-    u32 color=pref_tint();
-    rect(x+5,y,w-10,1,color);rect(x+5,y+h-1,w-10,1,color);
-    rect(x,y+5,1,h-10,color);rect(x+w-1,y+5,1,h-10,color);
-    for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-        int px=x+(i?w-1:0),py=y+(j?h-1:0),dx=i?-1:1,dy=j?-1:1;
-        stroke(px+dx,py+4*dy,px+4*dx,py+dy,1,color);
-    }
+    setup_dotted(hot_x-2,hot_y-2,hot_w+4,hot_h+4,accent);
 }
-static void draw_titlebar(Window *w) {
-    WindowBar bar=window_bar(1);
-    soft_roundrect(w->x,w->y,w->w,w->h,WINDOW_RADIUS,0x5b5c64);
-    soft_roundrect(w->x+1,w->y+1,w->w-2,w->h-2,WINDOW_RADIUS-1,panel);
-    const int inset=title_px(CHROME_INSET,bar.scale);
-    rect(w->x+inset,w->y+bar.height-1,w->w-inset*2,1,line);
-    installer_icon(w->x+inset,w->y+(bar.height-bar.icon)/2,ART(DISK),bar.icon);
-    int x=w->x+title_px(CHROME_TEXT,bar.scale);
-    const char *title="安装程序";
-    while(*title){
-        int cp=may_utf8_next(&title),src=glyph_width(cp);
-        int advance=src/8*title_px(8,bar.scale),h=title_px(19,bar.scale);
-        app_glyph(x,w->y+(bar.height-h)/2,glyph_pixels(cp,display_language),
-                  16,src,20,advance,h,ink);x+=advance;
-    }
+static int header_icon(void) {
+    if(is_page("welcome"))return SW_INSTALLER;
+    if(is_page("preferences"))return SW_DISPLAY;
+    if(is_page("account"))return SW_ACCOUNT;
+    if(is_page("permission")||is_page("error"))return SW_WARNING;
+    if(is_page("recoveryhelp"))return SW_BACKUP;
+    if(is_page("done"))return SW_COMPLETE;
+    return SW_DISK;
 }
 static void shell_bar(void) {
-    rect(0,0,W,H,MAY_DARK_BACKGROUND);rect(0,31,W,1,0x171719);
-    linux_wordmark(17,7,62,ink);text(103,6,"安装程序",ink);
-    text(193,6,hardware_preview?"MayOS Linux64 · 硬件兼容预览版":"MayOS Linux64",muted);
-    pref_right(W-154,6,170,val(RESOLUTION),muted);
-    symbol(W-126,7,GLYPH(OFFLINE),18,muted);
-    text(W-99,6,"UTC",muted);
-    pref_right(W-18,6,49,val(CLOCK_HM),muted);
+    rect(0,0,W,H,0);
+    /* Keep real installed-media and clock information quiet, below the sheet. */
+    text(17,H-29,hardware_preview?"MayOS Linux64 · 硬件兼容预览版":"MayOS Linux64",0xa0a5ac);
+    pref_right(W-17,H-29,100,val(CLOCK_HM),0xa0a5ac);
+    text(W-115,H-29,"UTC",0xa0a5ac);
+    pref_right(W-160,H-29,180,val(RESOLUTION),0xa0a5ac);
 }
-static void sidebar(Window w) {
-    int left=w.x+1,top=w.y+SETTINGS_ORIGIN,h=w.h-SETTINGS_ORIGIN-1;
-    int x=left+11,y=top+10;
-    rect(left,top,200,h,0x161619);rect(left+199,top,1,h,0x29292e);
-    text(x+7,y+4,"全新安装",muted);y+=23;
+static void sidebar(void) {
+    setup_sidebar("安装步骤",menu_row,10);
     const char *names[]={"安装方式","安装偏好","检查安装介质","选择磁盘","高级分区",
                          "管理员账户","安装方案","确认写入","安装与校验","安装完成"};
-    const int icons[]={-GLYPH(START),ART(REGION),-GLYPH(SEARCH),ART(DISK),-GLYPH(TARGET_DISK),
-                       ART(ACCOUNT),-GLYPH(DOCUMENT),ART(PRIVACY),-GLYPH(UPDATES),-GLYPH(COMPLETE)};
-    for(int i=0;i<10;i++,y+=28){
-        int on=menu_row==i;
-        if(on)soft_roundrect(x,y,178,27,8,pref_selected());
-        if(icons[i]<0)symbol(x+9,y+4,-icons[i],18,on?pref_tint():muted);
-        else installer_icon(x+9,y+4,icons[i],18);
-        text(x+36,y+4,names[i],on?pref_tint():i>menu_row?muted:ink);
-    }
-    rect(x+7,top+h-74,161,1,line);
-    pref_fit(x+7,top+h-62,166,"MayOS Linux64",ink);
-    pref_fit(x+7,top+h-37,166,val(VERSION_LABEL),muted);
+    for(int i=0;i<10;i++) setup_step(names[i],menu_row>=0&&i<menu_row,i==menu_row,i);
+    pref_fit(SW_RAIL_X+9,IB+6,200,val(VERSION_LABEL),muted);
 }
-static void heading(const char *title,const char *hint,int icon) {
-    int x=IX;
-    if(icon>=0){installer_icon(x,IY+2,icon,52);x+=68;}
-    heading_text(x,IY,title,ink);pref_fit(x,IY+37,IX+IW-x,hint,muted);
+static void heading(const char *title,const char *hint) {
+    setup_icon(SW_X+20,SW_Y+46,header_icon(),45,pref_tint());
+    heading_text(SW_HEAD_X,SW_HEAD_Y,title,ink);
+    pref_fit(SW_HEAD_X,SW_SUB_Y,SW_X+SW_W-22-SW_HEAD_X,hint,muted);
 }
 static void card(int top,int count,int height) {
     panel_y=top;panel_h=height;row_no=0;
-    pref_card(IX,top,IW,count*height);
+    setup_card(IX,top,IW,count*height);
 }
 static int midrow(void) {
     int y=panel_y+row_no*panel_h;
-    if(row_no++)pref_rule(IX,y,IW);
+    if(row_no++)setup_rule(IX,y,IW);
     return y+panel_h/2;
 }
 static void kv(const char *label,const char *value) {
-    pref_info(IX,midrow()-9,IW,label,value);
+    /* Wizard identity/plan rows need the full remaining width, independent of
+     * the Control Panel's fixed label/value columns. Keep the established
+     * right-aligned values so a long device identity cannot be needlessly
+     * truncated by the shared Settings layout. */
+    int y=midrow()-9;
+    text(IX+16,y,label,ink);
+    pref_right(IX+IW-16,y,IW-48-text_width(label),value,ink);
 }
 static void choose_row(const char *name,const char *subtitle,int icon,const char *cmd) {
     int y=midrow();
-    if(icon<0)symbol(IX+18,y-11,-icon,22,muted);
-    else installer_icon(IX+14,y-16,icon,33);
-    text(IX+61,y-22,name,ink);pref_fit(IX+61,y+3,IW-102,subtitle,muted);
-    stroke(IX+IW-23,y-4,IX+IW-19,y,2,muted);
-    stroke(IX+IW-19,y,IX+IW-23,y+4,2,muted);
+    /* Same hit area and text baselines. Provide a separate recessed row for
+     * each action and show keyboard focus only when the controller gives it. */
+    setup_list(IX,y-panel_h/2+1,IW,panel_h-2);
+    setup_icon(IX+14,y-17,icon,35,pref_tint());
+    text(IX+61,y-22,name,ink);pref_fit(IX+61,y+3,IW-86,subtitle,muted);
     add_hit(cmd,IX+5,y-panel_h/2+3,IW-10,panel_h-6);
 }
 static void control(int x,int y,int w,const char *label,const char *cmd,int enabled,int danger) {
-    u32 bgc=!enabled?0x232327:danger?0xc74e4a:blend(pref_card_color(),ink,18);
-    soft_roundrect(x,y,w,28,8,bgc);
-    center_text(x,w,y+5,label,enabled?ink:0x888891);
+    int primary=enabled&&(!strcmp(cmd,"next")||!strcmp(cmd,"poweroff"));
+    setup_button(x,y,w,28,primary,0);
+    center_text(x,w,y+5,label,enabled?(danger?setup_warning():ink):SC_DISABLED);
     if(enabled)add_hit(cmd,x,y,w,28);
 }
 static void footer(const char *left,const char *action,int back,const char *name,const char *cmd) {
-    rect(IX,IB-15,IW,1,line);
     int width=name?text_width(name)+34:0;
     if(width<104)width=104;
     if(left)control(IX,IB,text_width(left)+36,left,action,1,0);
@@ -176,7 +151,7 @@ static void forward(const char *label){footer(NULL,NULL,1,label,"next");}
 static void helper(int y,const char *copytext){pref_fit(IX,y,IW,copytext,muted);}
 static void field_box(int x,int y,int w,int h,const char *cmd,const char *value,int secret) {
     int active=!strcmp(val(FOCUS_KEY),cmd);
-    soft_roundrect(x,y,w,h,8,line);soft_roundrect(x+1,y+1,w-2,h-2,7,0x0e0e11);
+    setup_list(x,y,w,h);
     char hidden[82];
     if(secret){
         size_t n=strnlen(value,sizeof(hidden)-1);
@@ -193,19 +168,19 @@ static void idline(char *out,size_t n) {
 static void welcome_screen(void) {
     menu_row=0;
     if(hardware_preview)
-        heading("安装 MayOS","硬件兼容预览版。仅限空白整盘，不支持升级。",-1);
-    else heading("安装 MayOS","选择安装方式。安装和升级都可以离线完成。",-1);
+        heading("安装 MayOS","硬件兼容预览版。仅限空白整盘，不支持升级。");
+    else heading("安装 MayOS","选择安装方式。安装和升级都可以离线完成。");
     card(IY+80,hardware_preview?2:4,hardware_preview?71:57);
     choose_row("全新安装","将 MayOS 安装到一块独立的空白磁盘。",ART(DISK),"next");
-    if(!hardware_preview)choose_row("升级已有系统","使用文本升级程序将新版写入备用系统槽。",-GLYPH(UPDATES),"upgrade");
-    choose_row("文本安装器","切换至键盘操作的文本安装程序。",-GLYPH(TERMINAL),"text");
-    if(!hardware_preview)choose_row("如何恢复用户备份","在独立 Linux 桌面从备份导出文件，不执行安装。",-GLYPH(DOCUMENT),"recoveryhelp");
+    if(!hardware_preview)choose_row("升级已有系统","使用文本升级程序将新版写入备用系统槽。",GLYPH(UPDATES),"upgrade");
+    choose_row("文本安装器","切换至键盘操作的文本安装程序。",GLYPH(TERMINAL),"text");
+    if(!hardware_preview)choose_row("如何恢复用户备份","在独立 Linux 桌面从备份导出文件，不执行安装。",SW_BACKUP,"recoveryhelp");
     footer("退出安装","quit",0,NULL,NULL);
     pref_right(IX+IW,IB+5,320,"x86_64  ·  离线安装",muted);
 }
 static void recovery_help_screen(void) {
     menu_row=0;
-    heading("离线恢复用户备份","本页仅说明操作，不会挂载或更改磁盘。",ART(DISK));
+    heading("离线恢复用户备份","本页仅说明操作，不会挂载或更改磁盘。");
     card(IY+76,4,45);
     kv("运行环境","独立 Linux 桌面 · 普通用户");
     kv("介质内目录","recovery/");
@@ -216,7 +191,7 @@ static void recovery_help_screen(void) {
 }
 static void preferences_screen(void) {
     menu_row=1;
-    heading("安装偏好","这是当前安装介质使用的默认设置。",ART(DISPLAY));
+    heading("安装偏好","这是当前安装介质使用的默认设置。");
     card(IY+73,5,39);
     kv("界面语言","简体中文");kv("键盘布局","美式 QWERTY");
     kv("显示分辨率",val(RESOLUTION));kv("安装组件",hardware_preview?"硬件兼容版 · 离线镜像":"标准安装 · 离线镜像");
@@ -226,12 +201,17 @@ static void preferences_screen(void) {
 }
 static void disks_screen(void) {
     menu_row=3;
-    heading("选择安装磁盘","仅可选择独立的空白整盘。将先只读扫描，不写入。",ART(DISK));
+    heading("选择安装磁盘","仅可选择独立的空白整盘。将先只读扫描，不写入。");
     int y=IY+73,head=34,row=38;
     int pos[]={41,191,289,412,488,564};
     const char *names[]={"型号","容量","设备路径","指纹尾号","状态"};
-    pref_card(IX,y,IW,head+4*row);
-    for(int j=0;j<5;j++)text(IX+pos[j],y+8,names[j],muted);
+    setup_list(IX,y,IW,head+4*row);
+    for(int j=0;j<5;j++){
+        int left=j?IX+pos[j]-4:IX+2;
+        int right=j<4?IX+pos[j+1]-4:IX+IW-2;
+        setup_bevel(left,y+2,right-left,head-4,panel,0);
+        text(IX+pos[j],y+8,names[j],ink);
+    }
     y+=head;
     int shown=0;
     for(int i=0;i<4;i++,y+=row){
@@ -241,11 +221,9 @@ static void disks_screen(void) {
         shown++;
         int usable=!*val(start+3),picked=usable&&!strcmp(path,val(DEVICE));
         pref_rule(IX,y,IW);
-        if(picked)soft_roundrect(IX+4,y+2,IW-8,row-4,7,pref_selected());
+        if(picked)rect(IX+4,y+2,IW-8,row-4,setup_sel());
         if(usable){
-            soft_roundrect(IX+16,y+12,14,14,7,picked?pref_tint():muted);
-            soft_roundrect(IX+17,y+13,12,12,6,picked?pref_selected():pref_card_color());
-            if(picked)soft_roundrect(IX+20,y+16,6,6,3,pref_tint());
+            setup_radio(IX+16,y+12,picked);
             const char *cmds[]={"drive0","drive1","drive2","drive3"};
             add_hit(cmds[i],IX+5,y+3,IW-10,row-6);
         }else rect(IX+19,y+19,9,1,muted);
@@ -258,7 +236,7 @@ static void disks_screen(void) {
         const char *columns[]={model,size,path,val(start+2),
             usable?(picked?"已选择":"待扫描"):val(start+3)};
         for(int j=0;j<5;j++)
-            pref_fit(IX+pos[j],y+10,pos[j+1]-pos[j]-5,columns[j],usable?ink:muted);
+            pref_fit(IX+pos[j],y+10,pos[j+1]-pos[j]-5,columns[j],picked?setup_sel_ink():usable?ink:SC_DISABLED);
     }
     if(!shown)center_text(IX,IW,IY+177,"尚未检测到可用的整盘",muted);
     int num=1,last=1;
@@ -276,14 +254,15 @@ static void busy_screen(void) {
     int ready=(media&&yes(MEDIA_OK))||(check&&yes(DISK_OK));
     char target[168],caption[48],bar[24];idline(target,sizeof(target));
     copy(caption,media?"检查安装介质":check?"检查目标磁盘":"正在安装 MayOS",sizeof(caption));
-    heading(caption,media?"比对系统镜像的 SHA-256。":target,ART(DISK));
+    heading(caption,media?"比对系统镜像的 SHA-256。":target);
     int pct=atoi(val(PERCENT));
     pct=ready||pct>100?100:pct<0?0:pct;
     snprintf(bar,sizeof(bar),"%d%%",pct);
     pref_fit(IX,IY+83,IW-84,ready?"检查完成":*val(STAGE)?val(STAGE):"处理中",ink);
     pref_right(IX+IW,IY+83,72,bar,ink);
-    soft_roundrect(IX,IY+112,IW,5,2,line);
-    if(pct>0)soft_roundrect(IX,IY+112,IW*pct/100,5,2,pref_tint());
+    setup_list(IX,IY+107,IW,16);
+    int fill=(IW-4)*pct/100;
+    for(int i=0;i<fill;i+=12)rect(IX+2+i,IY+109,fill-i<9?fill-i:9,12,setup_sel());
     card(IY+139,3,38);
     if(media){
         kv("安装介质","MayOS Linux64 · 只读");kv("镜像完整性",ready?"校验通过":"正在校验");
@@ -299,15 +278,16 @@ static void busy_screen(void) {
 static void partition_screen(void) {
     menu_row=4;
     char title[180],size[64],hint[192];idline(title,sizeof(title));
-    heading("高级分区",title,ART(DISK));
-    pref_right(IX+IW,IY+5,170,"空盘检查通过",muted);
+    heading("高级分区",title);
+    pref_right(IX+IW,SW_HEAD_Y+5,170,"空盘检查通过",muted);
     unsigned long long max=amount(HOME_MAX),edit=amount(HOME_EDIT);
     int ok=edit>=1024&&edit<=max;
     unsigned long long home=ok?edit:amount(HOME_SIZE);
     if(home>max)home=max;
     unsigned long long units[]={64,1536,1536,home,max-home};
-    const u32 colors[]={0xd9b777,0x838bb4,0x687aa0,0x9cbdff,0x3c3d44};
+    const u32 colors[]={0x976f38,0x6883a1,0x435d7a,0x97badb,0xc5cbd1};
     const char *names[]={"EFI 引导分区","系统槽 A","备用槽 B","个人文件 /home","未分配"};
+    setup_list(IX-2,233,IW+4,18);
     unsigned long long at=0;
     for(int i=0;i<5;i++){
         int left=(int)(at*IW/(max+3136));at+=units[i];
@@ -317,7 +297,7 @@ static void partition_screen(void) {
     card(263,5,32);
     for(int i=0;i<5;i++){
         int mid=midrow();
-        soft_roundrect(IX+16,mid-5,10,10,3,colors[i]);text(IX+37,mid-9,names[i],ink);
+        rect(IX+16,mid-5,10,10,colors[i]);text(IX+37,mid-9,names[i],ink);
         if(i==3){
             field_box(IX+216,mid-13,100,26,"home",val(HOME_EDIT),0);
             text(IX+326,mid-9,"MiB",muted);
@@ -334,7 +314,7 @@ static void partition_screen(void) {
 }
 static void account_screen(void) {
     menu_row=5;
-    heading("本地管理员","保管好管理密码。首次开机将沿用此账户。",ART(ACCOUNT));
+    heading("本地管理员","保管好管理密码。首次开机将沿用此账户。");
     card(IY+72,1,42);kv("登录名","mayos");
     text(IX,298,"管理密码",ink);field_box(IX,324,IW,33,"password",val(SECRET),1);
     text(IX,367,"再次确认密码",ink);field_box(IX,393,IW,33,"verify",val(REPEAT_SECRET),1);
@@ -344,7 +324,7 @@ static void account_screen(void) {
 static void summary_screen(void) {
     menu_row=6;
     char target[168],layout[125],remain[104];idline(target,sizeof(target));
-    heading("核对安装方案","请检查设备和分区。下一步还需明确确认写入。",ART(DISK));
+    heading("核对安装方案","请检查设备和分区。下一步还需明确确认写入。");
     card(IY+70,5,39);
     kv("目标磁盘",target);
     kv("语言和键盘","简体中文 · 美式 QWERTY");
@@ -358,17 +338,16 @@ static void summary_screen(void) {
 static void permission_screen(void) {
     menu_row=7;
     char msg[180];
-    heading("确认写入磁盘","安装程序会给这块空白盘重新分区。",ART(DISK));
-    text(IX+68+text_width("安装程序会给这块空白盘重新分区。"),IY+37,"写入后无法撤销。",0xff9996);
+    heading("确认写入磁盘","安装程序会给这块空白盘重新分区。");
+    text(SW_HEAD_X+text_width("安装程序会给这块空白盘重新分区。"),SW_SUB_Y,"写入后无法撤销。",setup_warning());
     card(IY+73,3,37);
     kv("目标磁盘",val(MODEL));
     snprintf(msg,sizeof(msg),"%.72s · %.16s",val(DEVICE),val(IDENT));kv("设备路径与尾号",msg);
     snprintf(msg,sizeof(msg),"/home %.16s MiB · 未分配 %.16s MiB",val(HOME_SIZE),val(FREE_SIZE));
     kv("分区方案",msg);
     int y=368;
-    soft_roundrect(IX+1,y+2,15,15,4,yes(CONSENT)?pref_tint():muted);
-    if(yes(CONSENT))pref_check(IX+3,y+5,on_accent);
-    else soft_roundrect(IX+2,y+3,13,13,3,0x0e0e11);
+    setup_list(IX+1,y+2,15,15);
+    if(yes(CONSENT))pref_check(IX+3,y+5,ink);
     text(IX+26,y,"我已核对目标磁盘，确认使用整块盘。",ink);
     add_hit("consent",IX,y,311,20);
     snprintf(msg,sizeof(msg),"请输入 INSTALL %.64s 以确认安装。",leaf());pref_fit(IX,402,IW,msg,ink);
@@ -379,22 +358,24 @@ static void end_screen(void) {
     if(is_page("done")){
         menu_row=9;
         char label[168];idline(label,sizeof(label));
-        heading("安装完成","目标磁盘已通过写入校验。",ART(DISK));
-        card(IY+74,3,52);kv("目标磁盘",label);kv("启动系统","MayOS Linux64 · A 槽");kv("本地管理员","mayos");
+        heading("安装完成","目标磁盘已通过写入校验。");
+        setup_icon(IX+11,250,SW_COMPLETE,48,high_contrast?ink:0x256338);
+        heading_text(IX+77,252,"写入校验完成",ink);
+        card(313,3,36);kv("目标磁盘",label);kv("启动系统","MayOS Linux64 · A 槽");kv("本地管理员","mayos");
         helper(436,"建议先关机，再移除安装介质。下次请从目标盘启动。");
         footer("重新启动","restart",0,"关机","poweroff");
     }else if(is_page("error")){
         menu_row=-1;
-        heading("安装未完成","请先检查错误原因，再决定下一步操作。",ART(DISK));
+        heading("安装未完成","请先检查错误原因，再决定下一步操作。");
         card(IY+74,2,57);kv("所在阶段",val(BAD_STAGE));
-        int mid=midrow();pref_fit(IX+16,mid-9,IW-32,val(ERR),0xffaaa7);
+        int mid=midrow();pref_fit(IX+16,mid-9,IW-32,val(ERR),setup_warning());
         helper(381,yes(CAN_CHOOSE)?"可重新选择并检查另一块空白整盘。":"若已开始写入，目标磁盘可能已被部分修改。");
         helper(414,"请勿从未完成安装的磁盘启动。");
         if(yes(CAN_CHOOSE))footer("退出安装","quit",0,"重新选盘","choose");
         else footer(NULL,NULL,0,"退出安装","quit");
     }else{
         menu_row=-1;
-        heading("退出安装程序？","关机后，请拔出安装介质。",ART(DISK));
+        heading("退出安装程序？","关机后，请拔出安装介质。");
         card(IY+74,2,55);kv("尚未应用的设置","退出后清除");kv("下次启动","请检查启动顺序");
         footer(NULL,NULL,1,"关机","poweroff");
     }
@@ -406,15 +387,11 @@ EXPORT const char *mayos_hotspots(void) {return hits;}
 EXPORT int mayos_render(uint32_t *destination,const char **state) {
     used_hits=0;hits[0]=0;hot_w=0;frame_ready=0;draw_clip_active=0;
     if(!state||!state[0])return -1;
-    ui=state;palette();focus=1;active_menu=-1;mx=my=-1;
+    ui=state;setup_classic_colors();focus=1;active_menu=-1;mx=my=-1;
     shell_bar();
-    Window *bounds=&windows[1];bounds->open=1;
-    draw_titlebar(bounds);
-    Window body=client_window(1);
-    u32 corners[2][WINDOW_INNER_RADIUS][WINDOW_INNER_RADIUS];
-    window_bottom_corners(bounds,corners,0);
-    draw_clip_left=bounds->x+1;draw_clip_top=body.y+SETTINGS_ORIGIN;
-    draw_clip_right=bounds->x+bounds->w-1;draw_clip_bottom=bounds->y+bounds->h-1;
+    setup_frame("MayOS 安装程序",header_icon());
+    draw_clip_left=SW_X+2;draw_clip_top=SW_Y+27;
+    draw_clip_right=SW_X+SW_W-2;draw_clip_bottom=SW_Y+SW_H-2;
     draw_clip_active=1;
     if(is_page("welcome"))welcome_screen();
     else if(is_page("recoveryhelp")&&!hardware_preview)recovery_help_screen();
@@ -427,9 +404,9 @@ EXPORT int mayos_render(uint32_t *destination,const char **state) {
     else if(is_page("permission"))permission_screen();
     else if(is_page("done")||is_page("error")||is_page("quit"))end_screen();
     else {draw_clip_active=0;ui=NULL;return -1;}
-    sidebar(body);focus_mark();
-    if(*val(ERR)&&!is_page("error"))pref_fit(IX,467,IW,val(ERR),0xffaaa7);
-    draw_clip_active=0;window_bottom_corners(bounds,corners,1);
+    sidebar();focus_mark();
+    if(*val(ERR)&&!is_page("error"))pref_fit(IX,467,IW,val(ERR),setup_warning());
+    draw_clip_active=0;
     if(destination)memcpy(destination,pixels,sizeof(pixels));
     frame_ready=1;ui=NULL;return 0;
 }

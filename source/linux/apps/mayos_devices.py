@@ -9,10 +9,14 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 import tkinter as tk
+from tkinter import filedialog
 
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
+from mayos_native_drivers import inspect_selected
+from mayos_driver_media import inspect_iso
 from mayos_ui import setup, AppMenu
 from mayos_widgets import NativeStyle, NameLabel, Sheet, SMALL, HEADING, SUBHEAD, BODY
 
@@ -588,7 +592,7 @@ class SummarySheet(Sheet):
                                relief="flat", borderwidth=0, highlightthickness=0,
                                exportselection=False, state="disabled")
         skin.paint(self.preview, bg="surface", fg="ink", selectbackground="selection",
-                   selectforeground="ink")
+                   selectforeground="selection_ink")
         bar = skin.scrollbar(body, self.preview.yview)
         self.preview.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
@@ -660,6 +664,93 @@ class SummarySheet(Sheet):
         return super().close()
 
 
+class NativeDriversSheet(Sheet):
+    """Pinned selected-device view. Neither provider nor media ever supplies code."""
+    def __init__(self, owner, row):
+        super().__init__(owner.root, owner.skin, "Linux 驱动", "MayOSNativeDrivers",
+                         610, 440, (450, 350), owner.native)
+        self.owner, self.row, self.partial = owner, row.copy(), owner.partial
+        self.cancelled, self.stale, self.media_job = Event(), False, None
+        skin = owner.skin
+        outer = skin.panel(self.win)
+        outer.pack(fill="both", expand=True, padx=16, pady=14)
+        skin.label(outer, "原生 Linux 驱动", font=SUBHEAD).pack(anchor="w")
+        skin.label(outer, name(row) + "  ·  " + row["bus"] + " " + row["model"],
+                   font=SMALL, role="muted").pack(anchor="w", pady=(3, 7))
+        bottom = skin.panel(outer)
+        bottom.pack(side="bottom", fill="x", pady=(8, 0))
+        self.close_btn = skin.button(bottom, "关闭", self.close)
+        self.close_btn.pack(side="right")
+        self.media_btn = skin.button(bottom, "核验离线驱动镜像…", self.choose_media)
+        self.media_btn.pack(side="left")
+        self.media_info = skin.label(outer, "", role="muted", font=SMALL, wraplength=465)
+        self.media_info.pack(side="bottom", fill="x", pady=(6, 0))
+        body = skin.panel(outer, surface=True)
+        body.pack(fill="both", expand=True)
+        self.info = tk.Text(body, wrap="word", font=BODY, relief="flat", borderwidth=0,
+                            height=6, width=1, highlightthickness=0, padx=10, pady=8,
+                            exportselection=False, state="disabled")
+        skin.paint(self.info, bg="surface", fg="ink")
+        bar = skin.scrollbar(body, self.info.yview)
+        self.info.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.info.pack(fill="both", expand=True)
+        self.show("正在核对本机模块索引…")
+        self.job = owner.pool.submit(inspect_selected, self.row, self.partial)
+
+    def show(self, value):
+        self.info.configure(state="normal")
+        self.info.delete("1.0", "end")
+        self.info.insert("1.0", value)
+        self.info.configure(state="disabled")
+
+    def sync(self):
+        if not self.stale and (self.owner.selected() != self.row or self.owner.partial != self.partial):
+            self.stale = True
+            self.cancelled.set()
+            self.show("设备状态已改变。请关闭此窗口、重新选择设备后查看。")
+            self.media_btn.state(["disabled"])
+            self.media_info.configure(text="")
+        if self.stale:
+            return
+        for attr in ("job", "media_job"):
+            future = getattr(self, attr)
+            if future is None or not future.done():
+                continue
+            try:
+                message = future.result()
+            except Exception:
+                message = "此次读取未完成；不能判断驱动是否可用。"
+            setattr(self, attr, None)
+            if attr == "job":
+                self.show(message)
+            else:
+                self.media_info.configure(text=message)
+                self.media_btn.state(["!disabled"])
+
+    def choose_media(self):
+        if self.stale or self.media_job is not None:
+            return
+        path = filedialog.askopenfilename(parent=self.win, title="选择要核验的本地驱动 ISO",
+                                          filetypes=(("ISO 镜像", "*.iso"), ("所有文件", "*")))
+        if not path or self.stale or not self.win.winfo_exists():
+            return
+        self.media_info.configure(text="正在读取所选文件；不会挂载或执行镜像。")
+        self.media_btn.state(["disabled"])
+        self.media_job = self.owner.pool.submit(inspect_iso, path, self.cancelled)
+
+    def cancel_work(self):
+        self.cancelled.set()
+        for job in (self.job, self.media_job):
+            if job is not None:
+                job.cancel()
+
+    def close(self, *_):
+        self.cancel_work()
+        self.owner.sheet = None
+        return super().close()
+
+
 class Devices:
     def __init__(self, root):
         self.root = root
@@ -693,6 +784,9 @@ class Devices:
         self.status.pack(side="left")
         self.compat = skin.button(footer, "本机兼容性", self.show_compatibility)
         self.compat.pack(side="right", padx=(8, 0))
+        self.native = skin.button(footer, "Linux 驱动", self.show_native)
+        self.native.pack(side="right")
+        self.native.state(["disabled"])
         skin.label(footer, "只读检测  ·  不会自动安装驱动", role="muted", font=SMALL).pack(side="right")
 
         column = skin.panel(page)
@@ -759,8 +853,16 @@ class Devices:
     def sync_summary(self):
         ready = self.selected() is not None and not self.scanning()
         self.report.state(["!disabled" if ready else "disabled"])
+        self.native.state(["!disabled" if ready else "disabled"])
         if self.sheet:
             self.sheet.sync()
+
+    def show_native(self, *_):
+        row = self.selected()
+        if row and not self.scanning() and self.sheet is None:
+            self.sheet = NativeDriversSheet(self, row)
+            self.sheet.present(self.sheet.close_btn)
+        return "break"
 
     def show_compatibility(self, *_):
         if self.sheet is None:
@@ -799,6 +901,10 @@ class Devices:
         if self.closed:
             return
         self.closed = True
+        # Closing the parent can destroy a modal without invoking its close
+        # callback. Stop a live media hash before executor shutdown as well.
+        if isinstance(self.sheet, NativeDriversSheet):
+            self.sheet.cancel_work()
         if self.fd >= 0:
             os.close(self.fd)
             self.fd = -1
