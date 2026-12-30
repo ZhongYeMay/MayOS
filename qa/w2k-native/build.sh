@@ -12,7 +12,7 @@ if [[ ${1-} == --check-contract && $# == 1 ]]; then
   exit 0
 fi
 [[ $# == 1 && ${GITHUB_ACTIONS-} == true && ${GITHUB_REPOSITORY-} == ZhongYeMay/MayOS &&
-   ${GITHUB_REF-} == refs/heads/ci/mayos-w2k-r2-release-candidate && ${GITHUB_EVENT_NAME-} == push &&
+   ${GITHUB_REF-} == refs/heads/ci/mayos-w2k-r2-provenance-candidate && ${GITHUB_EVENT_NAME-} == push &&
    ${GITHUB_RUN_ATTEMPT-} == 1 && ${RUNNER_ENVIRONMENT-} == github-hosted &&
    ${RUNNER_OS-} == Linux && ${RUNNER_ARCH-} == X64 &&
    ${MAYOS_PUBLIC_QA_NO_EASTER_ART-} == 1 ]] || die 'reviewed CI entry point only'
@@ -47,7 +47,12 @@ host_tools=(build-essential pkg-config rustc python3-pil fonts-noto-cjk fonts-de
   qemu-system-x86 qemu-utils ovmf tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
   perl libdpkg-perl distro-info-data python3-pyte)
 sudo -n apt-get "${apt_args[@]}" update
-sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}"
+# Exact reviewed new-build static runtime pins; no downgrade or substitute.
+pin_text=$(/usr/bin/python3 -I -B "$qa/host-static-proof.py" --pins "$qa/host-static-pins.json")
+mapfile -t host_static_pins <<<"$pin_text"
+[[ ${#host_static_pins[@]} == 12 ]] || die 'wrong static runtime pin set'
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_args[@]}" install -y --no-install-recommends "${host_tools[@]}" "${host_static_pins[@]}"
+/usr/bin/python3 -I -B "$qa/host-static-proof.py" --pre "$qa/host-static-pins.json" "$work"
 for p in gcc rustc pkg-config gpg gpgv curl cpio zstd depmod mkfs.fat mcopy grub-mkstandalone grub-file grub-script-check xorriso e2fsck mke2fs debugfs qemu-system-x86_64 qemu-img tesseract; do
   command -v "$p" >/dev/null || die "missing signed host input $p"
 done

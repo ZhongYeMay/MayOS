@@ -31,7 +31,7 @@ W2K_SERIAL_GATES=frozenset("MayOS OOBE: "+step for step in OOBE)|frozenset((
     "MayOS: desktop ready","MayOS Linux desktop: requesting power off via logind"))
 W2K_NEW_SERIAL_GATES=W2K_SERIAL_GATES-legacy["INSTALLED_SERIAL_GATES"]
 W2K_CI_CONTEXT={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS",
-    "GITHUB_REF":"refs/heads/ci/mayos-w2k-r2-release-candidate","GITHUB_EVENT_NAME":"push",
+    "GITHUB_REF":"refs/heads/ci/mayos-w2k-r2-provenance-candidate","GITHUB_EVENT_NAME":"push",
     "RUNNER_ENVIRONMENT":"github-hosted","GITHUB_RUN_ATTEMPT":"1",
     "MAYOS_QA_BOTH_PHASES":"approved","MAYOS_PUBLIC_QA_NO_EASTER_ART":"1"}
 

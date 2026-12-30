@@ -1,11 +1,11 @@
 """R2-only success retention. No VM, network, release or ref changes."""
-import hashlib,json,os,re,stat,subprocess,sys
+import hashlib,json,os,re,runpy,stat,subprocess,sys
 from pathlib import Path
 
 TREE="496f5ed7c29b0a8de85a08ffea74a729d87e1b6c"
 LOCK="1aedebc69363316328758796ab827986201cf5880abf1f77f476b3b9bcd46ca3"
 QA22="2003e6112737850de2574e41990887291deaef28"
-BRANCH="ci/mayos-w2k-r2-release-candidate"
+BRANCH="ci/mayos-w2k-r2-provenance-candidate"
 TAG="v0.5.4+esd.2"
 ISO="MayOS-R2.iso"
 LIMIT=471859200
@@ -18,7 +18,7 @@ NAMES=("installer-welcome","installer-partition","installer-confirm")+tuple("oob
 ENV={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS","GITHUB_REF":"refs/heads/"+BRANCH,
      "GITHUB_EVENT_NAME":"push","GITHUB_RUN_ATTEMPT":"1","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux",
      "RUNNER_ARCH":"X64","MAYOS_QA_BOTH_PHASES":"approved","MAYOS_PUBLIC_QA_NO_EASTER_ART":"1",
-     "MAYOS_QA_SOURCE_LOCK_SHA256":LOCK,"MAYOS_R2_RELEASE_CANDIDATE":"approved"}
+     "MAYOS_QA_SOURCE_LOCK_SHA256":LOCK,"MAYOS_R2_RELEASE_CANDIDATE":"approved","MAYOS_STATIC_PROVENANCE":"approved"}
 PKG=re.compile(r"[a-z0-9][a-z0-9+.-]{0,127}")
 VER=re.compile(r"[0-9][A-Za-z0-9.+:~\-]{0,127}")
 WIM_SHA="3633db2b6c8b255eb86d3bf3df3059796bd1f08e50b8c9728c7eb66662e51300"
@@ -196,6 +196,11 @@ def main(args):
     size=build["iso_size"];expected=accepted["iso_sha256"]
     need(digest(iso,LIMIT,1,True)==(expected,size),"tested sealed ISO bytes changed")
     lic=inventory(root,work,accepted["root_sha256"])
+    host_raw=locked_read(records/"host-static-provenance.json",64000)
+    host=j(host_raw)
+    verify=runpy.run_path(str(Path(__file__).with_name("host-static-proof.py")))
+    lock=verify["locked"](Path(__file__).with_name("host-static-pins.json"))
+    verify["validate_public"](host,lock,expected,size,accepted["sdk_sha256"])
     final=work/"r2-release-candidate";out=work/"r2-stage-private"
     need(all(not p.exists() and not p.is_symlink() for p in (out,final)),"staging already exists")
     check=(expected+"  "+ISO+"\n").encode("ascii")
@@ -209,7 +214,7 @@ def main(args):
       "oobe_steps":list(OOBE),"virtual_disk_bytes":34359738368,"guest_ram_mib":3072,"guest_cpu_count":2,
       "factory_wallpaper_only":True,"release_scope":"Linux64 ESD x86_64 fresh install; no HP5, anime artwork, online update or physical hardware claim",
       "artifact_size_limits":{"iso_bytes":LIMIT,"payload_bytes":PAYLOAD_LIMIT,"archive_bytes":ARCHIVE_LIMIT},
-      "public_source_coordinates":lic}
+      "public_source_coordinates":lic,"host_static_provenance":host,"host_static_provenance_sha256":hashlib.sha256(host_raw).hexdigest()}
     data=(json.dumps(receipt,sort_keys=True,separators=(",",":"),ensure_ascii=True)+"\n").encode("ascii")
     need(len(data)<=512000 and size+len(check)+len(data)<=PAYLOAD_LIMIT,"oversized candidate payload")
     out.mkdir(mode=0o700)

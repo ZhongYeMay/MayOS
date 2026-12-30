@@ -1,0 +1,230 @@
+{
+  "archive_signer_fingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+  "binary_packages": [
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 18132,
+      "filename": "pool/main/b/binutils/binutils_2.42-4ubuntu2.12_amd64.deb",
+      "package": "binutils",
+      "sha256": "ddae2b7db560b9e182021e83216aab2dbc979d9a289414b9e7dc94d2bbe531d5",
+      "source_package": "binutils",
+      "source_version": "2.42-4ubuntu2.12",
+      "version": "2.42-4ubuntu2.12"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 241106,
+      "filename": "pool/main/b/binutils/binutils-common_2.42-4ubuntu2.12_amd64.deb",
+      "package": "binutils-common",
+      "sha256": "5e22790745db665919faabcfd4afd8fbe72553f58c7d7e479019669220788cbc",
+      "source_package": "binutils",
+      "source_version": "2.42-4ubuntu2.12",
+      "version": "2.42-4ubuntu2.12"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": true,
+      "bytes": 2462772,
+      "filename": "pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.12_amd64.deb",
+      "package": "binutils-x86-64-linux-gnu",
+      "sha256": "bd898cf6c8a202568504ad00b8553c3ccc28fef3a3a3f6bad49c2c616566c79c",
+      "source_package": "binutils",
+      "source_version": "2.42-4ubuntu2.12",
+      "version": "2.42-4ubuntu2.12"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 1042,
+      "filename": "pool/main/g/gcc-13/cpp-13_13.3.0-6ubuntu2~24.04.2_amd64.deb",
+      "package": "cpp-13",
+      "sha256": "5bf207be113f6a6771e5b0aafcb596b31f1ebadecf0ccea6031aff410265e2d5",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": true,
+      "bytes": 10717460,
+      "filename": "pool/main/g/gcc-13/cpp-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb",
+      "package": "cpp-13-x86-64-linux-gnu",
+      "sha256": "49ed57cca1eec0b6225f97102a2f2de11f2c634357918d8a1c10e8a999fb2cd0",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 494246,
+      "filename": "pool/main/g/gcc-13/gcc-13_13.3.0-6ubuntu2~24.04.2_amd64.deb",
+      "package": "gcc-13",
+      "sha256": "07f6b710dcaecc2e68e30252b8a568b4c717eda4144ba011f0a7e2447aeab36f",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 51796,
+      "filename": "pool/main/g/gcc-13/gcc-13-base_13.3.0-6ubuntu2~24.04.2_amd64.deb",
+      "package": "gcc-13-base",
+      "sha256": "caa8801348b2db39a319bc4dcbe979aa1974b61de5a4cd7adc806501168917b6",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": true,
+      "bytes": 21092894,
+      "filename": "pool/main/g/gcc-13/gcc-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb",
+      "package": "gcc-13-x86-64-linux-gnu",
+      "sha256": "473138991ceb188c8e2c8f474221d8c60401ea2875a8765847163958b64da60e",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 20426,
+      "filename": "pool/main/g/glibc/libc-dev-bin_2.39-0ubuntu8.14_amd64.deb",
+      "package": "libc-dev-bin",
+      "sha256": "432948a6c0af8e7fb8b08a6b1452fd6a26cfbcd95efdadd9a960e566bddbb749",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.14",
+      "version": "2.39-0ubuntu8.14"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": false,
+      "bytes": 3267734,
+      "filename": "pool/main/g/glibc/libc6_2.39-0ubuntu8.14_amd64.deb",
+      "package": "libc6",
+      "sha256": "d8a19cfaa7f524f8027ba84763c984c2ca1667cc73f22c8bf9b9f8160e1019b6",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.14",
+      "version": "2.39-0ubuntu8.14"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": true,
+      "bytes": 2123856,
+      "filename": "pool/main/g/glibc/libc6-dev_2.39-0ubuntu8.14_amd64.deb",
+      "package": "libc6-dev",
+      "sha256": "1ee6a7cef6d2ee9afb84dad70f68723ec749110503d0ea70485beec2d1487d54",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.14",
+      "version": "2.39-0ubuntu8.14"
+    },
+    {
+      "architecture": "amd64",
+      "archive_member_verification": true,
+      "bytes": 2680802,
+      "filename": "pool/main/g/gcc-13/libgcc-13-dev_13.3.0-6ubuntu2~24.04.2_amd64.deb",
+      "package": "libgcc-13-dev",
+      "sha256": "577669ab6c521d0b874575d0a680b716cbc8bbdcd03840551c61fe249a4b7b4c",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    }
+  ],
+  "indices": {
+    "main/binary-amd64/Packages.xz": {
+      "bytes": 1596856,
+      "sha256": "b00f501f405c745d18b6edd904feb4199ff37b5f3bf0401ef92abc4f43f4eaa4"
+    },
+    "main/source/Sources.xz": {
+      "bytes": 631348,
+      "sha256": "57dcf5245cd6dbf9d6ca5f60f92b90226f53e34cc2883cc57c6f2a70ce77d99e"
+    }
+  },
+  "inrelease_bytes": 126125,
+  "inrelease_sha256": "a4e8f914a40a2378158efbc5b1c635aec3f8bedea00bf7ef027e364425979a72",
+  "product_source_lock": "1aedebc69363316328758796ab827986201cf5880abf1f77f476b3b9bcd46ca3",
+  "product_source_tree": "496f5ed7c29b0a8de85a08ffea74a729d87e1b6c",
+  "release_date": "Tue, 29 Dec 2026 19:36:20 UTC",
+  "schema": 1,
+  "snapshot": "https://snapshot.ubuntu.com/ubuntu/20261229T200000Z",
+  "source_packages": [
+    {
+      "directory": "pool/main/b/binutils",
+      "files": [
+        {
+          "bytes": 27567160,
+          "name": "binutils_2.42.orig.tar.xz",
+          "sha256": "f6e4d41fd5fc778b06b7891457b3620da5ecea1006c6a4a41ae998109f85a800"
+        },
+        {
+          "bytes": 213580,
+          "name": "binutils_2.42-4ubuntu2.12.debian.tar.xz",
+          "sha256": "7f97763c93aad09f05b9f039a6f3c495814d07414eeec8ffeefc408f40002481"
+        },
+        {
+          "bytes": 10152,
+          "name": "binutils_2.42-4ubuntu2.12.dsc",
+          "sha256": "9a925ba5a3cffa8ef451a15e65e2eaa3d3515df23562dbb5e61f37807735658e"
+        }
+      ],
+      "package": "binutils",
+      "version": "2.42-4ubuntu2.12"
+    },
+    {
+      "directory": "pool/main/g/gcc-13",
+      "files": [
+        {
+          "bytes": 92761021,
+          "name": "gcc-13_13.3.0.orig.tar.gz",
+          "sha256": "3b85d91bf38d1b858d9d01134f4046b3359731968ed4e6e912d29717a35d1a46"
+        },
+        {
+          "bytes": 646848,
+          "name": "gcc-13_13.3.0-6ubuntu2~24.04.2.debian.tar.xz",
+          "sha256": "462b17f6abc53ae532da3c363272a7f769a074104e20d65e6359f69e9dba3ca5"
+        },
+        {
+          "bytes": 39535,
+          "name": "gcc-13_13.3.0-6ubuntu2~24.04.2.dsc",
+          "sha256": "ecb2742f6afe4629ea8302c7d7def886c43104bd452005b612cd141cba9096c4"
+        }
+      ],
+      "package": "gcc-13",
+      "version": "13.3.0-6ubuntu2~24.04.2"
+    },
+    {
+      "directory": "pool/main/g/glibc",
+      "files": [
+        {
+          "bytes": 18520988,
+          "name": "glibc_2.39.orig.tar.xz",
+          "sha256": "f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926"
+        },
+        {
+          "bytes": 833,
+          "name": "glibc_2.39.orig.tar.xz.asc",
+          "sha256": "2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5"
+        },
+        {
+          "bytes": 524016,
+          "name": "glibc_2.39-0ubuntu8.14.debian.tar.xz",
+          "sha256": "fa738c986c5d63cfa82f3f184f52e9b779dff5c914d26bf3af58bd79077b9b3c"
+        },
+        {
+          "bytes": 9391,
+          "name": "glibc_2.39-0ubuntu8.14.dsc",
+          "sha256": "9db037d32a855ec75008ffa69c049b6e6f9c554e51556afaf018f5ef63b7dcd1"
+        }
+      ],
+      "package": "glibc",
+      "version": "2.39-0ubuntu8.14"
+    }
+  ],
+  "status": "proposed new-build pins only; not attribution of old R2 ISO",
+  "suite": "noble-updates",
+  "verified_package_download_cap_bytes": 39077784
+}

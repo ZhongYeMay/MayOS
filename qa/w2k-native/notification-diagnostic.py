@@ -24,7 +24,7 @@ STATUS=frozenset(("eligible","not-eligible","owner-unproven","frame-mismatch","t
                   "pane-ambiguous","controls-ambiguous","unsafe-bounds","budget","ocr-unavailable",
                   "not-retained","planned","verified"))
 ENV={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"ZhongYeMay/MayOS",
-     "GITHUB_REF":"refs/heads/ci/mayos-w2k-r2-release-candidate","GITHUB_EVENT_NAME":"push",
+     "GITHUB_REF":"refs/heads/ci/mayos-w2k-r2-provenance-candidate","GITHUB_EVENT_NAME":"push",
      "RUNNER_ENVIRONMENT":"github-hosted","GITHUB_RUN_ATTEMPT":"1",
      "MAYOS_QA_BOTH_PHASES":"approved","MAYOS_PUBLIC_QA_NO_EASTER_ART":"1"}
 PLAN="notification-failure-private.json"
