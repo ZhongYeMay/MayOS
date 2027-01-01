@@ -3,7 +3,7 @@ name: MayOS taskbar native components
 on:
   push:
     branches:
-      - qa/taskbar-ts1-tv1-ai-20270101
+      - qa/taskbar-ts1-tv1-ai-20270101-r2
 permissions:
   contents: read
 concurrency:
@@ -11,13 +11,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-component:
-    if: github.event.created == true && github.ref_name == 'qa/taskbar-ts1-tv1-ai-20270101'
+    if: github.event.created == true && github.ref_name == 'qa/taskbar-ts1-tv1-ai-20270101-r2'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      EXPECTED_SOURCE_TREE: cec7e98eaa0b041abbde08a42db9bf4bc4158cec
-      EXPECTED_ARCHIVE_SHA: ad91c9e0112aabbab1d3e32c42a46456024da564b0f214884a1ea97be2742d64
-      EXPECTED_LOCK_SHA: e7cbfc8a12ee270a829c23bfc076ecffb55c724871a081b619e7e1dfde5ce461
+      EXPECTED_SOURCE_TREE: 56ff99940ec006436ded6a222ce57d4671b31e3d
+      EXPECTED_ARCHIVE_SHA: b82b39cc5a3ca9aff687c2e7b5e9fd280641e0fa8c5518e4314d142e2967cace
+      EXPECTED_LOCK_SHA: 0a49fd64ceb4201e50e4e7fffa83ad5dfa0a1b641c649805b08098a1d9935595
       TZ: UTC0
       LC_ALL: C.UTF-8
     steps:
