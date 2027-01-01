@@ -1,0 +1,88 @@
+# Parentless test branch ONLY. Do not copy into a production branch.
+name: MayOS taskbar native components
+on:
+  push:
+    branches:
+      - qa/taskbar-ts1-tv1-ai-20270101
+permissions:
+  contents: read
+concurrency:
+  group: mayos-taskbar-native-component-initial
+  cancel-in-progress: true
+jobs:
+  native-component:
+    if: github.event.created == true && github.ref_name == 'qa/taskbar-ts1-tv1-ai-20270101'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EXPECTED_SOURCE_TREE: cec7e98eaa0b041abbde08a42db9bf4bc4158cec
+      EXPECTED_ARCHIVE_SHA: ad91c9e0112aabbab1d3e32c42a46456024da564b0f214884a1ea97be2742d64
+      EXPECTED_LOCK_SHA: e7cbfc8a12ee270a829c23bfc076ecffb55c724871a081b619e7e1dfde5ce461
+      TZ: UTC0
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout exact initial QA branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Verify source identity before extraction or execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          sha256sum -c MayOS-taskbar-source.sha256
+          python3 verify-source.py MayOS-taskbar-source.tar.gz MayOS-taskbar-source-lock.tsv "$RUNNER_TEMP/mayos-source" "$EXPECTED_SOURCE_TREE" "$EXPECTED_ARCHIVE_SHA" "$EXPECTED_LOCK_SHA"
+      - name: Standard Ubuntu native build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libxext-dev libxrandr-dev libcurl4-openssl-dev libjpeg-dev libjson-c-dev libasound2-dev python3-pil fonts-noto-cjk fonts-dejavu-core
+          if ! command -v rustc >/dev/null; then
+            sudo apt-get install -y --no-install-recommends rustc
+          fi
+          rustc --version
+          python3 -c 'import re,subprocess; v=subprocess.check_output(["rustc","--version"],text=True); m=re.match(r"rustc (\d+)\.(\d+)",v); assert m and tuple(map(int,m.groups())) >= (1,85), "Project requires Rust >= 1.85"'
+          python3 -c 'import PIL; print("Pillow",PIL.__version__)'
+      - name: Strict production ELF, painter and actual native framebuffer component regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          unset DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS MAYOS_NOTIFICATIONS_PID
+          src="$RUNNER_TEMP/mayos-source"
+          tests="$RUNNER_TEMP/mayos-test"
+          mkdir -m 700 "$tests" "$RUNNER_TEMP/mayos-fixture-home"
+          cd "$src"
+          export MAYOS_PUBLIC_QA_NO_EASTER_ART=1
+          make linux-installed-desktop
+          python3 scripts/linux_installer_renderer.py "$tests/installer-ui.so"
+          file build/linux/mayos-desktop-installed "$tests/installer-ui.so"
+          # Only test binaries; no install, external GUI launch, guest, or true device.
+          export HOME="$RUNNER_TEMP/mayos-fixture-home"
+          export MAYOS_SKIP_QA_BUILD=1
+          sh tests/run_taskbar_search_component.sh "$tests/search" | tee "$tests/search.log"
+          sh tests/run_native_taskview_framebuffer.sh "$tests/taskview" | tee "$tests/taskview.log"
+          sh tests/run_native_workspace_framebuffer.sh "$tests/workspace" | tee "$tests/workspace.log"
+          sh assets/taskbar-ai/test.sh "$src/kernel" "$tests/asset" | tee "$tests/asset.log"
+      - name: Export only four verified successful current frames
+        shell: bash
+        env:
+          TESTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 export-proof.py "$RUNNER_TEMP/mayos-proof" "$RUNNER_TEMP/mayos-test" "$EXPECTED_SOURCE_TREE" "$EXPECTED_ARCHIVE_SHA" "$TESTED_COMMIT" "$RUNNER_TEMP/mayos-source/build/linux/mayos-desktop-installed" "$RUNNER_TEMP/mayos-test/installer-ui.so"
+      - name: Retain only four component PNGs and receipt for 24 hours
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mayos-taskbar-native-proof
+          path: ${{ runner.temp }}/mayos-proof/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 6
